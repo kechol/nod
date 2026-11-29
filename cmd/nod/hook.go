@@ -6,6 +6,7 @@ import (
 	"io"
 	"time"
 
+	"github.com/kechol/nod/internal/config"
 	"github.com/kechol/nod/internal/hookio"
 	"github.com/kechol/nod/internal/store"
 )
@@ -28,7 +29,11 @@ func runHook(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		logErr(err)
 		return 0
 	}
-	app := &hookio.App{Dir: dir, Now: now}
+	cfg, err := config.Load(dir.Path("config.yaml"))
+	if err != nil {
+		logErr(err)
+	}
+	app := &hookio.App{Dir: dir, Config: cfg, Now: now}
 	return hookio.Run(context.Background(), stdin, stdout, app, logErr)
 }
 

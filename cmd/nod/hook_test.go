@@ -276,3 +276,38 @@ func TestHookPostToolUseWithoutPendingRecordsNothing(t *testing.T) {
 		t.Fatalf("events = %#v", evs)
 	}
 }
+
+func TestHookBrokenConfigStillRecords(t *testing.T) {
+	dataDir := isolateHome(t)
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dataDir, "config.yaml"), []byte("mode: [broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, errOut, code := runCLI(t, hookInput("PermissionRequest", "s1", `{"command":"ls"}`), "hook")
+	if code != 0 || out != "" || !strings.Contains(errOut, "config.yaml") {
+		t.Fatalf("code = %d, stdout = %q, stderr = %q", code, out, errOut)
+	}
+	if lines := errorLines(t, dataDir); len(lines) != 1 || !strings.Contains(lines[0], "config.yaml") {
+		t.Fatalf("errors.log = %q", lines)
+	}
+	evs := readEvents(t, dataDir)
+	if len(evs) != 1 || evs[0]["mode"] != "record" {
+		t.Fatalf("events = %#v", evs)
+	}
+}
+
+func TestHookRecordsConfiguredMode(t *testing.T) {
+	dataDir := isolateHome(t)
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dataDir, "config.yaml"), []byte("mode: shadow\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runHookOK(t, hookInput("PermissionRequest", "s1", `{"command":"ls"}`))
+	if evs := readEvents(t, dataDir); len(evs) != 1 || evs[0]["mode"] != "shadow" {
+		t.Fatalf("events = %#v", evs)
+	}
+}

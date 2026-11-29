@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/kechol/nod/internal/config"
 )
 
 // snippetJSON extracts the JSON block that starts at a line "{" and ends at the
@@ -136,5 +138,17 @@ func TestInitRejectsArguments(t *testing.T) {
 	isolateHome(t)
 	if _, _, code := runCLI(t, "", "init", "--force"); code == 0 {
 		t.Fatal("exit code = 0")
+	}
+}
+
+func TestInitTemplateIsValidConfig(t *testing.T) {
+	c, err := config.Parse([]byte(configTemplate))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := config.Default()
+	if c.Mode != d.Mode || c.Judge != d.Judge || c.Learn != d.Learn || c.Context != d.Context ||
+		c.ExamplesPerCard != d.ExamplesPerCard || c.PendingTTLHours != d.PendingTTLHours || len(c.Keys) != 0 || len(c.HardRules()) != 0 {
+		t.Fatalf("template differs from defaults: %+v", c)
 	}
 }

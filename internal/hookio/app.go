@@ -8,17 +8,19 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kechol/nod/internal/config"
 	"github.com/kechol/nod/internal/shell"
 	"github.com/kechol/nod/internal/store"
 )
 
 // App is nod's Handler over one data directory.
 type App struct {
-	Dir *store.Dir
-	Now func() time.Time
+	Dir    *store.Dir
+	Config *config.Config
+	Now    func() time.Time
 }
 
-const modeRecord = "record"
+const reasonRecord = "record"
 
 // PermissionRequest records a request event and falls through.
 func (a *App) PermissionRequest(ctx context.Context, in *PermissionRequest) (*Decision, error) {
@@ -37,8 +39,8 @@ func (a *App) PermissionRequest(ctx context.Context, in *PermissionRequest) (*De
 		ToolInput:             in.ToolInput,
 		Units:                 firstWordUnits(in),
 		Decision:              store.DecisionFallthrough,
-		Reason:                modeRecord,
-		Mode:                  modeRecord,
+		Reason:                reasonRecord,
+		Mode:                  a.Config.Mode,
 		PermissionSuggestions: in.PermissionSuggestions,
 	}
 	if in.AgentID != "" {
