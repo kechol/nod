@@ -69,7 +69,7 @@ func bash(toolInput json.RawMessage, cwd string, keys shell.KeyTable) (*Call, er
 		Command *string `json:"command"`
 	}
 	if err := json.Unmarshal(toolInput, &in); err != nil || in.Command == nil {
-		return nil, &Fallthrough{Reason: ReasonInvalidInput, Err: errors.New("Bash tool_input has no command")}
+		return nil, &Fallthrough{Reason: ReasonInvalidInput, Err: errors.New("bash tool_input has no command")}
 	}
 	units, err := (&shell.Parser{Keys: keys}).Parse(*in.Command, cwd)
 	if err != nil {
