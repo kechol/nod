@@ -10,6 +10,7 @@ Propose the card for this key.
   },
   "new_examples": [
     {
+      "number": 1,
       "cmd": "make test",
       "decision": "allow"
     }

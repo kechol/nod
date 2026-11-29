@@ -11,14 +11,17 @@ import (
 
 // Example is one piece of evidence for a key: a settled outcome or a flag.
 type Example struct {
-	EventID   string // the outcome or flag event
-	RequestID string
-	Cmd       string
-	Context   string
-	Decision  string // allow or ask
-	Reason    string
-	By        string // user or flag
-	At        string // YYYY-MM-DD
+	EventID     string // the outcome or flag event
+	RequestID   string
+	Tool        string // tool_name of the request
+	Cwd         string // where the request ran
+	ProjectRoot string
+	Cmd         string
+	Context     string
+	Decision    string // allow or ask
+	Reason      string
+	By          string // user or flag
+	At          string // YYYY-MM-DD
 }
 
 // Batch is the new evidence for one key.
@@ -81,6 +84,12 @@ func Collect(evs *store.Events, position string) (batches []Batch, last string) 
 		}
 		ex := it.ex
 		ex.Cmd = CommandText(it.r)
+		ex.Tool = it.r.ToolName
+		ex.Cwd = it.r.Cwd
+		ex.ProjectRoot = it.r.Repo
+		if ex.ProjectRoot == "" {
+			ex.ProjectRoot = it.r.Cwd
+		}
 		if n := len(it.r.UserContext); n > 0 {
 			ex.Context = it.r.UserContext[n-1]
 		}

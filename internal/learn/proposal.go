@@ -16,14 +16,23 @@ import (
 
 // Evidence is one example a proposal is based on.
 type Evidence struct {
-	EventID   string `yaml:"event_id"`
-	RequestID string `yaml:"request_id"`
-	Cmd       string `yaml:"cmd"`
-	Context   string `yaml:"context,omitempty"`
-	Decision  string `yaml:"decision"`
-	Reason    string `yaml:"reason,omitempty"`
-	By        string `yaml:"by"`
-	At        string `yaml:"at"`
+	EventID     string `yaml:"event_id"`
+	RequestID   string `yaml:"request_id"`
+	Tool        string `yaml:"tool"`
+	Cwd         string `yaml:"cwd,omitempty"`
+	ProjectRoot string `yaml:"project_root,omitempty"`
+	Cmd         string `yaml:"cmd"`
+	Context     string `yaml:"context,omitempty"`
+	Decision    string `yaml:"decision"`
+	Reason      string `yaml:"reason,omitempty"`
+	By          string `yaml:"by"`
+	At          string `yaml:"at"`
+}
+
+// DroppedRule is an allow rule the post-check removed from a proposal.
+type DroppedRule struct {
+	Rule string `yaml:"rule"`
+	Why  string `yaml:"why"`
 }
 
 // Counts are the numbers behind a proposal.
@@ -34,12 +43,15 @@ type Counts struct {
 
 // Proposal is proposals/<slug>.yaml: a card change waiting for nod review.
 type Proposal struct {
-	Key       string     `yaml:"key"`
-	Summary   string     `yaml:"summary"`
-	Card      card.Card  `yaml:"card"`
-	Evidence  []Evidence `yaml:"evidence"`
-	Counts    Counts     `yaml:"counts"`
-	CreatedAt string     `yaml:"created_at"`
+	Key      string     `yaml:"key"`
+	Summary  string     `yaml:"summary"`
+	Card     card.Card  `yaml:"card"`
+	Evidence []Evidence `yaml:"evidence"`
+	Counts   Counts     `yaml:"counts"`
+	// Dropped lists the allow rules the model proposed that the post-check
+	// removed (spec §9.1: never allow what hard rules stop).
+	Dropped   []DroppedRule `yaml:"dropped,omitempty"`
+	CreatedAt string        `yaml:"created_at"`
 }
 
 // ProposalPath is the proposal file of key.

@@ -20,6 +20,9 @@ type Learner struct {
 	Limit    int // examples per card
 	MaxChars int // characters kept of each user message
 	Now      func() time.Time
+	// HardCheck runs the hard rules on an example; allow rules that rest only
+	// on matching examples are dropped. It must be set.
+	HardCheck HardChecker
 }
 
 // RunResult reports one learn run.
@@ -97,7 +100,11 @@ func (l *Learner) propose(ctx context.Context, b Batch) error {
 	if err := dec.Decode(&out); err != nil {
 		return fmt.Errorf("decode learning output: %w", err)
 	}
-	next := card.Card{Key: b.Key, Allow: clean(out.Allow), Ask: clean(out.Ask), Notes: strings.TrimSpace(out.Notes)}
+	if l.HardCheck == nil {
+		return fmt.Errorf("learner has no hard rule check")
+	}
+	allow, dropped := PostCheck(out.Allow, current, evidenceExamples(evidence), l.HardCheck)
+	next := card.Card{Key: b.Key, Allow: allow, Ask: clean(out.Ask), Notes: strings.TrimSpace(out.Notes)}
 	if current != nil {
 		next.Examples = append(next.Examples, current.Examples...)
 	}
@@ -105,7 +112,7 @@ func (l *Learner) propose(ctx context.Context, b Batch) error {
 		next.AddExample(card.Example{Cmd: e.Cmd, Context: e.Context, Decision: e.Decision, Reason: e.Reason, By: e.By, At: e.At}, l.Limit)
 	}
 	next.TrimExamples(l.Limit)
-	p := &Proposal{Key: b.Key, Summary: strings.TrimSpace(out.Summary), Card: next, Evidence: evidence, Counts: countEvidence(evidence), CreatedAt: l.now().Local().Format(card.DateFormat)}
+	p := &Proposal{Key: b.Key, Summary: strings.TrimSpace(out.Summary), Card: next, Evidence: evidence, Counts: countEvidence(evidence), Dropped: dropped, CreatedAt: l.now().Local().Format(card.DateFormat)}
 	return SaveProposal(l.Dir.Root, p)
 }
 

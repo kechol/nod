@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/kechol/nod/internal/card"
+	"github.com/kechol/nod/internal/hard"
 	"github.com/kechol/nod/internal/judge"
 	"github.com/kechol/nod/internal/store"
 )
@@ -82,7 +83,7 @@ func (c *recordingCaller) Call(_ context.Context, p judge.Prompt) (json.RawMessa
 	return json.RawMessage(c.answer), c.err
 }
 
-const proposeAnswer = `{"allow":["Push a work branch other than main to origin"," "],"ask":["Anything with --force"],"notes":"Learned from 2 examples","summary":"Added an ask rule for force pushes."}`
+const proposeAnswer = `{"allow":[{"rule":"Push a work branch other than main to origin","based_on":[1]},{"rule":" ","based_on":[]}],"ask":["Anything with --force"],"notes":"Learned from 2 examples","summary":"Added an ask rule for force pushes."}`
 
 func learnDir(t *testing.T) *store.Dir {
 	t.Helper()
@@ -103,7 +104,8 @@ func writeEvents(t *testing.T, d *store.Dir, evs ...any) {
 }
 
 func newLearner(d *store.Dir, c judge.Caller) *Learner {
-	return &Learner{Dir: d, Caller: c, Limit: 8, MaxChars: 500, Now: func() time.Time { return time.Date(2026, 11, 30, 9, 0, 0, 0, time.Local) }}
+	return &Learner{Dir: d, Caller: c, Limit: 8, MaxChars: 500, Now: func() time.Time { return time.Date(2026, 11, 30, 9, 0, 0, 0, time.Local) },
+		HardCheck: NewHardChecker(hard.Env{Home: "/home/u", DataDir: d.Root}, nil, nil)}
 }
 
 func pushRequests() []any {
@@ -176,9 +178,10 @@ func TestLearnRebuildsExistingProposal(t *testing.T) {
 
 func TestLearnFailureKeepsPosition(t *testing.T) {
 	for name, c := range map[string]*recordingCaller{
-		"call error":    {err: errors.New("timeout")},
-		"broken JSON":   {answer: `{"allow":`},
-		"unknown field": {answer: `{"allow":[],"ask":[],"notes":"","summary":"","extra":1}`},
+		"call error":       {err: errors.New("timeout")},
+		"broken JSON":      {answer: `{"allow":`},
+		"unknown field":    {answer: `{"allow":[],"ask":[],"notes":"","summary":"","extra":1}`},
+		"old allow format": {answer: `{"allow":["x"],"ask":[],"notes":"","summary":""}`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			d := learnDir(t)
