@@ -25,11 +25,29 @@ func HardReason(rule string) string { return "hard:" + rule }
 // NoCardReason is the reason recorded when a key has no card.
 func NoCardReason(key string) string { return "no_card:" + key }
 
-// outcome of the judging flow for one request.
+// verdict is the outcome of the judging flow for one request.
 type verdict struct {
 	decision *Decision
 	reason   string
 	units    []shell.Unit
+	builtin  []hard.Match
+	config   []hard.ConfigMatch
+}
+
+// Evaluation is what the judging flow decides for a call, with every hard
+// rule that matched.
+type Evaluation struct {
+	Units    []shell.Unit
+	Decision string
+	Reason   string
+	Builtin  []hard.Match
+	Config   []hard.ConfigMatch
+}
+
+// Evaluate runs the judging flow without recording anything.
+func (a *App) Evaluate(in *PermissionRequest) Evaluation {
+	v := a.decide(in, FindProject(in.Cwd))
+	return Evaluation{Units: v.units, Decision: decisionName(v.decision), Reason: v.reason, Builtin: v.builtin, Config: v.config}
 }
 
 // decide runs spec §6 steps 0 to 3 for in.
@@ -53,6 +71,7 @@ func (a *App) decide(in *PermissionRequest, proj Project) verdict {
 		builtin = hard.Check(call.Units, a.hardEnv(in, proj))
 	}
 	configured := hard.CheckConfig(call.Units, call.Command, a.Config.HardRules())
+	v.builtin, v.config = builtin, configured
 	if len(configured) > 0 && configured[0].Deny {
 		v.reason = HardReason(configured[0].Rule)
 		if a.Config.Mode == config.ModeEnforce {
