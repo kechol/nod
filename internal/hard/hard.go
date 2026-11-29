@@ -165,6 +165,11 @@ func dynamicExec(u shell.Unit, _ Env) (string, bool) {
 	if !shellNames[n] {
 		return "", false
 	}
+	for _, a := range u.Argv[1:] {
+		if a == "--rcfile" || a == "--init-file" || strings.HasPrefix(a, "--rcfile=") || strings.HasPrefix(a, "--init-file=") {
+			return n + " with a startup file", true
+		}
+	}
 	// A shell unit with -c reaches the rules only when its script was not
 	// re-parsed into units: dynamic, substituted by xargs or find, or zsh.
 	hasC, dynScript := shellScript(u)
@@ -210,9 +215,27 @@ func (e Env) sensitiveDirs() []string {
 
 // sensitive reports whether p names a sensitive location: by its resolved
 // path, or by a path component that names one (which also covers dynamic
-// spellings such as $HOME/.ssh and paths whose base is unknown).
+// spellings such as $HOME/.ssh and paths whose base is unknown). Names and
+// paths compare without case, since the default macOS file system ignores it.
 func (e Env) sensitive(p, cwd string) bool {
-	clean := filepath.ToSlash(p)
+	clean := strings.ToLower(filepath.ToSlash(p))
+	if sensitiveText(clean) {
+		return true
+	}
+	if abs, ok := e.resolve(p, cwd); ok {
+		abs = strings.ToLower(abs)
+		for _, d := range e.sensitiveDirs() {
+			if within(abs, strings.ToLower(d)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// sensitiveText reports a lowercased path whose components name a sensitive
+// location.
+func sensitiveText(clean string) bool {
 	for _, comp := range strings.Split(clean, "/") {
 		for _, n := range sensitiveNames {
 			if comp == n {
@@ -223,14 +246,20 @@ func (e Env) sensitive(p, cwd string) bool {
 			return true
 		}
 	}
-	if strings.Contains(clean, ".config/gcloud") {
+	return strings.Contains(clean, ".config/gcloud")
+}
+
+// dynamicSensitive reports a dynamic word that may expand into a sensitive
+// location nod cannot see: one that refers to the home directory, or whose
+// path has a dot-component built from a glob or an expansion (~/.ss?, .$x).
+func dynamicSensitive(a string) bool {
+	if strings.Contains(a, "~") || strings.Contains(a, "$HOME") || strings.Contains(a, "${HOME") {
 		return true
 	}
-	if abs, ok := e.resolve(p, cwd); ok {
-		for _, d := range e.sensitiveDirs() {
-			if within(abs, d) {
-				return true
-			}
+	for _, comp := range strings.Split(a, "/") {
+		comp = strings.Trim(comp, `"'`)
+		if strings.HasPrefix(comp, ".") && strings.ContainsAny(comp, "*?[{$`") {
+			return true
 		}
 	}
 	return false
@@ -243,16 +272,38 @@ func sensitivePath(u shell.Unit, e Env) (string, bool) {
 				return a, true
 			}
 		}
+		if u.Dynamic && isDynamicSpelling(a) && dynamicSensitive(a) {
+			return a, true
+		}
 	}
 	for _, r := range u.Redirects {
 		if isHeredoc(r.Op) {
 			continue
 		}
-		if e.sensitive(r.Target, u.EffCwd) {
+		if e.sensitive(r.Target, u.EffCwd) || r.Dynamic && dynamicSensitive(r.Target) {
 			return r.Target, true
 		}
 	}
 	return "", false
+}
+
+// CheckCommand runs the whole-command part of the built-in rules: the command
+// text, assignments and here-documents included, must not name a sensitive
+// location anywhere, because a value can reach a unit through a variable that
+// the unit only shows as $X. A match has Unit -1.
+func CheckCommand(command string, e Env) []Match {
+	lower := strings.ToLower(command)
+	for _, word := range strings.FieldsFunc(lower, func(r rune) bool {
+		return r == ' ' || r == '\t' || r == '\n' || r == ';' || r == '|' || r == '&' || r == '(' || r == ')' || r == '<' || r == '>' || r == '=' || r == ':' || r == '"' || r == '\'' || r == '`'
+	}) {
+		if sensitiveText(word) {
+			return []Match{{Rule: RuleSensitivePath, Unit: -1, Detail: "the command names " + word}}
+		}
+	}
+	if e.DataDir != "" && strings.Contains(lower, strings.ToLower(filepath.Clean(e.DataDir))) {
+		return []Match{{Rule: RuleSensitivePath, Unit: -1, Detail: "the command names the nod data directory"}}
+	}
+	return nil
 }
 
 func isHeredoc(op string) bool {

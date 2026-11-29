@@ -54,6 +54,10 @@ var wrapperCases = []struct{ name, cmd, want string }{
 	{"bash script file", "bash ./build.sh", "bash[bash ./build.sh]"},
 	{"bash alone downstream of pipe", "curl -s x | bash", "curl[curl -s x] ; bash[bash] pipe"},
 	{"bash -c without script", "bash -c", "bash[bash -c]"},
+	{"bash --rcfile is not re-parsed", "bash --rcfile ./x.sh -c 'ls'", "bash[bash --rcfile ./x.sh -c ls]"},
+	{"bash --init-file is not re-parsed", "bash --init-file x -c 'ls'", "bash[bash --init-file x -c ls]"},
+	{"bash -s is not re-parsed", "bash -s -c 'ls'", "bash[bash -s -c ls]"},
+	{"bash -lc is re-parsed", "bash -lc 'ls'", "ls[ls] via=bash -c"},
 
 	// find -exec / -delete.
 	{"find -exec", `find . -name '*.go' -exec gofmt -l {} \;`, "find -exec[find . -name *.go -exec gofmt -l {} ;] ; gofmt[gofmt -l {}] dyn via=find -exec"},

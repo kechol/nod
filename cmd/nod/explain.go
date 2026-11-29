@@ -88,7 +88,11 @@ func runExplain(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	} else {
 		p("Hard rules:")
 		for _, m := range ev.Builtin {
-			p("  %s (unit %d): %s", m.Rule, m.Unit+1, m.Detail)
+			where := fmt.Sprintf("unit %d", m.Unit+1)
+			if m.Unit < 0 {
+				where = "whole command"
+			}
+			p("  %s (%s): %s", m.Rule, where, m.Detail)
 		}
 		for _, m := range ev.Config {
 			kind := "ask"

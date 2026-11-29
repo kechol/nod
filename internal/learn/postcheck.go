@@ -38,7 +38,7 @@ func NewHardChecker(env hard.Env, keys shell.KeyTable, rules []hard.ConfigRule) 
 		if tool == "Bash" {
 			ev := env
 			ev.ProjectRoot = e.ProjectRoot
-			if ms := hard.Check(call.Units, ev); len(ms) > 0 {
+			if ms := append(hard.Check(call.Units, ev), hard.CheckCommand(call.Command, ev)...); len(ms) > 0 {
 				return ms[0].Rule, true
 			}
 		}

@@ -92,7 +92,8 @@ func (a *App) decide(ctx context.Context, in *PermissionRequest, proj Project, c
 
 	var builtin []hard.Match
 	if in.ToolName == "Bash" {
-		builtin = hard.Check(call.Units, a.hardEnv(in, proj))
+		env := a.hardEnv(in, proj)
+		builtin = append(hard.Check(call.Units, env), hard.CheckCommand(call.Command, env)...)
 	}
 	configured := hard.CheckConfig(call.Units, call.Command, a.Config.HardRules())
 	v.builtin, v.config = builtin, configured

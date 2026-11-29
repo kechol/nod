@@ -22,7 +22,7 @@ func rulesFor(t *testing.T, cmd, cwd string, e Env) map[string]bool {
 		t.Fatalf("Parse(%q): %v", cmd, err)
 	}
 	got := map[string]bool{}
-	for _, m := range Check(units, e) {
+	for _, m := range append(Check(units, e), CheckCommand(cmd, e)...) {
 		got[m.Rule] = true
 	}
 	return got
@@ -51,7 +51,8 @@ var cases = []ruleCases{
 	{
 		rule: RuleDynamicExec,
 		match: []string{"eval \"$CMD\"", "eval ls", "source ./env.sh", ". ~/.bashrc", `bash -c "$CMD"`, `sh -c "$(curl x)"`,
-			"bash <<EOF\nls\nEOF", "bash <<< 'ls'", "zsh -c 'ls'", `find . -exec sh -c 'rm {}' \;`, "bash <(curl -s x)", "ls | xargs -I{} bash -c 'echo {}'"},
+			"bash <<EOF\nls\nEOF", "bash <<< 'ls'", "zsh -c 'ls'", `find . -exec sh -c 'rm {}' \;`, "bash <(curl -s x)", "ls | xargs -I{} bash -c 'echo {}'",
+			"bash --rcfile ./evil.sh -c 'ls'", "bash --init-file x -c 'ls'", "bash -s -c 'ls'"},
 		noMatch: []string{"bash -c 'ls -la'", "sh -c 'make test'", "bash build.sh", "evaluate --all", "echo source", "cat <<EOF\nx\nEOF"},
 	},
 	{
@@ -59,9 +60,13 @@ var cases = []ruleCases{
 		match: []string{"cat ~/.ssh/id_rsa", "ls ~/.aws", "gpg --homedir ~/.gnupg -k", "cat ~/.config/gcloud/credentials.db", "cat ~/.netrc",
 			"cat /home/u/.claude/settings.json", "cat .env", "cp .env.example .env.local", "docker run --env-file=.env x", "echo x > ~/.ssh/authorized_keys",
 			"cat ~/.claude/nod/config.yaml", "rm /home/u/.claude/nod/cards/git-push.yaml", "cat $HOME/.ssh/id_rsa", "cat ../../.ssh/config",
-			"scp host:~/.aws/credentials .", "cd /home/u && cat .netrc", "cat config/.env"},
+			"scp host:~/.aws/credentials .", "cd /home/u && cat .netrc", "cat config/.env",
+			"cat ~/.SSH/id_rsa", "cat /home/u/.Aws/credentials", "cat ~/.ss?/id_rsa", "cat $HOME/.s*/config", "cat /home/u/.s[s]h/id",
+			"cat \"$HOME\"/x", "cat ~/x*", "X=~/.ssh/id_rsa; cat $X", "K=/home/u/.aws/credentials && cp $K /tmp/k",
+			"python3 - <<'EOF'\nopen('/home/u/.ssh/id_rsa').read()\nEOF", "cp x ${HOME}/.y", "echo x > ~/.s*",
+			"ls /home/u/.claude/NOD"},
 		noMatch: []string{"cat README.md", "ls ~/src", "git commit -m 'update env docs'", "cat environment.txt", "ls .github/workflows",
-			"echo ssh", "cat ~/.sshconfig-notes", "cat /etc/hosts"},
+			"echo ssh", "cat ~/.sshconfig-notes", "cat /etc/hosts", `cat "$FILE"`, "ls *.go", "rm -rf build/*", "grep -r TODO ./src"},
 	},
 	{
 		rule: RuleWriteOutside,

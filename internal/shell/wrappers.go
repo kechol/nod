@@ -301,11 +301,17 @@ func (w *walker) shellC(u Unit, dyn []bool, forceDynamic bool) (bool, error) {
 		}
 		if strings.HasPrefix(a, "--") {
 			if a == "--rcfile" || a == "--init-file" {
-				i++
+				// The shell runs that file first; its code is not in
+				// the command, so the shell stays a unit.
+				return false, nil
 			}
 			continue
 		}
 		if (a[0] == '-' || a[0] == '+') && len(a) > 1 {
+			if a[0] == '-' && strings.ContainsRune(a, 's') {
+				// -s reads commands from stdin as well.
+				return false, nil
+			}
 			if a[0] == '-' && strings.ContainsRune(a, 'c') {
 				sawC = true
 			}
