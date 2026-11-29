@@ -1,0 +1,152 @@
+// Package store owns nod's data directory: the event log, pending files,
+// state.json and errors.log.
+package store
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"syscall"
+	"time"
+)
+
+const (
+	dirPerm  = 0o700
+	filePerm = 0o600
+
+	eventsDir = "events"
+	errorsLog = "errors.log"
+)
+
+// DefaultRoot returns the data directory, ~/.claude/nod. The home directory
+// comes from os.UserHomeDir, so tests isolate the directory through HOME.
+func DefaultRoot() (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("resolve home directory: %w", err)
+	}
+	return filepath.Join(home, ".claude", "nod"), nil
+}
+
+// Dir is an opened data directory.
+type Dir struct {
+	Root string
+}
+
+// Open creates root with 0700 if it does not exist and returns it.
+func Open(root string) (*Dir, error) {
+	if !filepath.IsAbs(root) {
+		return nil, fmt.Errorf("data directory %q is not absolute", root)
+	}
+	if err := os.MkdirAll(root, dirPerm); err != nil {
+		return nil, fmt.Errorf("create data directory: %w", err)
+	}
+	return &Dir{Root: root}, nil
+}
+
+// Path joins elem under the data directory.
+func (d *Dir) Path(elem ...string) string {
+	return filepath.Join(append([]string{d.Root}, elem...)...)
+}
+
+// EnsureDir creates the directory rel under the data directory with 0700.
+func (d *Dir) EnsureDir(rel ...string) (string, error) {
+	p := d.Path(rel...)
+	if err := os.MkdirAll(p, dirPerm); err != nil {
+		return "", err
+	}
+	return p, nil
+}
+
+// EventFile returns the monthly event file for t, named by its UTC month.
+func (d *Dir) EventFile(t time.Time) string {
+	return d.Path(eventsDir, t.UTC().Format("2006-01")+".jsonl")
+}
+
+// AppendEvent writes ev as one JSON line to the event file of the month of t.
+func (d *Dir) AppendEvent(t time.Time, ev any) error {
+	line, err := json.Marshal(ev)
+	if err != nil {
+		return fmt.Errorf("encode event: %w", err)
+	}
+	if bytes.ContainsAny(line, "\n") {
+		return errors.New("encoded event contains a newline")
+	}
+	if _, err := d.EnsureDir(eventsDir); err != nil {
+		return fmt.Errorf("create events directory: %w", err)
+	}
+	return appendLine(d.EventFile(t), append(line, '\n'))
+}
+
+// appendLine appends one complete line with a single write. The exclusive
+// flock keeps lines from interleaving even where O_APPEND alone would not.
+func appendLine(path string, line []byte) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, filePerm)
+	if err != nil {
+		return err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		f.Close()
+		return fmt.Errorf("lock %s: %w", filepath.Base(path), err)
+	}
+	_, werr := f.Write(line)
+	cerr := f.Close()
+	if werr != nil {
+		return werr
+	}
+	return cerr
+}
+
+// EachEventLine calls fn with every line of every monthly event file, oldest
+// file first. Blank lines are skipped. Lines are not validated here.
+func (d *Dir) EachEventLine(fn func(line []byte) error) error {
+	files, err := filepath.Glob(d.Path(eventsDir, "*.jsonl"))
+	if err != nil {
+		return err
+	}
+	sort.Strings(files)
+	for _, name := range files {
+		if err := eachLine(name, fn); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func eachLine(name string, fn func([]byte) error) error {
+	f, err := os.Open(name)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
+	for sc.Scan() {
+		line := sc.Bytes()
+		if len(bytes.TrimSpace(line)) == 0 {
+			continue
+		}
+		if err := fn(line); err != nil {
+			return err
+		}
+	}
+	return sc.Err()
+}
+
+// LogError appends one line to errors.log. Newlines in msg are replaced so that
+// each error stays on one line.
+func (d *Dir) LogError(t time.Time, msg string) error {
+	msg = strings.NewReplacer("\r", " ", "\n", " ").Replace(msg)
+	line := t.UTC().Format(time.RFC3339) + " " + msg + "\n"
+	return appendLine(d.Path(errorsLog), []byte(line))
+}

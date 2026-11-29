@@ -32,3 +32,5 @@
 - **D-013** (2026-11-30, Accepted) Not adopted: writing `settings.json`; `nod init` only prints the snippet
 - **D-014** (2026-11-30, Accepted) Not adopted: `updatedInput` and `updatedPermissions` in hook output
 - **D-015** (2026-11-30, Accepted) Not adopted in v1: auto-allowing Edit, Write and Read, and per-project cards
+- **D-016** (2026-11-30, Proposed) Resolve the data directory as `.claude/nod` under `os.UserHomeDir()` with no separate override variable; tests isolate it by pointing `HOME` at a temporary directory
+- **D-017** (2026-11-30, Proposed) Name monthly event files by the UTC month, and serialize each append with an exclusive flock on the open file in addition to `O_APPEND`
