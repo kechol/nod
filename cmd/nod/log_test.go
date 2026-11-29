@@ -150,3 +150,34 @@ func TestLogEmpty(t *testing.T) {
 		t.Fatalf("rows = %q", rows)
 	}
 }
+
+func TestLogEscapesControlCharacters(t *testing.T) {
+	useUTC(t)
+	dataDir := isolateHome(t)
+	reason := "no\x1b[2J\nR9 forged\trow"
+	appendEvents(t, dataDir,
+		testRequest("R1", "2026-11-30T09:00:00.000Z", "fallthrough", "record", "evil\x1b]0;title\x07"),
+		testOutcome("O1", "R1", "user_denied", &reason),
+	)
+	rows := logRows(t)
+	if len(rows) != 1 {
+		t.Fatalf("rows = %q", rows)
+	}
+	if strings.ContainsFunc(rows[0], func(r rune) bool { return r < 0x20 || r == 0x7f }) {
+		t.Fatalf("row contains control characters: %q", rows[0])
+	}
+	for _, want := range []string{`evil\x1b]0;title\a`, `no\x1b[2J\nR9 forged\trow`} {
+		if !strings.Contains(rows[0], want) {
+			t.Errorf("row %q lacks %q", rows[0], want)
+		}
+	}
+}
+
+func TestPrintable(t *testing.T) {
+	cases := map[string]string{"git push": "git push", "a\tb": `a\tb`, "\u0085x": `\u0085x`, "日本語": "日本語"}
+	for in, want := range cases {
+		if got := printable(in); got != want {
+			t.Errorf("printable(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

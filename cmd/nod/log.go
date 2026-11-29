@@ -70,7 +70,11 @@ func runLog(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 				outcome += ": " + *o.DenyReason
 			}
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", displayTime(r.TS), r.ID, requestKeys(r), r.Decision, r.Reason, outcome)
+		fields := []string{displayTime(r.TS), r.ID, requestKeys(r), r.Decision, r.Reason, outcome}
+		for i := range fields {
+			fields[i] = printable(fields[i])
+		}
+		fmt.Fprintln(tw, strings.Join(fields, "\t"))
 	}
 	if err := tw.Flush(); err != nil {
 		return 1
