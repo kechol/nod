@@ -191,3 +191,62 @@ func TestNoKeyNoticeOncePerDay(t *testing.T) {
 		t.Fatal("next day not due")
 	}
 }
+
+const forcedRejected = `{"type":"error","error":{"type":"invalid_request_error","message":"tool_choice: type \"tool\" and \"any\" are not supported for this model."}}`
+
+func TestToolCallerFallsBackToAuto(t *testing.T) {
+	var bodies []map[string]any
+	srv, n := fakeAPI(t, func(w http.ResponseWriter, body map[string]any) {
+		bodies = append(bodies, body)
+		if len(bodies) == 1 {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			io.WriteString(w, forcedRejected)
+			return
+		}
+		toolUseResponse(w, `{"units":[]}`)
+	})
+	c := NewToolCaller("test-key", "claude-sonnet-5-5", 5*time.Second, JudgeTool(), true, option.WithBaseURL(srv.URL))
+	if _, err := c.Call(context.Background(), testPrompt); err != nil {
+		t.Fatal(err)
+	}
+	if n.Load() != 2 {
+		t.Fatalf("%d requests, want 2", n.Load())
+	}
+	if choice := bodies[1]["tool_choice"].(map[string]any); choice["type"] != "auto" {
+		t.Fatalf("fallback tool_choice = %v", choice)
+	}
+	if _, ok := bodies[1]["thinking"]; ok {
+		t.Fatalf("fallback still sends thinking: %v", bodies[1]["thinking"])
+	}
+	sys := bodies[1]["system"].([]any)[0].(map[string]any)["text"].(string)
+	if !strings.Contains(sys, "Call the report_decisions tool exactly once") {
+		t.Fatalf("fallback system = %q", sys)
+	}
+}
+
+func TestJudgeCallerNeverFallsBack(t *testing.T) {
+	srv, n := fakeAPI(t, func(w http.ResponseWriter, _ map[string]any) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		io.WriteString(w, forcedRejected)
+	})
+	if _, err := caller(srv, time.Second).Call(context.Background(), testPrompt); err == nil {
+		t.Fatal("no error")
+	}
+	if n.Load() != 1 {
+		t.Fatalf("%d requests, want 1", n.Load())
+	}
+}
+
+func TestToolCallerOtherErrorsDoNotFallBack(t *testing.T) {
+	srv, n := fakeAPI(t, func(w http.ResponseWriter, _ map[string]any) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		io.WriteString(w, `{"type":"error","error":{"type":"invalid_request_error","message":"max_tokens is too large"}}`)
+	})
+	c := NewToolCaller("test-key", "m", time.Second, JudgeTool(), true, option.WithBaseURL(srv.URL))
+	if _, err := c.Call(context.Background(), testPrompt); err == nil || n.Load() != 1 {
+		t.Fatalf("err = %v, %d requests", err, n.Load())
+	}
+}

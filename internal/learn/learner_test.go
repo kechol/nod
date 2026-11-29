@@ -1,0 +1,220 @@
+package learn
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/kechol/nod/internal/card"
+	"github.com/kechol/nod/internal/judge"
+	"github.com/kechol/nod/internal/store"
+)
+
+var update = flag.Bool("update", false, "rewrite golden files")
+
+func golden(t *testing.T, name, got string) {
+	t.Helper()
+	path := filepath.Join("testdata", name+".golden")
+	if *update {
+		if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("%v (run go test -update to create it)", err)
+	}
+	if got != string(want) {
+		t.Fatalf("%s differs from %s:\n%s", name, path, got)
+	}
+}
+
+func TestGoldenLearnPrompt(t *testing.T) {
+	current, err := card.Parse([]byte("key: git push\nallow:\n  - Push a work branch to origin\nask: []\nexamples:\n  - { cmd: git push -u origin feat/a, decision: allow, by: user, at: 2026-11-20 }\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	evidence := []Example{
+		{EventID: "E1", Cmd: "git push -u origin feat/login", Context: "push so I can open a PR", Decision: "allow", By: "user", At: "2026-11-28"},
+		{EventID: "E2", Cmd: "git push origin feat/login --force", Context: "I rebased", Decision: "ask", Reason: "No force push; use a new branch instead", By: "user", At: "2026-11-29"},
+		{EventID: "E3", Cmd: "git push upstream main", Decision: "ask", Reason: "upstream is not ours", By: "flag", At: "2026-11-30"},
+	}
+	p, err := BuildPrompt("git push", current, evidence, 500)
+	if err != nil {
+		t.Fatal(err)
+	}
+	golden(t, "learn_prompt", "=== system ===\n"+p.System+"\n=== user ===\n"+p.User+"\n")
+	for _, s := range []string{"E1", "2026-11-2", "event_id", `"by"`} {
+		if strings.Contains(p.User, s) {
+			t.Errorf("prompt contains bookkeeping %q", s)
+		}
+	}
+	for _, s := range []string{"narrowest generalization", "Never widen", "keep its wording", "Never put into allow anything"} {
+		if !strings.Contains(p.System, s) {
+			t.Errorf("system prompt lacks %q", s)
+		}
+	}
+}
+
+func TestGoldenLearnPromptWithoutCard(t *testing.T) {
+	p, err := BuildPrompt("make test", nil, []Example{{Cmd: "make test", Decision: "allow", By: "user"}}, 500)
+	if err != nil {
+		t.Fatal(err)
+	}
+	golden(t, "learn_prompt_no_card", p.User+"\n")
+}
+
+// recordingCaller returns its answer and keeps the prompts it was given.
+type recordingCaller struct {
+	answer  string
+	err     error
+	prompts []judge.Prompt
+}
+
+func (c *recordingCaller) Call(_ context.Context, p judge.Prompt) (json.RawMessage, error) {
+	c.prompts = append(c.prompts, p)
+	return json.RawMessage(c.answer), c.err
+}
+
+const proposeAnswer = `{"allow":["Push a work branch other than main to origin"," "],"ask":["Anything with --force"],"notes":"Learned from 2 examples","summary":"Added an ask rule for force pushes."}`
+
+func learnDir(t *testing.T) *store.Dir {
+	t.Helper()
+	d, err := store.Open(filepath.Join(t.TempDir(), "nod"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+func writeEvents(t *testing.T, d *store.Dir, evs ...any) {
+	t.Helper()
+	for _, ev := range evs {
+		if err := d.AppendEvent(time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC), ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func newLearner(d *store.Dir, c judge.Caller) *Learner {
+	return &Learner{Dir: d, Caller: c, Limit: 8, MaxChars: 500, Now: func() time.Time { return time.Date(2026, 11, 30, 9, 0, 0, 0, time.Local) }}
+}
+
+func pushRequests() []any {
+	r1 := bashReq("R1", "git push -u origin feat", "no_card:git push", "git push")
+	r1.MissingCards = []string{"git push"}
+	r2 := bashReq("R2", "git push --force origin feat", "no_card:git push", "git push")
+	r2.MissingCards = []string{"git push"}
+	return []any{r1, r2, outcomeEv("E1", "R1", "user_allowed", ""), outcomeEv("E2", "R2", "user_denied", "no force pushes")}
+}
+
+func TestLearnWritesProposal(t *testing.T) {
+	d := learnDir(t)
+	writeEvents(t, d, pushRequests()...)
+	c := &recordingCaller{answer: proposeAnswer}
+	res, err := newLearner(d, c).Run(context.Background())
+	if err != nil || len(res.Errors) != 0 || len(res.Proposed) != 1 || res.Proposed[0] != "git push" {
+		t.Fatalf("result = %+v, %v", res, err)
+	}
+	if len(c.prompts) != 1 || !strings.Contains(c.prompts[0].User, "no force pushes") {
+		t.Fatalf("prompts = %+v", c.prompts)
+	}
+	p, err := LoadProposal(d.Root, "git push")
+	if err != nil || p == nil {
+		t.Fatalf("proposal = %+v, %v", p, err)
+	}
+	if p.Counts != (Counts{Allowed: 1, Denied: 1}) || len(p.Evidence) != 2 || p.Evidence[0].EventID != "E1" || p.Evidence[1].Reason != "no force pushes" {
+		t.Fatalf("evidence = %+v counts = %+v", p.Evidence, p.Counts)
+	}
+	if strings.Join(p.Card.Allow, "|") != "Push a work branch other than main to origin" || p.Card.Ask[0] != "Anything with --force" || p.Summary == "" || p.CreatedAt != "2026-11-30" {
+		t.Fatalf("card = %+v", p)
+	}
+	if len(p.Card.Examples) != 2 || p.Card.Examples[1].Decision != "ask" {
+		t.Fatalf("card examples = %+v", p.Card.Examples)
+	}
+	if fi, err := os.Stat(ProposalPath(d.Root, "git push")); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("proposal file: %v %v", fi, err)
+	}
+	if pos, _ := Position(d); pos != "E2" {
+		t.Fatalf("position = %q", pos)
+	}
+	// Nothing new: no call, nothing rewritten.
+	res, _ = newLearner(d, c).Run(context.Background())
+	if len(res.Proposed) != 0 || len(c.prompts) != 1 {
+		t.Fatalf("second run: %+v, %d calls", res, len(c.prompts))
+	}
+}
+
+func TestLearnRebuildsExistingProposal(t *testing.T) {
+	d := learnDir(t)
+	writeEvents(t, d, pushRequests()...)
+	c := &recordingCaller{answer: proposeAnswer}
+	if _, err := newLearner(d, c).Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	r3 := bashReq("R3", "git push origin fix", "no_card:git push", "git push")
+	r3.MissingCards = []string{"git push"}
+	writeEvents(t, d, r3, outcomeEv("E3", "R3", "user_allowed", ""))
+	if _, err := newLearner(d, c).Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	p, _ := LoadProposal(d.Root, "git push")
+	if len(p.Evidence) != 3 || p.Counts != (Counts{Allowed: 2, Denied: 1}) {
+		t.Fatalf("evidence = %+v", p.Evidence)
+	}
+	// The second prompt saw all three examples.
+	if last := c.prompts[len(c.prompts)-1].User; !strings.Contains(last, "git push -u origin feat") || !strings.Contains(last, "git push origin fix") {
+		t.Fatalf("rebuild prompt lacks combined evidence:\n%s", last)
+	}
+}
+
+func TestLearnFailureKeepsPosition(t *testing.T) {
+	for name, c := range map[string]*recordingCaller{
+		"call error":    {err: errors.New("timeout")},
+		"broken JSON":   {answer: `{"allow":`},
+		"unknown field": {answer: `{"allow":[],"ask":[],"notes":"","summary":"","extra":1}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := learnDir(t)
+			writeEvents(t, d, pushRequests()...)
+			res, err := newLearner(d, c).Run(context.Background())
+			if err != nil || len(res.Errors) != 1 {
+				t.Fatalf("%+v %v", res, err)
+			}
+			if pos, _ := Position(d); pos != "" {
+				t.Fatalf("position advanced to %q", pos)
+			}
+			if p, _ := LoadProposal(d.Root, "git push"); p != nil {
+				t.Fatalf("proposal written: %+v", p)
+			}
+		})
+	}
+}
+
+func TestLearnKeepsCurrentCardExamples(t *testing.T) {
+	d := learnDir(t)
+	cur, _ := card.Parse([]byte("key: git push\nallow: [Push a branch]\nexamples:\n  - { cmd: git push origin old, decision: ask, reason: old, by: user, at: 2026-11-01 }\n"))
+	if err := (&card.Store{Root: d.Root}).Save(cur); err != nil {
+		t.Fatal(err)
+	}
+	r := bashReq("R1", "git push origin feat", "record", "git push")
+	writeEvents(t, d, r, outcomeEv("E1", "R1", "user_allowed", ""))
+	c := &recordingCaller{answer: proposeAnswer}
+	if _, err := newLearner(d, c).Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	p, _ := LoadProposal(d.Root, "git push")
+	if len(p.Card.Examples) != 2 || p.Card.Examples[0].Reason != "old" || p.Card.Examples[1].Cmd != "git push origin feat" {
+		t.Fatalf("examples = %+v", p.Card.Examples)
+	}
+	// The card itself is untouched until review.
+	if c2, _ := (&card.Store{Root: d.Root}).Load("git push"); len(c2.Examples) != 1 || c2.Allow[0] != "Push a branch" {
+		t.Fatalf("card changed: %+v", c2)
+	}
+}

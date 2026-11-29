@@ -1,0 +1,132 @@
+package learn
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/kechol/nod/internal/card"
+	"github.com/kechol/nod/internal/store"
+)
+
+// Evidence is one example a proposal is based on.
+type Evidence struct {
+	EventID   string `yaml:"event_id"`
+	RequestID string `yaml:"request_id"`
+	Cmd       string `yaml:"cmd"`
+	Context   string `yaml:"context,omitempty"`
+	Decision  string `yaml:"decision"`
+	Reason    string `yaml:"reason,omitempty"`
+	By        string `yaml:"by"`
+	At        string `yaml:"at"`
+}
+
+// Counts are the numbers behind a proposal.
+type Counts struct {
+	Allowed int `yaml:"allowed"`
+	Denied  int `yaml:"denied"`
+}
+
+// Proposal is proposals/<slug>.yaml: a card change waiting for nod review.
+type Proposal struct {
+	Key       string     `yaml:"key"`
+	Summary   string     `yaml:"summary"`
+	Card      card.Card  `yaml:"card"`
+	Evidence  []Evidence `yaml:"evidence"`
+	Counts    Counts     `yaml:"counts"`
+	CreatedAt string     `yaml:"created_at"`
+}
+
+// ProposalPath is the proposal file of key.
+func ProposalPath(root, key string) string {
+	return filepath.Join(root, "proposals", card.Slug(key)+".yaml")
+}
+
+// LoadProposal returns the proposal of key, or nil when there is none (or the
+// file belongs to another key with the same slug).
+func LoadProposal(root, key string) (*Proposal, error) {
+	b, err := os.ReadFile(ProposalPath(root, key))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	p, err := ParseProposal(b)
+	if err != nil {
+		return nil, fmt.Errorf("proposal %s: %w", card.Slug(key)+".yaml", err)
+	}
+	if p.Key != key {
+		return nil, nil
+	}
+	return p, nil
+}
+
+// ParseProposal decodes a proposal strictly and validates its card.
+func ParseProposal(b []byte) (*Proposal, error) {
+	var p Proposal
+	dec := yaml.NewDecoder(bytes.NewReader(b))
+	dec.KnownFields(true)
+	if err := dec.Decode(&p); err != nil {
+		return nil, err
+	}
+	if p.Key == "" || p.Card.Key != p.Key {
+		return nil, errors.New("proposal key and card key differ")
+	}
+	if err := p.Card.Validate(); err != nil {
+		return nil, err
+	}
+	return &p, nil
+}
+
+// SaveProposal writes p under the cards lock.
+func SaveProposal(root string, p *Proposal) error {
+	if err := p.Card.Validate(); err != nil {
+		return err
+	}
+	b, err := yaml.Marshal(p)
+	if err != nil {
+		return err
+	}
+	path := ProposalPath(root, p.Key)
+	return store.WithLock(filepath.Join(root, "cards", ".lock"), func() error {
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			return err
+		}
+		return store.WriteFileAtomic(path, b)
+	})
+}
+
+// RemoveProposal deletes the proposal of key.
+func RemoveProposal(root, key string) error {
+	err := os.Remove(ProposalPath(root, key))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
+// ListProposals returns every proposal in key order. Files that do not decode
+// are reported in errs and skipped.
+func ListProposals(root string) (props []*Proposal, errs []error) {
+	files, _ := filepath.Glob(filepath.Join(root, "proposals", "*.yaml"))
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		p, err := ParseProposal(b)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", filepath.Base(f), err))
+			continue
+		}
+		props = append(props, p)
+	}
+	return props, errs
+}

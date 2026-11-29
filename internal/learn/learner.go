@@ -1,0 +1,157 @@
+package learn
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/kechol/nod/internal/card"
+	"github.com/kechol/nod/internal/judge"
+	"github.com/kechol/nod/internal/store"
+)
+
+// Learner turns new outcomes and flags into proposals (spec §9.1).
+type Learner struct {
+	Dir      *store.Dir
+	Caller   judge.Caller
+	Limit    int // examples per card
+	MaxChars int // characters kept of each user message
+	Now      func() time.Time
+}
+
+// RunResult reports one learn run.
+type RunResult struct {
+	Proposed []string // keys whose proposal was written
+	Errors   []error  // per-key failures; the position is not advanced then
+}
+
+// Run collects the events after the learn position, writes one proposal per
+// key and advances the position when every key succeeded, so that a failed
+// run is learned again instead of lost.
+func (l *Learner) Run(ctx context.Context) (*RunResult, error) {
+	pos, err := Position(l.Dir)
+	if err != nil {
+		return nil, err
+	}
+	evs, err := l.Dir.LoadEvents()
+	if err != nil {
+		return nil, err
+	}
+	batches, last := Collect(evs, pos)
+	res := &RunResult{}
+	for _, b := range batches {
+		if err := l.propose(ctx, b); err != nil {
+			res.Errors = append(res.Errors, fmt.Errorf("%s: %w", b.Key, err))
+			continue
+		}
+		res.Proposed = append(res.Proposed, b.Key)
+	}
+	if len(res.Errors) == 0 {
+		if err := Advance(l.Dir, last); err != nil {
+			return res, err
+		}
+	}
+	return res, nil
+}
+
+func (l *Learner) now() time.Time {
+	if l.Now == nil {
+		return time.Now()
+	}
+	return l.Now()
+}
+
+// propose writes the proposal of one key. An unprocessed proposal for the
+// key is rebuilt with its evidence and the new evidence combined.
+func (l *Learner) propose(ctx context.Context, b Batch) error {
+	current, err := (&card.Store{Root: l.Dir.Root}).Load(b.Key)
+	if err != nil {
+		return err
+	}
+	existing, err := LoadProposal(l.Dir.Root, b.Key)
+	if err != nil {
+		return err
+	}
+	var evidence []Evidence
+	if existing != nil {
+		evidence = existing.Evidence
+	}
+	evidence = mergeEvidence(evidence, b.Examples)
+	if len(evidence) == 0 {
+		return nil
+	}
+	prompt, err := BuildPrompt(b.Key, current, evidenceExamples(evidence), l.MaxChars)
+	if err != nil {
+		return err
+	}
+	raw, err := l.Caller.Call(ctx, prompt)
+	if err != nil {
+		return err
+	}
+	var out Proposed
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&out); err != nil {
+		return fmt.Errorf("decode learning output: %w", err)
+	}
+	next := card.Card{Key: b.Key, Allow: clean(out.Allow), Ask: clean(out.Ask), Notes: strings.TrimSpace(out.Notes)}
+	if current != nil {
+		next.Examples = append(next.Examples, current.Examples...)
+	}
+	for _, e := range evidence {
+		next.AddExample(card.Example{Cmd: e.Cmd, Context: e.Context, Decision: e.Decision, Reason: e.Reason, By: e.By, At: e.At}, l.Limit)
+	}
+	next.TrimExamples(l.Limit)
+	p := &Proposal{Key: b.Key, Summary: strings.TrimSpace(out.Summary), Card: next, Evidence: evidence, Counts: countEvidence(evidence), CreatedAt: l.now().Local().Format(card.DateFormat)}
+	return SaveProposal(l.Dir.Root, p)
+}
+
+// mergeEvidence appends the new examples that are not already in have.
+func mergeEvidence(have []Evidence, examples []Example) []Evidence {
+	seen := map[string]bool{}
+	for _, e := range have {
+		seen[e.EventID] = true
+	}
+	out := append([]Evidence(nil), have...)
+	for _, e := range examples {
+		if seen[e.EventID] {
+			continue
+		}
+		seen[e.EventID] = true
+		out = append(out, Evidence(e))
+	}
+	return out
+}
+
+func evidenceExamples(ev []Evidence) []Example {
+	out := make([]Example, 0, len(ev))
+	for _, e := range ev {
+		out = append(out, Example(e))
+	}
+	return out
+}
+
+func countEvidence(ev []Evidence) Counts {
+	var c Counts
+	for _, e := range ev {
+		if e.Decision == card.DecisionAllow {
+			c.Allowed++
+		} else {
+			c.Denied++
+		}
+	}
+	return c
+}
+
+func clean(rules []string) []string {
+	var out []string
+	for _, r := range rules {
+		if r = strings.TrimSpace(r); r != "" {
+			out = append(out, r)
+		}
+	}
+	return out
+}

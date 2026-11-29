@@ -1,0 +1,18 @@
+Propose the card for this key.
+
+<data>
+{
+  "key": "make test",
+  "current_card": {
+    "allow": [],
+    "ask": [],
+    "examples": []
+  },
+  "new_examples": [
+    {
+      "cmd": "make test",
+      "decision": "allow"
+    }
+  ]
+}
+</data>
