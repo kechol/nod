@@ -1,0 +1,88 @@
+package main
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/kechol/nod/internal/shell"
+	"github.com/kechol/nod/internal/store"
+)
+
+func bashRequest(id, ts, command, reason string, keys ...string) *store.Request {
+	ti, _ := json.Marshal(map[string]string{"command": command})
+	r := &store.Request{Type: "request", ID: id, TS: ts, SessionID: "s", PermissionMode: "default", ToolName: "Bash", ToolInput: ti, Cwd: "/w", Decision: "fallthrough", Reason: reason, Mode: "record"}
+	for _, k := range keys {
+		r.Units = append(r.Units, shell.Unit{Key: k})
+	}
+	return r
+}
+
+func TestStatsOutput(t *testing.T) {
+	useUTC(t)
+	dataDir := isolateHome(t)
+	appendEvents(t, dataDir,
+		bashRequest("R1", "2026-11-20T10:00:00.000Z", "git push origin feat", "record", "git"),
+		bashRequest("R2", "2026-11-29T10:00:00.000Z", "git push origin x", "no_card:git push", "git push"),
+		bashRequest("R3", "2026-11-29T11:00:00.000Z", "sudo ls", "hard:privilege", "sudo"),
+		testOutcome("O1", "R1", "user_allowed", nil),
+		testOutcome("O2", "R3", "user_denied", nil),
+	)
+	old := statsNow
+	statsNow = func() time.Time { return time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC) }
+	t.Cleanup(func() { statsNow = old })
+
+	out, errOut, code := runCLI(t, "", "stats")
+	if code != 0 || errOut != "" {
+		t.Fatalf("code = %d, stderr = %q", code, errOut)
+	}
+	for _, want := range []string{
+		"Requests: 3 (all time)",
+		"Decisions: allow 0, deny 0, fallthrough 3",
+		"Outcomes: user allowed 1, user denied 1, unknown 0, pending 1",
+		"  hard:privilege  1",
+		"  default  3",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+	row := func(out, key string) []string {
+		for _, line := range strings.Split(out, "\n") {
+			f := strings.Fields(line)
+			if len(f) > 0 && strings.HasPrefix(strings.TrimSpace(line), key+" ") && len(f) >= 9 {
+				return f[len(f)-8:]
+			}
+		}
+		return nil
+	}
+	if got := strings.Join(row(out, "git push"), " "); got != "2 0 0 2 1 0 0 1" {
+		t.Errorf("git push row = %q\n%s", got, out)
+	}
+
+	out, _, code = runCLI(t, "", "stats", "--since", "7d")
+	if code != 0 || !strings.Contains(out, "Requests: 2 (since 2026-11-23 00:00)") {
+		t.Fatalf("--since 7d:\n%s", out)
+	}
+	if got := strings.Join(row(out, "git push"), " "); got != "1 0 0 1 0 0 0 1" {
+		t.Errorf("git push row since 7d = %q", got)
+	}
+}
+
+func TestStatsBadArguments(t *testing.T) {
+	isolateHome(t)
+	for _, args := range [][]string{{"stats", "--since", "soon"}, {"stats", "x"}} {
+		if _, _, code := runCLI(t, "", args...); code == 0 {
+			t.Errorf("%v exited 0", args)
+		}
+	}
+}
+
+func TestStatsEmpty(t *testing.T) {
+	isolateHome(t)
+	out, _, code := runCLI(t, "", "stats")
+	if code != 0 || !strings.Contains(out, "Requests: 0") || !strings.Contains(out, "(none)") {
+		t.Fatalf("code = %d\n%s", code, out)
+	}
+}

@@ -28,6 +28,7 @@ func commands() []command {
 		{"explain", "Show how a command is split into units, keys and hard rules", runExplain},
 		{"init", "Create the data directory and config.yaml, and print the settings snippet", runInit},
 		{"log", "List recent requests with their outcomes", runLog},
+		{"stats", "Count requests by key, reason and permission mode", runStats},
 		{"version", "Print the version", runVersion},
 	}
 }
