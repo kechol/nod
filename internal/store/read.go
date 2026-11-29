@@ -9,7 +9,9 @@ type Events struct {
 	Requests []*Request
 	// Outcomes maps a request ID to the last outcome recorded for it.
 	Outcomes map[string]*Outcome
-	Flags    []*Flag
+	// OutcomeList holds every outcome event in log order.
+	OutcomeList []*Outcome
+	Flags       []*Flag
 	// Skipped counts lines that were not valid events.
 	Skipped int
 }
@@ -41,6 +43,7 @@ func (d *Dir) LoadEvents() (*Events, error) {
 				return nil
 			}
 			evs.Outcomes[o.RequestID] = &o
+			evs.OutcomeList = append(evs.OutcomeList, &o)
 		case TypeFlag:
 			var f Flag
 			if err := json.Unmarshal(line, &f); err != nil || f.RequestID == "" {

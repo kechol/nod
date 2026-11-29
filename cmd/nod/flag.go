@@ -10,7 +10,6 @@ import (
 	"github.com/kechol/nod/internal/card"
 	"github.com/kechol/nod/internal/config"
 	"github.com/kechol/nod/internal/learn"
-	"github.com/kechol/nod/internal/normalize"
 	"github.com/kechol/nod/internal/store"
 )
 
@@ -61,7 +60,7 @@ func runFlag(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, "The request has no attributed key (hard rule or no units); no card was changed.")
 		return 0
 	}
-	ex := card.Example{Cmd: requestCommand(r), Context: lastOf(r.UserContext), Decision: card.DecisionAsk, Reason: *note, By: card.ByFlag, At: now.Local().Format(card.DateFormat)}
+	ex := card.Example{Cmd: learn.CommandText(r), Context: lastOf(r.UserContext), Decision: card.DecisionAsk, Reason: *note, By: card.ByFlag, At: now.Local().Format(card.DateFormat)}
 	cards := &card.Store{Root: dir.Root, Now: time.Now}
 	code := 0
 	var without []string
@@ -81,14 +80,6 @@ func runFlag(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "No card for %s; the flag is kept for nod learn.\n", strings.Join(without, ", "))
 	}
 	return code
-}
-
-// requestCommand is the command text of a recorded request.
-func requestCommand(r *store.Request) string {
-	if call, err := normalize.Normalize(r.ToolName, r.ToolInput, r.Cwd, nil); err == nil && call.Command != "" {
-		return call.Command
-	}
-	return string(r.ToolInput)
 }
 
 func lastOf(msgs []string) string {

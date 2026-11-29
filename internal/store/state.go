@@ -16,6 +16,9 @@ type State struct {
 	// NoKeyNoticeOn is the local date (YYYY-MM-DD) on which the missing API
 	// key was last logged to errors.log.
 	NoKeyNoticeOn string `json:"no_key_notice_on,omitempty"`
+	// LearnPosition is the ID of the last outcome or flag event that nod
+	// learn has turned into proposals. Event IDs sort by time.
+	LearnPosition string `json:"learn_position,omitempty"`
 }
 
 // LoadState reads state.json; a missing file is an empty state.
