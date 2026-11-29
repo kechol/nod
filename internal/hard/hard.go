@@ -1,0 +1,502 @@
+// Package hard holds the hard rules: deterministic checks that run before
+// cards and the judge and that nothing can override (spec §6.1).
+package hard
+
+import (
+	"path/filepath"
+	"strings"
+
+	"github.com/kechol/nod/internal/shell"
+)
+
+// Built-in rule IDs. Every built-in rule asks.
+const (
+	RulePrivilege      = "privilege"
+	RulePipeToShell    = "pipe-to-shell"
+	RuleDynamicExec    = "dynamic-exec"
+	RuleSensitivePath  = "sensitive-path"
+	RuleWriteOutside   = "write-outside"
+	RuleRmOutside      = "rm-outside"
+	RuleForceProtected = "force-protected"
+	RuleRiskyEnv       = "risky-env"
+	RuleSystem         = "system"
+)
+
+// Env is what the rules need to know about where a command runs.
+type Env struct {
+	Home        string // the user's home directory, for ~ and sensitive paths
+	ProjectRoot string // the git root, or the request's cwd outside a repository
+	DataDir     string // nod's data directory
+	TmpDir      string // $TMPDIR, if set
+}
+
+// Match is one hard rule that applies to a unit.
+type Match struct {
+	Rule   string
+	Unit   int // index into the units
+	Detail string
+}
+
+type rule struct {
+	id    string
+	check func(u shell.Unit, e Env) (string, bool)
+}
+
+var builtins = []rule{
+	{RulePrivilege, privilege},
+	{RulePipeToShell, pipeToShell},
+	{RuleDynamicExec, dynamicExec},
+	{RuleSensitivePath, sensitivePath},
+	{RuleWriteOutside, writeOutside},
+	{RuleRmOutside, rmOutside},
+	{RuleForceProtected, forceProtected},
+	{RuleRiskyEnv, riskyEnv},
+	{RuleSystem, system},
+}
+
+// Check runs every built-in rule on every Bash unit and returns the matches
+// in unit order, then rule order.
+func Check(units []shell.Unit, e Env) []Match {
+	var out []Match
+	for i, u := range units {
+		for _, r := range builtins {
+			if detail, ok := r.check(u, e); ok {
+				out = append(out, Match{Rule: r.id, Unit: i, Detail: detail})
+			}
+		}
+	}
+	return out
+}
+
+func name(u shell.Unit) string {
+	if len(u.Argv) == 0 {
+		return ""
+	}
+	return filepath.Base(u.Argv[0])
+}
+
+func privilege(u shell.Unit, _ Env) (string, bool) {
+	switch n := name(u); n {
+	case "sudo", "doas", "su":
+		return n, true
+	}
+	return "", false
+}
+
+var shellNames = map[string]bool{"sh": true, "bash": true, "zsh": true, "fish": true, "dash": true, "ksh": true}
+
+func isInterpreter(n string) bool {
+	switch n {
+	case "node", "nodejs", "ruby", "perl", "php", "lua", "tclsh", "deno", "bun", "osascript":
+		return true
+	}
+	return strings.HasPrefix(n, "python")
+}
+
+// hasScript reports whether an interpreter is given its program as an
+// argument (a file, inline code with -c/-e, or a module with -m), so that
+// stdin is data rather than the program.
+func hasScript(u shell.Unit) bool {
+	for _, a := range u.Argv[1:] {
+		switch a {
+		case "-c", "-e", "-m", "-E", "--eval", "-p", "--print", "-r", "--run":
+			return true
+		case "-":
+			return false
+		}
+		if strings.HasPrefix(a, "-") {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
+func pipeToShell(u shell.Unit, _ Env) (string, bool) {
+	if !u.StdinPipe {
+		return "", false
+	}
+	n := name(u)
+	if n == "sudo" || n == "doas" {
+		// The program sudo runs is not a unit of its own.
+		for _, a := range u.Argv[1:] {
+			if !strings.HasPrefix(a, "-") {
+				n = filepath.Base(a)
+				break
+			}
+		}
+	}
+	if shellNames[n] {
+		return n, true
+	}
+	if isInterpreter(n) && !hasScript(u) {
+		return n, true
+	}
+	return "", false
+}
+
+// shellScript reports whether a shell unit runs a script given with -c, and
+// whether that script or the script operand is dynamic.
+func shellScript(u shell.Unit) (hasC, dynamicScript bool) {
+	for i := 1; i < len(u.Argv); i++ {
+		a := u.Argv[i]
+		if strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.ContainsRune(a, 'c') {
+			hasC = true
+			continue
+		}
+		if strings.HasPrefix(a, "-") || strings.HasPrefix(a, "+") {
+			continue
+		}
+		return hasC, u.Dynamic && isDynamicSpelling(a)
+	}
+	return hasC, false
+}
+
+func isDynamicSpelling(a string) bool {
+	return strings.ContainsAny(a, "$`*?[{") || strings.HasPrefix(a, "<(") || strings.HasPrefix(a, ">(")
+}
+
+func dynamicExec(u shell.Unit, _ Env) (string, bool) {
+	n := name(u)
+	switch n {
+	case "eval", "source", ".":
+		return n, true
+	}
+	if !shellNames[n] {
+		return "", false
+	}
+	// A shell unit with -c reaches the rules only when its script was not
+	// re-parsed into units: dynamic, substituted by xargs or find, or zsh.
+	hasC, dynScript := shellScript(u)
+	if hasC || dynScript {
+		return "unparsed " + n + " script", true
+	}
+	for _, r := range u.Redirects {
+		if strings.HasSuffix(r.Op, "<<") || strings.HasSuffix(r.Op, "<<-") || strings.HasSuffix(r.Op, "<<<") {
+			return "here-document into " + n, true
+		}
+	}
+	return "", false
+}
+
+// candidates splits a word into the strings that may be paths: the word
+// itself, the value after = and each :-separated segment.
+func candidates(a string) []string {
+	out := []string{a}
+	if _, v, ok := strings.Cut(a, "="); ok {
+		out = append(out, v)
+	}
+	if strings.Contains(a, ":") {
+		out = append(out, strings.Split(a, ":")...)
+	}
+	return out
+}
+
+var sensitiveNames = []string{".ssh", ".aws", ".gnupg", ".netrc", ".claude"}
+
+func (e Env) sensitiveDirs() []string {
+	var dirs []string
+	if e.Home != "" {
+		for _, n := range sensitiveNames {
+			dirs = append(dirs, filepath.Join(e.Home, n))
+		}
+		dirs = append(dirs, filepath.Join(e.Home, ".config", "gcloud"))
+	}
+	if e.DataDir != "" {
+		dirs = append(dirs, filepath.Clean(e.DataDir))
+	}
+	return dirs
+}
+
+// sensitive reports whether p names a sensitive location: by its resolved
+// path, or by a path component that names one (which also covers dynamic
+// spellings such as $HOME/.ssh and paths whose base is unknown).
+func (e Env) sensitive(p, cwd string) bool {
+	clean := filepath.ToSlash(p)
+	for _, comp := range strings.Split(clean, "/") {
+		for _, n := range sensitiveNames {
+			if comp == n {
+				return true
+			}
+		}
+		if strings.HasPrefix(comp, ".env") {
+			return true
+		}
+	}
+	if strings.Contains(clean, ".config/gcloud") {
+		return true
+	}
+	if abs, ok := e.resolve(p, cwd); ok {
+		for _, d := range e.sensitiveDirs() {
+			if within(abs, d) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func sensitivePath(u shell.Unit, e Env) (string, bool) {
+	for _, a := range u.Argv {
+		for _, c := range candidates(a) {
+			if c != "" && e.sensitive(c, u.EffCwd) {
+				return a, true
+			}
+		}
+	}
+	for _, r := range u.Redirects {
+		if isHeredoc(r.Op) {
+			continue
+		}
+		if e.sensitive(r.Target, u.EffCwd) {
+			return r.Target, true
+		}
+	}
+	return "", false
+}
+
+func isHeredoc(op string) bool {
+	return strings.HasSuffix(op, "<<") || strings.HasSuffix(op, "<<-") || strings.HasSuffix(op, "<<<")
+}
+
+// isWrite reports whether op writes its target. Duplicating or closing a file
+// descriptor (2>&1, >&-) writes nothing.
+func isWrite(r shell.Redir) bool {
+	op := strings.TrimLeft(r.Op, "0123456789")
+	switch op {
+	case ">", ">>", ">|", "&>", "&>>", "<>":
+		return true
+	case ">&":
+		return r.Dynamic || !(r.Target == "-" || isDigits(r.Target))
+	}
+	return false
+}
+
+func isDigits(s string) bool {
+	return s != "" && strings.Trim(s, "0123456789") == ""
+}
+
+var deviceExceptions = map[string]bool{"/dev/null": true, "/dev/stdout": true, "/dev/stderr": true}
+
+func writeOutside(u shell.Unit, e Env) (string, bool) {
+	for _, r := range u.Redirects {
+		if !isWrite(r) {
+			continue
+		}
+		if r.Dynamic {
+			if e.underTmpdirSpelling(r.Target) {
+				continue
+			}
+			return r.Target, true
+		}
+		abs, ok := e.resolve(r.Target, u.EffCwd)
+		if !ok {
+			return r.Target, true
+		}
+		if deviceExceptions[abs] || within(abs, "/tmp") || e.TmpDir != "" && within(abs, filepath.Clean(e.TmpDir)) {
+			continue
+		}
+		if e.ProjectRoot == "" || !within(abs, filepath.Clean(e.ProjectRoot)) {
+			return r.Target, true
+		}
+	}
+	return "", false
+}
+
+// underTmpdirSpelling accepts a dynamic target spelled as $TMPDIR/... with no
+// other expansion and no "..", when TMPDIR is known.
+func (e Env) underTmpdirSpelling(t string) bool {
+	if e.TmpDir == "" {
+		return false
+	}
+	t = strings.Trim(t, `"`)
+	for _, p := range []string{"$TMPDIR/", "${TMPDIR}/"} {
+		if rest, ok := strings.CutPrefix(t, p); ok {
+			return rest != "" && !strings.ContainsAny(rest, "$`*?[{\"'\\") && !strings.Contains(rest, "..")
+		}
+	}
+	return false
+}
+
+func recursiveRm(argv []string) bool {
+	for _, a := range argv[1:] {
+		if a == "--" {
+			return false
+		}
+		if a == "--recursive" {
+			return true
+		}
+		if strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.ContainsAny(a, "rR") {
+			return true
+		}
+	}
+	return false
+}
+
+func rmOutside(u shell.Unit, e Env) (string, bool) {
+	if name(u) != "rm" || !recursiveRm(u.Argv) {
+		return "", false
+	}
+	var targets []string
+	afterDash := false
+	for _, a := range u.Argv[1:] {
+		if !afterDash && a == "--" {
+			afterDash = true
+			continue
+		}
+		if !afterDash && strings.HasPrefix(a, "-") && a != "-" {
+			continue
+		}
+		targets = append(targets, a)
+	}
+	if len(targets) == 0 {
+		if u.Dynamic {
+			return "targets come from input", true
+		}
+		return "", false
+	}
+	root := filepath.Clean(e.ProjectRoot)
+	for _, t := range targets {
+		if isDynamicSpelling(t) && u.Dynamic || t == "/" || t == "~" || t == "~/" {
+			return t, true
+		}
+		abs, ok := e.resolve(t, u.EffCwd)
+		if !ok || e.ProjectRoot == "" || abs == root || !within(abs, root) {
+			return t, true
+		}
+	}
+	return "", false
+}
+
+func forceProtected(u shell.Unit, _ Env) (string, bool) {
+	if u.Key != "git push" {
+		return "", false
+	}
+	args := u.Argv[1:]
+	gitValueFlags := map[string]bool{"-C": true, "-c": true, "--git-dir": true, "--work-tree": true, "--namespace": true, "--super-prefix": true, "--config-env": true}
+	for i := 0; i < len(args); i++ {
+		if gitValueFlags[args[i]] {
+			i++
+			continue
+		}
+		if args[i] == "push" {
+			args = args[i+1:]
+			break
+		}
+	}
+	force := false
+	var positional []string
+	valueFlags := map[string]bool{"--repo": true, "-o": true, "--push-option": true, "--receive-pack": true, "--exec": true}
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "-f" || a == "--force" || a == "--mirror" || strings.HasPrefix(a, "--force-with-lease") || a == "--force-if-includes":
+			force = true
+		case valueFlags[a]:
+			i++
+		case strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.ContainsRune(a, 'f'):
+			force = true
+		case strings.HasPrefix(a, "-"):
+		default:
+			positional = append(positional, a)
+		}
+	}
+	refspecs := positional
+	if len(refspecs) > 0 {
+		refspecs = refspecs[1:] // the remote
+	}
+	for _, r := range refspecs {
+		if strings.HasPrefix(r, "+") {
+			force = true
+		}
+	}
+	if !force {
+		return "", false
+	}
+	if len(refspecs) == 0 {
+		return "force push without a branch", true
+	}
+	for _, r := range refspecs {
+		if u.Dynamic && isDynamicSpelling(r) {
+			return r, true
+		}
+		dst := strings.TrimPrefix(r, "+")
+		if _, d, ok := strings.Cut(dst, ":"); ok {
+			dst = d
+		}
+		dst = strings.TrimPrefix(dst, "refs/heads/")
+		if dst == "main" || dst == "master" || strings.HasPrefix(dst, "release/") || dst == "HEAD" || dst == "" || dst == "@" {
+			return r, true
+		}
+	}
+	return "", false
+}
+
+var riskyNames = map[string]bool{
+	"PATH": true, "GIT_SSH_COMMAND": true, "GIT_SSH": true, "GIT_ASKPASS": true, "SSH_ASKPASS": true,
+	"GIT_EXEC_PATH": true, "GIT_EDITOR": true, "GIT_PAGER": true, "GIT_PROXY_COMMAND": true, "GIT_EXTERNAL_DIFF": true,
+	"NODE_OPTIONS": true, "NODE_PATH": true, "PYTHONPATH": true, "PYTHONSTARTUP": true, "PYTHONHOME": true,
+	"PERL5OPT": true, "PERL5LIB": true, "RUBYOPT": true, "RUBYLIB": true, "BASH_ENV": true, "ENV": true,
+	"PROMPT_COMMAND": true, "IFS": true, "PS4": true, "SHELLOPTS": true, "BASHOPTS": true, "PAGER": true,
+	"EDITOR": true, "VISUAL": true, "LESSOPEN": true, "MANPAGER": true, "HOME": true,
+}
+
+func risky(n string) bool {
+	return riskyNames[n] || strings.HasPrefix(n, "LD_") || strings.HasPrefix(n, "DYLD_") || strings.HasPrefix(n, "GIT_CONFIG")
+}
+
+func riskyEnv(u shell.Unit, _ Env) (string, bool) {
+	for _, n := range u.Env {
+		if risky(n) {
+			return n, true
+		}
+	}
+	if u.Key == "export" {
+		for _, a := range u.Argv[1:] {
+			n, _, ok := strings.Cut(a, "=")
+			if n = strings.TrimSuffix(n, "+"); ok && risky(n) {
+				return n, true
+			}
+		}
+	}
+	return "", false
+}
+
+func system(u shell.Unit, _ Env) (string, bool) {
+	n := name(u)
+	switch n {
+	case "dd", "shutdown", "reboot", "launchctl", "systemctl", "crontab":
+		return n, true
+	}
+	if strings.HasPrefix(n, "mkfs") {
+		return n, true
+	}
+	return "", false
+}
+
+// resolve turns p into an absolute, cleaned path: ~ and ~/ from Home, a
+// relative path from cwd. It reports false when that cannot be done.
+func (e Env) resolve(p, cwd string) (string, bool) {
+	switch {
+	case p == "~" || strings.HasPrefix(p, "~/"):
+		if e.Home == "" {
+			return "", false
+		}
+		return filepath.Join(e.Home, strings.TrimPrefix(p, "~")), true
+	case strings.HasPrefix(p, "~"):
+		return "", false
+	case filepath.IsAbs(p):
+		return filepath.Clean(p), true
+	case cwd == "":
+		return "", false
+	default:
+		return filepath.Join(cwd, p), true
+	}
+}
+
+func within(p, dir string) bool {
+	if dir == "/" {
+		return strings.HasPrefix(p, "/")
+	}
+	return p == dir || strings.HasPrefix(p, dir+"/")
+}
