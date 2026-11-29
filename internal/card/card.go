@@ -240,3 +240,23 @@ func (s *Store) now() time.Time {
 	}
 	return s.Now()
 }
+
+// ReplaceIf saves c under the cards lock only if the card file still holds
+// expected (nil meaning no file), so that an edit never overwrites a change
+// made meanwhile. The old content is not parsed, which lets a broken card be
+// repaired.
+func (s *Store) ReplaceIf(c *Card, expected []byte) error {
+	return store.WithLock(s.lockPath(), func() error {
+		now, err := os.ReadFile(Path(s.Root, c.Key))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		if !bytes.Equal(now, expected) || (now == nil) != (expected == nil) {
+			return ErrChanged
+		}
+		return s.save(c)
+	})
+}
+
+// ErrChanged reports that a card changed after it was read.
+var ErrChanged = errors.New("the card changed after it was read")
