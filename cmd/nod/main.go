@@ -27,6 +27,7 @@ func commands() []command {
 		{"hook", "Handle one Claude Code hook event from stdin", runHook},
 		{"card", "Edit the card of a key: nod card edit <key>", runCard},
 		{"explain", "Show how a command is split into units, keys and hard rules", runExplain},
+		{"flag", "Report that an automatic allow was wrong: nod flag <request_id>", runFlag},
 		{"init", "Create the data directory and config.yaml, and print the settings snippet", runInit},
 		{"log", "List recent requests with their outcomes", runLog},
 		{"stats", "Count requests by key, reason and permission mode", runStats},

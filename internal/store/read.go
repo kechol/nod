@@ -9,6 +9,7 @@ type Events struct {
 	Requests []*Request
 	// Outcomes maps a request ID to the last outcome recorded for it.
 	Outcomes map[string]*Outcome
+	Flags    []*Flag
 	// Skipped counts lines that were not valid events.
 	Skipped int
 }
@@ -40,6 +41,13 @@ func (d *Dir) LoadEvents() (*Events, error) {
 				return nil
 			}
 			evs.Outcomes[o.RequestID] = &o
+		case TypeFlag:
+			var f Flag
+			if err := json.Unmarshal(line, &f); err != nil || f.RequestID == "" {
+				evs.Skipped++
+				return nil
+			}
+			evs.Flags = append(evs.Flags, &f)
 		default:
 			evs.Skipped++
 		}
@@ -49,6 +57,16 @@ func (d *Dir) LoadEvents() (*Events, error) {
 		return nil, err
 	}
 	return evs, nil
+}
+
+// Request returns the request with id, or nil.
+func (e *Events) Request(id string) *Request {
+	for _, r := range e.Requests {
+		if r.ID == id {
+			return r
+		}
+	}
+	return nil
 }
 
 // Keys returns the distinct unit keys of r in order.

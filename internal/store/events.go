@@ -93,3 +93,12 @@ type Outcome struct {
 	Source     string  `json:"source"`
 	DenyReason *string `json:"deny_reason"`
 }
+
+// Flag is a human report that an automatic allow was wrong (spec §9.3).
+type Flag struct {
+	Type      string `json:"type"`
+	ID        string `json:"id"`
+	RequestID string `json:"request_id"`
+	TS        string `json:"ts"`
+	Note      string `json:"note"`
+}
