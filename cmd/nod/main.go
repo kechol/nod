@@ -26,6 +26,7 @@ func commands() []command {
 	return []command{
 		{"hook", "Handle one Claude Code hook event from stdin", runHook},
 		{"init", "Create the data directory and config.yaml, and print the settings snippet", runInit},
+		{"log", "List recent requests with their outcomes", runLog},
 		{"version", "Print the version", runVersion},
 	}
 }
