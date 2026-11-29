@@ -150,12 +150,12 @@ func TestJudgeDecideEndToEnd(t *testing.T) {
 	})
 	j := &Judge{Caller: caller(srv, time.Second), Limits: Limits{Messages: 3, MaxChars: 500}}
 	in := bashInput(t, `{"command":"git push --force"}`, nil, nil)
-	out, err := j.Decide(context.Background(), in)
+	res, err := j.Decide(context.Background(), in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(out.Units) != 1 || out.Units[0].Decision != "ask" || out.Units[0].MatchedAllow != nil {
-		t.Fatalf("%+v", out)
+	if len(res.Units) != 1 || res.Units[0].Decision != "ask" || res.Units[0].MatchedAllow != nil || res.Units[0].Reason != "force push" || res.Allowed {
+		t.Fatalf("%+v", res)
 	}
 	if !strings.Contains(userText, `"command": "git push --force"`) {
 		t.Fatalf("prompt not sent: %s", userText)

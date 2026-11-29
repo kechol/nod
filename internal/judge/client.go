@@ -24,7 +24,7 @@ const (
 
 // UnitDecision is the judge's answer for one unit.
 type UnitDecision struct {
-	Index        int    `json:"index"`
+	Index        *int   `json:"index"`
 	Decision     string `json:"decision"`
 	MatchedAllow *int   `json:"matched_allow"`
 	Reason       string `json:"reason"`
@@ -137,21 +137,23 @@ type Judge struct {
 	Limits Limits
 }
 
-// Decide asks the judge about in. Every error means the call falls through.
-func (j *Judge) Decide(ctx context.Context, in Input) (*Output, error) {
+// Decide asks the judge about in and checks the answer. An error (the call
+// failed or the answer is not valid JSON) means the call falls through; an
+// answer that fails the checks comes back as ask.
+func (j *Judge) Decide(ctx context.Context, in Input) (Result, error) {
 	p, err := BuildPrompt(in, j.Limits)
 	if err != nil {
-		return nil, err
+		return Result{}, err
 	}
 	raw, err := j.Caller.Call(ctx, p)
 	if err != nil {
-		return nil, err
+		return Result{}, err
 	}
 	var out Output
 	if err := json.Unmarshal(raw, &out); err != nil {
-		return nil, fmt.Errorf("decode judge output: %w", err)
+		return Result{}, fmt.Errorf("decode judge output: %w", err)
 	}
-	return &out, nil
+	return Check(&out, in), nil
 }
 
 // NoKeyNoticeDue records in state.json that the missing API key was reported
