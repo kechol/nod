@@ -45,8 +45,28 @@ type Request struct {
 	Decision              string          `json:"decision"`
 	Reason                string          `json:"reason"`
 	Mode                  string          `json:"mode"`
+	MissingCards          []string        `json:"missing_cards,omitempty"`
+	Judge                 *JudgeRecord    `json:"judge"`
 	UserContext           []string        `json:"user_context"`
 	PermissionSuggestions json.RawMessage `json:"permission_suggestions"`
+}
+
+// JudgeRecord is what the judge answered for a request, after nod's checks.
+type JudgeRecord struct {
+	Model     string      `json:"model"`
+	LatencyMS int64       `json:"latency_ms"`
+	Allowed   bool        `json:"allowed"`
+	Units     []JudgeUnit `json:"units,omitempty"`
+	Error     string      `json:"error,omitempty"`
+}
+
+// JudgeUnit is the checked decision for one unit.
+type JudgeUnit struct {
+	Key          string `json:"key"`
+	Decision     string `json:"decision"`
+	MatchedAllow *int   `json:"matched_allow"`
+	Reason       string `json:"reason,omitempty"`
+	Problem      string `json:"problem,omitempty"`
 }
 
 // Outcomes of a request (spec §7.2).

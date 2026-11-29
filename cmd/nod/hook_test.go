@@ -9,11 +9,17 @@ import (
 )
 
 // isolateHome points HOME at a temporary directory so that no test touches the
-// real ~/.claude, and returns the data directory under it.
+// real ~/.claude, clears Anthropic credentials, and returns the data directory
+// under it.
 func isolateHome(t *testing.T) string {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	// No test may reach the real Anthropic API through the developer's own
+	// credentials or endpoint.
+	for _, k := range []string{"NOD_ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_PROFILE"} {
+		t.Setenv(k, "")
+	}
 	return filepath.Join(home, ".claude", "nod")
 }
 

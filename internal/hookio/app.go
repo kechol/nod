@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/kechol/nod/internal/config"
+	"github.com/kechol/nod/internal/judge"
 	"github.com/kechol/nod/internal/store"
 )
 
@@ -19,6 +20,12 @@ type App struct {
 	Home      string
 	TmpDir    string
 	CDPATHSet bool
+	// NewCaller returns the judge's model caller, or judge.ErrNoAPIKey when
+	// no API key is available. nil behaves like a missing key.
+	NewCaller func(model string, timeout time.Duration) (judge.Caller, error)
+	// LogError receives errors that do not stop the request, such as an
+	// unreadable card.
+	LogError func(error)
 }
 
 // PermissionRequest decides a request, records it and, on fallthrough,
@@ -26,7 +33,12 @@ type App struct {
 func (a *App) PermissionRequest(ctx context.Context, in *PermissionRequest) (*Decision, error) {
 	now := a.Now()
 	proj := FindProject(in.Cwd)
-	v := a.decide(in, proj)
+	v := a.decide(ctx, in, proj, true)
+	for _, err := range v.errs {
+		if a.LogError != nil {
+			a.LogError(err)
+		}
+	}
 	req := &store.Request{
 		Type:                  store.TypeRequest,
 		ID:                    store.NewID(now),
@@ -41,6 +53,8 @@ func (a *App) PermissionRequest(ctx context.Context, in *PermissionRequest) (*De
 		Units:                 v.units,
 		Decision:              decisionName(v.decision),
 		Reason:                v.reason,
+		MissingCards:          v.missing,
+		Judge:                 v.judge,
 		Mode:                  a.Config.Mode,
 		PermissionSuggestions: in.PermissionSuggestions,
 	}

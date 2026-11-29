@@ -9,6 +9,7 @@ import (
 
 	"github.com/kechol/nod/internal/config"
 	"github.com/kechol/nod/internal/hookio"
+	"github.com/kechol/nod/internal/judge"
 	"github.com/kechol/nod/internal/store"
 )
 
@@ -35,8 +36,22 @@ func runHook(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		logErr(err)
 	}
 	home, _ := os.UserHomeDir()
-	app := &hookio.App{Dir: dir, Config: cfg, Now: now, Home: home, TmpDir: os.Getenv("TMPDIR"), CDPATHSet: os.Getenv("CDPATH") != ""}
+	app := &hookio.App{
+		Dir: dir, Config: cfg, Now: now,
+		Home: home, TmpDir: os.Getenv("TMPDIR"), CDPATHSet: os.Getenv("CDPATH") != "",
+		NewCaller: newJudgeCaller,
+		LogError:  logErr,
+	}
 	return hookio.Run(context.Background(), stdin, stdout, app, logErr)
+}
+
+// newJudgeCaller resolves the API key from the hook's environment.
+func newJudgeCaller(model string, timeout time.Duration) (judge.Caller, error) {
+	key, err := judge.ResolveAPIKey(os.Getenv)
+	if err != nil {
+		return nil, err
+	}
+	return judge.NewAnthropicCaller(key, model, timeout), nil
 }
 
 // logHookError writes err to stderr and, when the data directory is usable,
