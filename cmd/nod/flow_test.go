@@ -158,3 +158,21 @@ func TestHookBuiltinRuleWinsOverConfiguredAsk(t *testing.T) {
 		t.Fatalf("reason = %v", req["reason"])
 	}
 }
+
+func TestHookPassesCDPATH(t *testing.T) {
+	cwd := t.TempDir()
+	for _, cdpath := range []string{"", "/elsewhere"} {
+		dataDir := isolateHome(t)
+		t.Setenv("CDPATH", cdpath)
+		runHookOK(t, permissionRequest(t, "default", "Bash", map[string]string{"command": "cd sub && make"}, cwd))
+		units, _ := lastRequest(t, dataDir)["units"].([]any)
+		got, _ := units[1].(map[string]any)["eff_cwd"].(string)
+		want := filepath.Join(cwd, "sub")
+		if cdpath != "" {
+			want = ""
+		}
+		if got != want {
+			t.Errorf("CDPATH=%q: eff_cwd = %q, want %q", cdpath, got, want)
+		}
+	}
+}

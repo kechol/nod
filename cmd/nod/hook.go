@@ -35,7 +35,7 @@ func runHook(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		logErr(err)
 	}
 	home, _ := os.UserHomeDir()
-	app := &hookio.App{Dir: dir, Config: cfg, Now: now, Home: home, TmpDir: os.Getenv("TMPDIR")}
+	app := &hookio.App{Dir: dir, Config: cfg, Now: now, Home: home, TmpDir: os.Getenv("TMPDIR"), CDPATHSet: os.Getenv("CDPATH") != ""}
 	return hookio.Run(context.Background(), stdin, stdout, app, logErr)
 }
 

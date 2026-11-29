@@ -37,7 +37,8 @@ func (a *App) decide(in *PermissionRequest, proj Project) verdict {
 	if in.PermissionMode == "plan" {
 		return verdict{reason: ReasonPlanMode}
 	}
-	call, err := normalize.Normalize(in.ToolName, in.ToolInput, in.Cwd, a.Config.KeyTable())
+	parser := &shell.Parser{Keys: a.Config.KeyTable(), CDPATHSet: a.CDPATHSet}
+	call, err := normalize.Normalize(in.ToolName, in.ToolInput, in.Cwd, parser)
 	if err != nil {
 		var f *normalize.Fallthrough
 		if errors.As(err, &f) {

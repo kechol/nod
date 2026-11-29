@@ -50,11 +50,15 @@ type Call struct {
 	Command string
 }
 
-// Normalize returns the units of a tool call, or a *Fallthrough.
-func Normalize(toolName string, toolInput json.RawMessage, cwd string, keys shell.KeyTable) (*Call, error) {
+// Normalize returns the units of a tool call, or a *Fallthrough. p parses
+// Bash commands; nil means the default parser.
+func Normalize(toolName string, toolInput json.RawMessage, cwd string, p *shell.Parser) (*Call, error) {
 	switch {
 	case toolName == "Bash":
-		return bash(toolInput, cwd, keys)
+		if p == nil {
+			p = &shell.Parser{}
+		}
+		return bash(toolInput, cwd, p)
 	case toolName == "WebFetch":
 		return webFetch(toolInput)
 	case strings.HasPrefix(toolName, "mcp__"):
@@ -64,14 +68,14 @@ func Normalize(toolName string, toolInput json.RawMessage, cwd string, keys shel
 	}
 }
 
-func bash(toolInput json.RawMessage, cwd string, keys shell.KeyTable) (*Call, error) {
+func bash(toolInput json.RawMessage, cwd string, p *shell.Parser) (*Call, error) {
 	var in struct {
 		Command *string `json:"command"`
 	}
 	if err := json.Unmarshal(toolInput, &in); err != nil || in.Command == nil {
 		return nil, &Fallthrough{Reason: ReasonInvalidInput, Err: errors.New("bash tool_input has no command")}
 	}
-	units, err := (&shell.Parser{Keys: keys}).Parse(*in.Command, cwd)
+	units, err := p.Parse(*in.Command, cwd)
 	if err != nil {
 		var ue *shell.UnsupportedError
 		if errors.As(err, &ue) {

@@ -16,8 +16,9 @@ type App struct {
 	Now    func() time.Time
 	// Home and TmpDir come from the hook's environment, which is the
 	// environment Claude Code runs commands in.
-	Home   string
-	TmpDir string
+	Home      string
+	TmpDir    string
+	CDPATHSet bool
 }
 
 // PermissionRequest decides a request, records it and, on fallthrough,
