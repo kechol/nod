@@ -12,6 +12,9 @@ type KeySpec struct {
 	// ValueFlags are flags whose value is the next word; that word is never
 	// taken as a subcommand.
 	ValueFlags []string `yaml:"value_flags"`
+	// BoolFlags are flags that take no value. A flag in neither list ends the
+	// key (see Key).
+	BoolFlags []string `yaml:"bool_flags"`
 	// SubDepth replaces Depth when the first subcommand word is a key.
 	SubDepth map[string]int `yaml:"-"`
 	// NumericFlags take an optional value that is skipped only when it is a
@@ -27,12 +30,17 @@ type KeyTable map[string]KeySpec
 
 // BuiltinKeys returns the built-in subcommand table (spec §5.1).
 func BuiltinKeys() KeyTable {
-	depth1 := func(flags ...string) KeySpec { return KeySpec{Depth: 1, ValueFlags: flags} }
+	depth1 := func(value, boolean []string) KeySpec { return KeySpec{Depth: 1, ValueFlags: value, BoolFlags: boolean} }
 	return KeyTable{
 		"git": {
-			Depth:      1,
-			ValueFlags: []string{"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env"},
-			SubDepth:   map[string]int{"remote": 2, "stash": 2, "submodule": 2, "worktree": 2, "config": 2, "bisect": 2},
+			Depth: 1,
+			ValueFlags: []string{"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env",
+				"-f", "--file", "--blob", "--type", "--default"},
+			BoolFlags: []string{"-p", "--paginate", "-P", "--no-pager", "--bare", "--no-replace-objects", "--literal-pathspecs",
+				"--glob-pathspecs", "--noglob-pathspecs", "--icase-pathspecs", "--no-optional-locks", "--no-advice",
+				"-q", "--quiet", "-v", "--verbose", "--global", "--local", "--system", "--worktree", "--get", "--get-all",
+				"--get-regexp", "--unset", "--unset-all", "--add", "--replace-all", "-l", "--list", "--show-origin", "--name-only"},
+			SubDepth: map[string]int{"remote": 2, "stash": 2, "submodule": 2, "worktree": 2, "config": 2, "bisect": 2},
 		},
 		"gh": {
 			Depth:      2,
@@ -43,37 +51,42 @@ func BuiltinKeys() KeyTable {
 			Depth: 1,
 			ValueFlags: []string{"-H", "--host", "-c", "--context", "--config", "-l", "--log-level",
 				"-f", "--file", "-p", "--project-name", "--project-directory", "--env-file", "--profile"},
-			SubDepth: map[string]int{"compose": 2, "image": 2, "container": 2, "volume": 2, "network": 2, "system": 2},
+			BoolFlags: []string{"-D", "--debug", "--tls", "--tlsverify", "--dry-run", "--compatibility", "--all-resources"},
+			SubDepth:  map[string]int{"compose": 2, "image": 2, "container": 2, "volume": 2, "network": 2, "system": 2},
 		},
 		"kubectl": {
 			Depth:      1,
 			ValueFlags: []string{"-n", "--namespace", "--context", "--cluster", "--kubeconfig", "--user", "-s", "--server", "--as", "--token"},
+			BoolFlags:  []string{"-A", "--all-namespaces", "--insecure-skip-tls-verify", "--match-server-version"},
 			SubDepth:   map[string]int{"rollout": 2, "config": 2},
 		},
 		"gcloud": {
 			Depth: 3,
 			ValueFlags: []string{"--project", "--account", "--configuration", "--region", "--zone", "--format",
 				"--verbosity", "--impersonate-service-account", "--billing-project", "--flags-file"},
+			BoolFlags: []string{"-q", "--quiet", "--log-http", "--user-output-enabled", "--no-user-output-enabled"},
 		},
 		"aws": {
 			Depth:      2,
 			ValueFlags: []string{"--profile", "--region", "--output", "--endpoint-url", "--ca-bundle", "--cli-read-timeout", "--cli-connect-timeout"},
+			BoolFlags:  []string{"--debug", "--no-verify-ssl", "--no-paginate", "--no-cli-pager", "--no-sign-request"},
 		},
-		"terraform": depth1("-chdir"),
-		"npm":       depth1("--prefix", "-C", "-w", "--workspace"),
-		"pnpm":      depth1("-C", "--dir", "-F", "--filter"),
-		"yarn":      depth1("--cwd"),
-		"bun":       depth1("--cwd"),
-		"go":        depth1("-C"),
-		"cargo":     depth1("-C", "--config", "-Z"),
+		"terraform": depth1([]string{"-chdir"}, nil),
+		"npm":       depth1([]string{"--prefix", "-C", "-w", "--workspace"}, []string{"-g", "--global", "-s", "--silent", "-q", "--quiet", "-y", "--yes"}),
+		"pnpm":      depth1([]string{"-C", "--dir", "-F", "--filter"}, []string{"-r", "--recursive", "-w", "--workspace-root", "-s", "--silent"}),
+		"yarn":      depth1([]string{"--cwd"}, []string{"-s", "--silent"}),
+		"bun":       depth1([]string{"--cwd"}, []string{"--silent"}),
+		"go":        depth1([]string{"-C"}, nil),
+		"cargo":     depth1([]string{"-C", "--config", "-Z"}, []string{"-q", "--quiet", "-v", "--verbose", "--frozen", "--locked", "--offline"}),
 		"make": {
 			Depth:           1,
 			ValueFlags:      []string{"-C", "--directory", "-f", "--file", "--makefile", "-I", "--include-dir", "-o", "--old-file", "-W", "--what-if"},
+			BoolFlags:       []string{"-s", "--silent", "-k", "--keep-going", "-B", "--always-make", "-n", "--dry-run", "-i", "-e", "-q", "-r", "-R", "-w", "--no-print-directory"},
 			NumericFlags:    []string{"-j", "--jobs", "-l", "--load-average"},
 			SkipAssignments: true,
 		},
-		"mise": depth1("-C", "--cd", "-E", "--env"),
-		"brew": depth1(),
+		"mise": depth1([]string{"-C", "--cd", "-E", "--env"}, []string{"-q", "--quiet", "-v", "--verbose", "-y", "--yes"}),
+		"brew": depth1(nil, []string{"-v", "--verbose", "-d", "--debug", "-q", "--quiet"}),
 	}
 }
 
@@ -91,7 +104,10 @@ func (t KeyTable) With(overrides map[string]KeySpec) KeyTable {
 }
 
 // Key returns the key for argv. dynamic[i] reports whether argv[i] came from a
-// dynamic word; a dynamic word never becomes part of a key.
+// dynamic word; a dynamic word never becomes part of a key. A flag before the
+// last subcommand word that is in neither flag list might take the next word
+// as its value, so the key ends with that flag itself (`npm --userconfig`):
+// no card for an ordinary key can then be selected by an unknown flag.
 func (t KeyTable) Key(argv []string, dynamic []bool) string {
 	if len(argv) == 0 {
 		return ""
@@ -112,10 +128,16 @@ func (t KeyTable) Key(argv []string, dynamic []bool) string {
 			break
 		}
 		if strings.HasPrefix(a, "-") && len(a) > 1 {
-			if spec.takesValue(a) {
+			switch {
+			case spec.takesValue(a):
 				i++
-			} else if spec.takesNumber(a) && i+1 < len(argv) && isNumber(argv[i+1]) {
-				i++
+			case spec.takesNumber(a):
+				if i+1 < len(argv) && isNumber(argv[i+1]) {
+					i++
+				}
+			case spec.isBool(a), strings.HasPrefix(a, "--") && strings.Contains(a, "="), spec.attachedValue(a):
+			default:
+				return strings.Join(append(words, a), " ")
 			}
 			continue
 		}
@@ -135,6 +157,33 @@ func (t KeyTable) Key(argv []string, dynamic []bool) string {
 func (s KeySpec) takesValue(flag string) bool {
 	for _, f := range s.ValueFlags {
 		if flag == f {
+			return true
+		}
+	}
+	return false
+}
+
+func (s KeySpec) isBool(flag string) bool {
+	switch flag {
+	case "-h", "--help", "--version":
+		return true
+	}
+	for _, f := range s.BoolFlags {
+		if flag == f {
+			return true
+		}
+	}
+	return false
+}
+
+// attachedValue reports a value flag written together with its value, as in
+// -C../x, -j4 or -chdir=infra.
+func (s KeySpec) attachedValue(flag string) bool {
+	for _, f := range append(append([]string(nil), s.ValueFlags...), s.NumericFlags...) {
+		if strings.HasPrefix(flag, f+"=") {
+			return true
+		}
+		if !strings.HasPrefix(f, "--") && len(f) == 2 && len(flag) > 2 && strings.HasPrefix(flag, f) {
 			return true
 		}
 	}

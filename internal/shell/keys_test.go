@@ -20,6 +20,9 @@ var keyCases = []struct{ cmd, want string }{
 	{"git worktree add ../wt", "git worktree add"},
 	{"git config --global user.name x", "git config user.name"},
 	{"git bisect start", "git bisect start"},
+	{"git config --get user.email", "git config user.email"},
+	{"git remote -v", "git remote"},
+	{"git config --file x.cfg core.x 1", "git config core.x"},
 	{"git stash", "git stash"},
 	{"git", "git"},
 	{"git -- push", "git"},
@@ -82,6 +85,19 @@ var keyCases = []struct{ cmd, want string }{
 	{"mise install", "mise install"},
 	{"mise -C proj run lint", "mise run"},
 	{"brew install jq", "brew install"},
+	// An unknown flag before the subcommand ends the key with the flag.
+	{"npm --userconfig install publish", "npm --userconfig"},
+	{"git --exec-path=/x push", "git push"},
+	{"git -X push status", "git -X"},
+	{"gh pr --weird create", "gh pr --weird"},
+	{"kubectl --unknown prod delete pod x", "kubectl --unknown"},
+	{"docker --debug ps", "docker ps"},
+	{"make -C sub --jobs 4 test", "make test"},
+	{"terraform -chdir infra plan", "terraform plan"},
+	{"go -Cfoo build", "go build"},
+	{"npm --registry=https://example.com publish", "npm publish"},
+	{"npm install --registry x", "npm install"},
+	{"git --help", "git"},
 }
 
 func TestKeys(t *testing.T) {
@@ -126,9 +142,10 @@ func TestKeyOverrides(t *testing.T) {
 	cases := map[string]string{
 		"mytool --profile dev deploy app --now": "mytool deploy app",
 		"mytool":                                "mytool",
+		"mytool -v deploy app":                  "mytool -v",
 		"git remote add origin x":               "git remote add",
 		"git push origin main":                  "git push origin",
-		"git -C x push":                         "git x push",
+		"git -C x push":                         "git -C",
 		"gh pr create":                          "gh pr create",
 	}
 	for cmd, want := range cases {
