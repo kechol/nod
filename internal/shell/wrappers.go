@@ -18,12 +18,21 @@ var trivialKeys = map[string]bool{
 }
 
 // IsTrivial reports whether u needs no card: a trivial builtin, or a unit
-// without a command (assignments or redirections only).
+// without a command (assignments or redirections only). A command run by
+// xargs or find -exec receives arguments nod never sees, so it is never
+// trivial.
 func IsTrivial(u Unit) bool {
+	for _, v := range u.Via {
+		if v == "xargs" || v == "find -exec" {
+			return false
+		}
+	}
 	return u.Key == "" || trivialKeys[u.Key]
 }
 
-var shells = map[string]bool{"bash": true, "sh": true, "zsh": true}
+// reparsedShells are the shells whose -c script is re-parsed with the Bash
+// grammar. zsh stays a unit of its own: its grammar differs.
+var reparsedShells = map[string]bool{"bash": true, "sh": true}
 
 // resolve strips wrappers from a simple command, handles xargs, `bash -c`
 // and find's -exec, emits the resulting units and returns the working
@@ -49,7 +58,9 @@ func (w *walker) resolve(u Unit, dyn []bool, cwd string, forceDynamic bool) (str
 		case "find":
 			return cwd, w.find(u, dyn, forceDynamic)
 		default:
-			if shells[name] {
+			if reparsedShells[name] && !forceDynamic {
+				// Under xargs or find the script text gets file names
+				// substituted into it, so it is not literal.
 				done, err := w.shellC(u, dyn, forceDynamic)
 				if err != nil || done {
 					return cwd, err
@@ -81,8 +92,8 @@ func (w *walker) resolve(u Unit, dyn []bool, cwd string, forceDynamic bool) (str
 			// A wrapper may run cd in another process or not at all.
 			return "", nil
 		}
-		return cdTarget(u, dyn, cwd), nil
-	case "pushd", "popd":
+		return cdTarget(u, dyn, cwd, w.cdpath), nil
+	case "pushd", "popd", "builtin":
 		return "", nil
 	}
 	return cwd, nil
@@ -316,7 +327,7 @@ func (w *walker) shellC(u Unit, dyn []bool, forceDynamic bool) (bool, error) {
 	if err != nil {
 		return false, unsupported("parse error in %s -c: %v", filepath.Base(argv[0]), err)
 	}
-	child := &walker{src: script, keys: w.keys, depth: w.depth + 1}
+	child := &walker{src: script, keys: w.keys, cdpath: w.cdpath, depth: w.depth + 1}
 	sc := scope{
 		cwd:        u.EffCwd,
 		stdinPipe:  u.StdinPipe,
@@ -407,29 +418,29 @@ func (w *walker) find(u Unit, dyn []bool, forceDynamic bool) error {
 }
 
 // cdTarget returns the directory after `cd`, resolved lexically, or "" when
-// it cannot be known (no argument, -, ~, a dynamic target or an unknown
-// starting directory).
-func cdTarget(u Unit, dyn []bool, cwd string) string {
-	for i := 1; i < len(u.Argv); i++ {
-		a := u.Argv[i]
-		if dyn[i] {
-			return ""
-		}
-		switch a {
-		case "-L", "-P", "-e", "-@":
-			continue
-		case "--":
-			if i+1 < len(u.Argv) && !dyn[i+1] {
-				return joinDir(cwd, u.Argv[i+1])
-			}
-			return ""
-		}
-		if a == "-" || strings.HasPrefix(a, "~") {
-			return ""
-		}
-		return joinDir(cwd, a)
+// it cannot be known: no argument, -, ~, -P (symbolic links resolved), extra
+// arguments, a dynamic target, an unknown starting directory, or a bare
+// relative name while CDPATH is set.
+func cdTarget(u Unit, dyn []bool, cwd string, cdpath bool) string {
+	args := u.Argv[1:]
+	dargs := dyn[1:]
+	for len(args) > 0 && (args[0] == "-L" || args[0] == "-e" || args[0] == "-@") {
+		args, dargs = args[1:], dargs[1:]
 	}
-	return ""
+	if len(args) > 0 && args[0] == "--" {
+		args, dargs = args[1:], dargs[1:]
+	}
+	if len(args) != 1 || dargs[0] {
+		return ""
+	}
+	t := args[0]
+	if t == "-" || strings.HasPrefix(t, "-") || strings.HasPrefix(t, "~") {
+		return ""
+	}
+	if cdpath && !filepath.IsAbs(t) && t != "." && t != ".." && !strings.HasPrefix(t, "./") && !strings.HasPrefix(t, "../") {
+		return ""
+	}
+	return joinDir(cwd, t)
 }
 
 // joinDir resolves dir against cwd lexically; the result is "" when it cannot

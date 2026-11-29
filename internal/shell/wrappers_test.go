@@ -41,7 +41,7 @@ var wrapperCases = []struct{ name, cmd, want string }{
 	// Shell recursion re-parses a literal script.
 	{"bash -c", "bash -c 'git status && make test'", "git status[git status] via=bash -c ; make test[make test] via=bash -c"},
 	{"sh -c", `sh -c "ls -la"`, "ls[ls -la] via=sh -c"},
-	{"zsh -c", "zsh -c 'pwd'", "pwd[pwd] via=zsh -c"},
+	{"zsh -c stays a unit", "zsh -c 'pwd'", "zsh[zsh -c pwd]"},
 	{"bash -lc", "bash -lc 'make'", "make[make] via=bash -c"},
 	{"bash -e -o pipefail -c", "bash -e -o pipefail -c 'make | tee log'", "make[make] via=bash -c ; tee[tee log] pipe via=bash -c"},
 	{"bash -c with args", "bash -c 'echo $1' _ x", "echo[echo $1] dyn via=bash -c"},
@@ -64,7 +64,8 @@ var wrapperCases = []struct{ name, cmd, want string }{
 	{"find -delete with exec", `find . -exec echo {} \; -delete`, "find -delete[find . -exec echo {} ; -delete] ; echo[echo {}] dyn via=find -exec"},
 	{"find plain", "find . -name x", "find[find . -name x]"},
 	{"find -fprint writes", "find . -fprint /etc/list", `find[find . -fprint /etc/list] >"/etc/list"`},
-	{"find -exec sh -c", `find . -exec sh -c 'wc -l "$1"' _ {} \;`, `find -exec[find . -exec sh -c wc -l "$1" _ {} ;] ; wc[wc -l "$1"] dyn via=find -exec,sh -c`},
+	{"find -exec sh -c is not re-parsed", `find . -exec sh -c 'wc -l "$1"' _ {} \;`, `find -exec[find . -exec sh -c wc -l "$1" _ {} ;] ; sh[sh -c wc -l "$1" _ {}] dyn via=find -exec`},
+	{"xargs sh -c is not re-parsed", `ls | xargs -I{} sh -c 'echo {}'`, `ls[ls] ; sh[sh -c echo {}] dyn pipe via=xargs`},
 	{"find two execs", `find . -exec a {} \; -exec b {} \;`, "find -exec[find . -exec a {} ; -exec b {} ;] ; a[a {}] dyn via=find -exec ; b[b {}] dyn via=find -exec"},
 
 	// Interpreters keep their scripts in Argv.
@@ -74,20 +75,25 @@ var wrapperCases = []struct{ name, cmd, want string }{
 
 	// cd tracks the effective directory of later units.
 	{"cd absolute", "cd /srv/app && make", `cd[cd /srv/app] ; make[make] cwd="/srv/app"`},
-	{"cd relative", "cd sub; cd ..; ls", `cd[cd sub] ; cd[cd ..] cwd="/w/sub" ; ls[ls]`},
+	{"cd relative", "cd sub && cd .. && ls", `cd[cd sub] ; cd[cd ..] cwd="/w/sub" ; ls[ls]`},
+	{"cd then semicolon is uncertain", "cd sub; ls", `cd[cd sub] ; ls[ls] cwd=""`},
+	{"cd then newline is uncertain", "cd /srv\nls", `cd[cd /srv] ; ls[ls] cwd=""`},
+	{"cd extra arguments", "cd a b && ls", `cd[cd a b] ; ls[ls] cwd=""`},
+	{"builtin cd", "builtin cd /x && ls", `builtin[builtin cd /x] ; ls[ls] cwd=""`},
 	{"cd dynamic", "cd $DIR && ls", `cd[cd $DIR] dyn ; ls[ls] cwd=""`},
 	{"cd home", "cd && ls", `cd[cd] ; ls[ls] cwd=""`},
 	{"cd tilde", "cd ~/src && ls", `cd[cd ~/src] ; ls[ls] cwd=""`},
 	{"cd dash", "cd - && ls", `cd[cd -] ; ls[ls] cwd=""`},
-	{"cd -P", "cd -P /opt && ls", `cd[cd -P /opt] ; ls[ls] cwd="/opt"`},
+	{"cd -P", "cd -P /opt && ls", `cd[cd -P /opt] ; ls[ls] cwd=""`},
+	{"cd -L", "cd -L /opt && ls", `cd[cd -L /opt] ; ls[ls] cwd="/opt"`},
 	{"cd in subshell does not leak", "(cd /tmp); ls", "cd[cd /tmp] ; ls[ls]"},
-	{"cd in block leaks", "{ cd /tmp; }; ls", `cd[cd /tmp] ; ls[ls] cwd="/tmp"`},
+	{"cd in block leaks", "{ cd /tmp; } && ls", `cd[cd /tmp] ; ls[ls] cwd="/tmp"`},
 	{"cd in pipeline does not leak", "cd /tmp | cat; ls", "cd[cd /tmp] ; cat[cat] pipe ; ls[ls]"},
 	{"cd in background does not leak", "cd /tmp & ls", "cd[cd /tmp] bg ; ls[ls]"},
 	{"cd after or is uncertain", "cd /a || cd /b; ls", `cd[cd /a] ; cd[cd /b] cwd="" ; ls[ls] cwd=""`},
 	{"cd through wrapper is unknown", "command cd /x; ls", `cd[cd /x] via=command ; ls[ls] cwd=""`},
 	{"pushd makes cwd unknown", "pushd /x && ls", `pushd[pushd /x] ; ls[ls] cwd=""`},
-	{"cd inside substitution does not leak", "echo $(cd /x && pwd); ls", `cd[cd /x] ; pwd[pwd] cwd="/x" ; echo[echo $(cd /x && pwd)] dyn ; ls[ls]`},
+	{"cd inside substitution does not leak", "echo $(cd /x && pwd) && ls", `cd[cd /x] ; pwd[pwd] cwd="/x" ; echo[echo $(cd /x && pwd)] dyn ; ls[ls]`},
 }
 
 func TestWrappers(t *testing.T) {
@@ -129,6 +135,38 @@ func TestWrappersUnsupported(t *testing.T) {
 				t.Fatalf("Parse(%q) = %s, %v; want unsupported_syntax", cmd, summaries(units), err)
 			}
 		})
+	}
+}
+
+func TestCDPATH(t *testing.T) {
+	p := &Parser{CDPATHSet: true}
+	cases := map[string]string{
+		"cd sub && ls":   `cd[cd sub] ; ls[ls] cwd=""`,
+		"cd ./sub && ls": `cd[cd ./sub] ; ls[ls] cwd="/w/sub"`,
+		"cd ../x && ls":  `cd[cd ../x] ; ls[ls] cwd="/x"`,
+		"cd /abs && ls":  `cd[cd /abs] ; ls[ls] cwd="/abs"`,
+		"cd .. && ls":    `cd[cd ..] ; ls[ls] cwd="/"`,
+	}
+	for cmd, want := range cases {
+		units, err := p.Parse(cmd, "/w")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := summaries(units); got != want {
+			t.Errorf("%q: got %s, want %s", cmd, got, want)
+		}
+	}
+}
+
+func TestXargsAndFindCommandsAreNotTrivial(t *testing.T) {
+	for _, cmd := range []string{"ls | xargs echo", `find . -exec echo {} \;`, "ls | xargs -I{} printf {}"} {
+		units, err := Parse(cmd, "/w")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if last := units[len(units)-1]; IsTrivial(last) {
+			t.Errorf("%q: %s is trivial", cmd, summary(last))
+		}
 	}
 }
 

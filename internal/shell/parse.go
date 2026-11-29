@@ -23,6 +23,9 @@ func unsupported(format string, args ...any) error {
 type Parser struct {
 	// Keys is the subcommand table; nil means BuiltinKeys.
 	Keys KeyTable
+	// CDPATHSet reports that CDPATH is set in the environment the command
+	// runs in, so `cd name` may not go to ./name.
+	CDPATHSet bool
 }
 
 // Parse splits command into units. cwd is the directory the command starts in
@@ -37,7 +40,7 @@ func (p *Parser) Parse(command, cwd string) ([]Unit, error) {
 	if keys == nil {
 		keys = BuiltinKeys()
 	}
-	w := &walker{src: command, keys: keys}
+	w := &walker{src: command, keys: keys, cdpath: p.CDPATHSet}
 	if _, err := w.stmts(file.Stmts, scope{cwd: cwd}); err != nil {
 		return nil, err
 	}
@@ -50,10 +53,11 @@ func Parse(command, cwd string) ([]Unit, error) {
 }
 
 type walker struct {
-	src   string
-	keys  KeyTable
-	depth int
-	units []Unit
+	src    string
+	keys   KeyTable
+	cdpath bool
+	depth  int
+	units  []Unit
 }
 
 // scope is what a statement inherits from the statements around it.
@@ -65,14 +69,22 @@ type scope struct {
 	via        []string
 }
 
+// stmts walks a list of statements. A statement after ; or a newline runs
+// whether or not the one before succeeded, so a directory change there is
+// uncertain: only && carries a cd target forward with certainty.
 func (w *walker) stmts(stmts []*syntax.Stmt, sc scope) (string, error) {
 	cwd := sc.cwd
-	for _, s := range stmts {
+	for i, s := range stmts {
 		inner := sc
 		inner.cwd = cwd
 		next, err := w.stmt(s, inner)
 		if err != nil {
 			return "", err
+		}
+		// The last statement decides the list's exit status, so its
+		// directory change holds for whatever runs after the list on &&.
+		if next != cwd && i < len(stmts)-1 {
+			next = ""
 		}
 		cwd = next
 	}
@@ -322,6 +334,13 @@ func checkNameArgs(argv []string, dyn []bool) error {
 	}
 	if opts := nameOptionBuiltins[name]; opts != nil {
 		for j := i + 1; j < len(argv); j++ {
+			for opt := range opts {
+				if strings.HasPrefix(argv[j], opt) && len(argv[j]) > len(opt) {
+					if j < len(dyn) && dyn[j] || !isName(argv[j][len(opt):]) {
+						return unsupported("variable name operand of %s %s", name, opt)
+					}
+				}
+			}
 			if !opts[argv[j]] {
 				continue
 			}

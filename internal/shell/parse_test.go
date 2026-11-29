@@ -113,7 +113,7 @@ var parseCases = []struct {
 	// Chaining and grouping.
 	{"and", "make && make test", "make[make] ; make test[make test]"},
 	{"or", "make || echo failed", "make[make] ; echo[echo failed]"},
-	{"semicolon", "cd a; ls", `cd[cd a] ; ls[ls] cwd="/w/a"`},
+	{"semicolon", "cd a; ls", `cd[cd a] ; ls[ls] cwd=""`},
 	{"newline", "ls\npwd", "ls[ls] ; pwd[pwd]"},
 	{"mixed chain", "a && b || c; d", "a[a] ; b[b] ; c[c] ; d[d]"},
 	{"pipeline", "cat f | grep x", "cat[cat f] ; grep[grep x] pipe"},
@@ -223,6 +223,8 @@ var unsupportedCases = []struct{ name, cmd string }{
 	{"export with subscript", `export 'a[$(id)]'`},
 	{"builtin printf -v with subscript", `builtin printf -v 'a[$(id)]' x`},
 	{"command builtin printf -v", `command builtin printf -v 'a[$(id)]' x`},
+	{"printf -v attached subscript", `printf '-va[$(id)]' x`},
+	{"printf -v attached dynamic", `printf -v"$x" y`},
 	{"read dynamic name", `x='a[$(id)]'; read "$x"`},
 	{"unset dynamic name", `unset "$x"`},
 	{"printf -v dynamic name", `printf -v "$x" y`},
