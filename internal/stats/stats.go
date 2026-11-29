@@ -2,6 +2,7 @@
 package stats
 
 import (
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -12,6 +13,9 @@ import (
 
 // NoKey groups requests that have no non-trivial unit.
 const NoKey = "(no key)"
+
+// shadowAllow is the reason recorded when the judge allowed in shadow mode.
+const shadowAllow = "shadow_allow"
 
 // Counts are the figures kept for all requests and for each key.
 type Counts struct {
@@ -54,10 +58,64 @@ type KeyCounts struct {
 	Reasons map[string]int
 }
 
+// Judge summarizes the judge's work in a window.
+type Judge struct {
+	Calls int // requests with a judge record
+	// ShadowAllows are requests the judge allowed in shadow mode;
+	// AgreedAllows of them the user also allowed and DisagreedAllows the user
+	// denied. Unknown and pending outcomes count in neither.
+	ShadowAllows    int
+	AgreedAllows    int
+	DisagreedAllows int
+	LatenciesMS     []int64 // sorted
+}
+
+// AgreementRate is the share of settled shadow allows that the user also
+// allowed; ok is false when there is none.
+func (j Judge) AgreementRate() (rate float64, ok bool) {
+	n := j.AgreedAllows + j.DisagreedAllows
+	if n == 0 {
+		return 0, false
+	}
+	return float64(j.AgreedAllows) / float64(n), true
+}
+
+// Percentile returns the nearest-rank q-th percentile (0 < q <= 1) of the
+// judge latency; ok is false without judge calls.
+func (j Judge) Percentile(q float64) (ms int64, ok bool) {
+	n := len(j.LatenciesMS)
+	if n == 0 {
+		return 0, false
+	}
+	rank := int(math.Ceil(q * float64(n)))
+	if rank < 1 {
+		rank = 1
+	}
+	return j.LatenciesMS[rank-1], true
+}
+
+// AutomationRate is the share of requests nod allowed automatically.
+func (r *Report) AutomationRate() (float64, bool) {
+	if r.Total.Requests == 0 {
+		return 0, false
+	}
+	return float64(r.Total.Allow) / float64(r.Total.Requests), true
+}
+
+// ShadowAllowRate is the share of requests the judge would have allowed in
+// shadow mode.
+func (r *Report) ShadowAllowRate() (float64, bool) {
+	if r.Total.Requests == 0 {
+		return 0, false
+	}
+	return float64(r.Judge.ShadowAllows) / float64(r.Total.Requests), true
+}
+
 // Report is the aggregate of the requests in a window.
 type Report struct {
 	Since            time.Time // zero for all time
 	Total            Counts
+	Judge            Judge
 	Reasons          map[string]int // fallthrough reason class
 	ByPermissionMode map[string]int
 	Keys             []KeyCounts // sorted by requests, then key
@@ -91,6 +149,20 @@ func Compute(evs *store.Events, since time.Time, renorm Renormalize) *Report {
 		}
 		o := evs.Outcomes[r.ID]
 		rep.Total.add(r, o)
+		if r.Judge != nil {
+			rep.Judge.Calls++
+			rep.Judge.LatenciesMS = append(rep.Judge.LatenciesMS, r.Judge.LatencyMS)
+		}
+		if r.Reason == shadowAllow {
+			rep.Judge.ShadowAllows++
+			switch {
+			case o == nil:
+			case o.Outcome == store.OutcomeUserAllowed:
+				rep.Judge.AgreedAllows++
+			case o.Outcome == store.OutcomeUserDenied:
+				rep.Judge.DisagreedAllows++
+			}
+		}
 		if r.Decision == store.DecisionFallthrough {
 			rep.Reasons[ReasonClass(r.Reason)]++
 		}
@@ -118,6 +190,7 @@ func Compute(evs *store.Events, since time.Time, renorm Renormalize) *Report {
 			}
 		}
 	}
+	sort.Slice(rep.Judge.LatenciesMS, func(i, j int) bool { return rep.Judge.LatenciesMS[i] < rep.Judge.LatenciesMS[j] })
 	for _, kc := range keys {
 		rep.Keys = append(rep.Keys, *kc)
 	}

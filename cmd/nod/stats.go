@@ -78,6 +78,16 @@ func printReport(w io.Writer, rep *stats.Report) {
 	p("Requests: %d (%s)", t.Requests, window)
 	p("Decisions: allow %d, deny %d, fallthrough %d", t.Allow, t.Deny, t.Fallthrough)
 	p("Outcomes: user allowed %d, user denied %d, unknown %d, pending %d", t.UserAllowed, t.UserDenied, t.Unknown, t.Pending)
+	p("Automation rate: %s (automatic allows / requests)", rate(rep.AutomationRate()))
+
+	j := rep.Judge
+	p("")
+	p("Judge:")
+	p("  calls: %d", j.Calls)
+	p("  latency p50: %s, p95: %s", latency(j.Percentile(0.50)), latency(j.Percentile(0.95)))
+	p("  shadow allows: %d (%s of requests)", j.ShadowAllows, rate(rep.ShadowAllowRate()))
+	agree, ok := j.AgreementRate()
+	p("  shadow agreement: %s (user allowed %d, user denied %d of the settled shadow allows)", rate(agree, ok), j.AgreedAllows, j.DisagreedAllows)
 
 	p("")
 	p("Fallthrough by reason:")
@@ -93,6 +103,20 @@ func printReport(w io.Writer, rep *stats.Report) {
 		fmt.Fprintf(tw, "  %s\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\n", printable(k.Key), k.Requests, k.Allow, k.Deny, k.Fallthrough, k.UserAllowed, k.UserDenied, k.Unknown, k.Pending)
 	}
 	tw.Flush()
+}
+
+func rate(r float64, ok bool) string {
+	if !ok {
+		return "-"
+	}
+	return fmt.Sprintf("%.1f%%", r*100)
+}
+
+func latency(ms int64, ok bool) string {
+	if !ok {
+		return "-"
+	}
+	return fmt.Sprintf("%d ms", ms)
 }
 
 // printCounts prints name/count pairs, largest first.

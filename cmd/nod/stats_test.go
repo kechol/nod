@@ -86,3 +86,32 @@ func TestStatsEmpty(t *testing.T) {
 		t.Fatalf("code = %d\n%s", code, out)
 	}
 }
+
+func TestStatsJudgeLines(t *testing.T) {
+	dataDir := isolateHome(t)
+	r1 := bashRequest("R1", "2026-11-29T10:00:00.000Z", "git push", "shadow_allow", "git push")
+	r1.Judge = &store.JudgeRecord{Model: "m", LatencyMS: 120}
+	r2 := bashRequest("R2", "2026-11-29T10:01:00.000Z", "git push", "judge_allow", "git push")
+	r2.Decision = "allow"
+	r2.Judge = &store.JudgeRecord{Model: "m", LatencyMS: 80}
+	r3 := bashRequest("R3", "2026-11-29T10:02:00.000Z", "git push", "shadow_allow", "git push")
+	r3.Judge = &store.JudgeRecord{Model: "m", LatencyMS: 300}
+	r4 := bashRequest("R4", "2026-11-29T10:03:00.000Z", "make", "no_card:make", "make")
+	appendEvents(t, dataDir, r1, r2, r3, r4,
+		testOutcome("O1", "R1", "user_allowed", nil), testOutcome("O3", "R3", "user_denied", nil))
+	out, _, code := runCLI(t, "", "stats")
+	if code != 0 {
+		t.Fatalf("code = %d", code)
+	}
+	for _, want := range []string{
+		"Automation rate: 25.0% (automatic allows / requests)",
+		"  calls: 3",
+		"  latency p50: 120 ms, p95: 300 ms",
+		"  shadow allows: 2 (50.0% of requests)",
+		"  shadow agreement: 50.0% (user allowed 1, user denied 1 of the settled shadow allows)",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+}

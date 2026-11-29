@@ -156,3 +156,78 @@ func TestReasonClass(t *testing.T) {
 		}
 	}
 }
+
+// judgeFixture: 10 requests. Shadow allows: R1 allowed, R2 allowed, R3
+// denied, R4 unknown, R5 pending. Enforce allows: R6, R7. R8 judge_ask, R9
+// judge_error, R10 no_card without a judge call. Judge latencies 100..900 ms
+// in shuffled order.
+func judgeFixture() *store.Events {
+	evs := &store.Events{Outcomes: map[string]*store.Outcome{}}
+	add := func(id, decision, reason string, latency int64, outcome string) {
+		r := req(id, "2026-11-29T10:00:00.000Z", "default", decision, reason, "git push", "git push")
+		if latency > 0 {
+			r.Judge = &store.JudgeRecord{Model: "claude-haiku-5-5", LatencyMS: latency}
+		}
+		evs.Requests = append(evs.Requests, r)
+		if outcome != "" {
+			evs.Outcomes[id] = &store.Outcome{Type: "outcome", RequestID: id, Outcome: outcome}
+		}
+	}
+	add("R1", "fallthrough", "shadow_allow", 300, "user_allowed")
+	add("R2", "fallthrough", "shadow_allow", 900, "user_allowed")
+	add("R3", "fallthrough", "shadow_allow", 100, "user_denied")
+	add("R4", "fallthrough", "shadow_allow", 700, "unknown")
+	add("R5", "fallthrough", "shadow_allow", 500, "")
+	add("R6", "allow", "judge_allow", 200, "")
+	add("R7", "allow", "judge_allow", 800, "")
+	add("R8", "fallthrough", "judge_ask", 400, "user_allowed")
+	add("R9", "fallthrough", "judge_error", 600, "")
+	add("R10", "fallthrough", "no_card:git push", 0, "user_allowed")
+	return evs
+}
+
+func TestJudgeFigures(t *testing.T) {
+	rep := Compute(judgeFixture(), time.Time{}, nil)
+	j := rep.Judge
+	if j.Calls != 9 || j.ShadowAllows != 5 || j.AgreedAllows != 2 || j.DisagreedAllows != 1 {
+		t.Fatalf("judge = %+v", j)
+	}
+	if r, ok := j.AgreementRate(); !ok || r != 2.0/3.0 {
+		t.Errorf("agreement = %v %v, want 2/3", r, ok)
+	}
+	if r, ok := rep.AutomationRate(); !ok || r != 0.2 {
+		t.Errorf("automation = %v %v, want 0.2", r, ok)
+	}
+	if r, ok := rep.ShadowAllowRate(); !ok || r != 0.5 {
+		t.Errorf("shadow allow rate = %v %v, want 0.5", r, ok)
+	}
+	// Nearest rank over 9 values: p50 is the 5th (500), p95 the 9th (900).
+	if ms, ok := j.Percentile(0.50); !ok || ms != 500 {
+		t.Errorf("p50 = %d %v", ms, ok)
+	}
+	if ms, ok := j.Percentile(0.95); !ok || ms != 900 {
+		t.Errorf("p95 = %d %v", ms, ok)
+	}
+	if ms, _ := j.Percentile(0.10); ms != 100 {
+		t.Errorf("p10 = %d", ms)
+	}
+}
+
+func TestJudgeFiguresWithoutData(t *testing.T) {
+	rep := Compute(&store.Events{Outcomes: map[string]*store.Outcome{}}, time.Time{}, nil)
+	if _, ok := rep.Judge.AgreementRate(); ok {
+		t.Error("agreement without data")
+	}
+	if _, ok := rep.Judge.Percentile(0.5); ok {
+		t.Error("latency without data")
+	}
+	if _, ok := rep.AutomationRate(); ok {
+		t.Error("automation without data")
+	}
+	// Shadow allows that are all still pending give no agreement rate.
+	evs := &store.Events{Outcomes: map[string]*store.Outcome{}}
+	evs.Requests = []*store.Request{req("R1", "2026-11-29T10:00:00.000Z", "default", "fallthrough", "shadow_allow", "ls", "ls")}
+	if _, ok := Compute(evs, time.Time{}, nil).Judge.AgreementRate(); ok {
+		t.Error("agreement from pending only")
+	}
+}
