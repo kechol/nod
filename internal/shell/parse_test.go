@@ -51,11 +51,11 @@ var parseCases = []struct {
 	name, cmd, want string
 }{
 	// Simple commands and quoting.
-	{"simple", "git push", "git[git push]"},
-	{"absolute path name", "/usr/bin/git status", "git[/usr/bin/git status]"},
+	{"simple", "git push", "git push[git push]"},
+	{"absolute path name", "/usr/bin/git status", "git status[/usr/bin/git status]"},
 	{"relative path name", "./scripts/build.sh --fast", "build.sh[./scripts/build.sh --fast]"},
-	{"quoted name", `"git" log`, "git[git log]"},
-	{"escaped name", `g\it log`, "git[git log]"},
+	{"quoted name", `"git" log`, "git log[git log]"},
+	{"escaped name", `g\it log`, "git log[git log]"},
 	{"single quotes", `echo 'a b' c`, "echo[echo a b c]"},
 	{"double quotes literal", `echo "a b"`, "echo[echo a b]"},
 	{"double quote escapes", `echo "a \"b\" \$c \\ \d"`, `echo[echo a "b" $c \ \d]`},
@@ -93,7 +93,7 @@ var parseCases = []struct {
 	{"bracket test is literal", `[ -f x ]`, "[[[ -f x ]]"},
 
 	// Chaining and grouping.
-	{"and", "make && make test", "make[make] ; make[make test]"},
+	{"and", "make && make test", "make[make] ; make test[make test]"},
 	{"or", "make || echo failed", "make[make] ; echo[echo failed]"},
 	{"semicolon", "cd a; ls", "cd[cd a] ; ls[ls]"},
 	{"newline", "ls\npwd", "ls[ls] ; pwd[pwd]"},
@@ -143,7 +143,7 @@ var parseCases = []struct {
 	{"process substitution out", "tee >(gzip > x.gz)", `gzip[gzip] >"x.gz" ; tee[tee >(gzip > x.gz)] dyn`},
 	{"substitution in redirect", "echo x > $(mktemp)", `mktemp[mktemp] ; echo[echo x] ~>"$(mktemp)"`},
 	{"substitution in default", "echo ${a:-$(whoami)}", "whoami[whoami] ; echo[echo ${a:-$(whoami)}] dyn"},
-	{"substitution in assignment", "v=$(git rev-parse HEAD)", "git[git rev-parse HEAD] ; [] dyn env=v"},
+	{"substitution in assignment", "v=$(git rev-parse HEAD)", "git rev-parse[git rev-parse HEAD] ; [] dyn env=v"},
 	{"substitution does not inherit pipe", "ls | echo $(date)", "ls[ls] ; date[date] ; echo[echo $(date)] dyn pipe"},
 
 	// Assignments.

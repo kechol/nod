@@ -2,7 +2,6 @@ package shell
 
 import (
 	"fmt"
-	"path/filepath"
 	"strings"
 
 	"mvdan.cc/sh/v3/syntax"
@@ -21,7 +20,10 @@ func unsupported(format string, args ...any) error {
 }
 
 // Parser turns Bash commands into units.
-type Parser struct{}
+type Parser struct {
+	// Keys is the subcommand table; nil means BuiltinKeys.
+	Keys KeyTable
+}
 
 // Parse splits command into units. cwd is the directory the command starts in
 // ("" if unknown). Any syntax outside the supported set (spec §5.1) returns an
@@ -31,7 +33,11 @@ func (p *Parser) Parse(command, cwd string) ([]Unit, error) {
 	if err != nil {
 		return nil, unsupported("parse error: %v", err)
 	}
-	w := &walker{src: command}
+	keys := p.Keys
+	if keys == nil {
+		keys = BuiltinKeys()
+	}
+	w := &walker{src: command, keys: keys}
 	if _, err := w.stmts(file.Stmts, scope{cwd: cwd}); err != nil {
 		return nil, err
 	}
@@ -45,6 +51,7 @@ func Parse(command, cwd string) ([]Unit, error) {
 
 type walker struct {
 	src   string
+	keys  KeyTable
 	units []Unit
 }
 
@@ -258,15 +265,17 @@ func (w *walker) call(c *syntax.CallExpr, sc scope) (string, error) {
 		return "", unsupported("command name is not a literal")
 	}
 	u := Unit{Env: env, Redirects: sc.redirs, Background: sc.background, StdinPipe: sc.stdinPipe, Via: sc.via, EffCwd: sc.cwd}
+	var dynamic []bool
 	for _, arg := range c.Args {
 		val, dyn, err := w.word(arg, sc)
 		if err != nil {
 			return "", err
 		}
 		u.Argv = append(u.Argv, val)
+		dynamic = append(dynamic, dyn)
 		u.Dynamic = u.Dynamic || dyn
 	}
-	u.Key = filepath.Base(u.Argv[0])
+	u.Key = w.keys.Key(u.Argv, dynamic)
 	w.emit(u)
 	return sc.cwd, nil
 }
