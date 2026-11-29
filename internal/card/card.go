@@ -211,7 +211,10 @@ func (s *Store) save(c *Card) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	return store.WriteFileAtomic(path, b)
+	if err := store.WriteFileAtomic(path, b); err != nil {
+		return err
+	}
+	return (&store.Dir{Root: s.Root}).RecordHashLocked(filepath.Join("cards", Slug(c.Key)+".yaml"), b)
 }
 
 // Update loads the card of key, passes it to fn (nil when there is none) and

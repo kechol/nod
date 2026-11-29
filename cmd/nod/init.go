@@ -66,6 +66,10 @@ func runInit(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 		return 1
 	}
 	if created {
+		if err := dir.RecordHash("config.yaml", []byte(configTemplate)); err != nil {
+			fmt.Fprintf(stderr, "nod: %v\n", err)
+			return 1
+		}
 		fmt.Fprintf(stdout, "Created %s (mode: record).\n", cfgPath)
 	} else {
 		fmt.Fprintf(stdout, "Kept the existing %s.\n", cfgPath)

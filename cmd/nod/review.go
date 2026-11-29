@@ -95,6 +95,7 @@ func runReview(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "nod: %v\n", err)
 		return 1
 	}
+	warnChanges(dir, stderr)
 	cfg, err := config.Load(dir.Path("config.yaml"))
 	if err != nil {
 		fmt.Fprintf(stderr, "nod: %v\n", err)

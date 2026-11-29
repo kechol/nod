@@ -1,9 +1,13 @@
 package main
 
 import (
+	"fmt"
+	"io"
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/kechol/nod/internal/store"
 )
 
 // printable escapes control characters (including tab and newline) so that
@@ -23,4 +27,26 @@ func printable(s string) string {
 		b.WriteRune(r)
 	}
 	return b.String()
+}
+
+// warnChanges reports cards and config.yaml that nod did not write as they
+// are now (spec §10.2, layer 3).
+func warnChanges(dir *store.Dir, stderr io.Writer) {
+	changes, err := dir.Changes()
+	if err != nil {
+		fmt.Fprintf(stderr, "nod: cannot check for changes made outside nod: %v\n", err)
+		return
+	}
+	for _, c := range changes {
+		var what string
+		switch c.Kind {
+		case "added":
+			what = "was not written by nod"
+		case "removed":
+			what = "was removed outside nod"
+		default:
+			what = "was changed outside nod"
+		}
+		fmt.Fprintf(stderr, "nod: warning: %s %s; check that the change is yours\n", printable(c.Path), what)
+	}
 }

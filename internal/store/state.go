@@ -22,6 +22,9 @@ type State struct {
 	// Rejected maps a key to the event IDs of the evidence behind proposals
 	// rejected in nod review; they are never proposed again for that key.
 	Rejected map[string][]string `json:"rejected,omitempty"`
+	// Hashes maps a file nod wrote (cards/<slug>.yaml, config.yaml),
+	// relative to the data directory, to the sha256 of what it wrote.
+	Hashes map[string]string `json:"hashes,omitempty"`
 }
 
 // LoadState reads state.json; a missing file is an empty state.
@@ -44,18 +47,22 @@ func (d *Dir) LoadState() (*State, error) {
 // back through a temporary file and rename. A state.json that does not decode
 // is replaced.
 func (d *Dir) UpdateState(fn func(s *State) error) error {
-	return WithLock(d.Path("cards", ".lock"), func() error {
-		s, err := d.LoadState()
-		if err != nil {
-			s = &State{}
-		}
-		if err := fn(s); err != nil {
-			return err
-		}
-		b, err := json.MarshalIndent(s, "", "  ")
-		if err != nil {
-			return err
-		}
-		return WriteFileAtomic(d.Path(stateFile), append(b, '\n'))
-	})
+	return WithLock(d.Path("cards", ".lock"), func() error { return d.UpdateStateLocked(fn) })
+}
+
+// UpdateStateLocked is UpdateState for a caller that already holds the cards
+// lock.
+func (d *Dir) UpdateStateLocked(fn func(s *State) error) error {
+	s, err := d.LoadState()
+	if err != nil {
+		s = &State{}
+	}
+	if err := fn(s); err != nil {
+		return err
+	}
+	b, err := json.MarshalIndent(s, "", "  ")
+	if err != nil {
+		return err
+	}
+	return WriteFileAtomic(d.Path(stateFile), append(b, '\n'))
 }
