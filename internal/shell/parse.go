@@ -52,6 +52,7 @@ func Parse(command, cwd string) ([]Unit, error) {
 type walker struct {
 	src   string
 	keys  KeyTable
+	depth int
 	units []Unit
 }
 
@@ -231,13 +232,15 @@ func (w *walker) decl(c *syntax.DeclClause, sc scope) (string, error) {
 			if err != nil {
 				return "", err
 			}
+			if dyn {
+				return "", unsupported("dynamic name in export")
+			}
 			arg = val
-			u.Dynamic = u.Dynamic || dyn
+		}
+		if name, _, _ := strings.Cut(arg, "="); strings.Contains(name, "[") {
+			return "", unsupported("array subscript in an argument of export")
 		}
 		u.Argv = append(u.Argv, arg)
-	}
-	if err := checkNameArgs(u.Argv); err != nil {
-		return "", err
 	}
 	w.emit(u)
 	return sc.cwd, nil
@@ -278,31 +281,72 @@ func (w *walker) call(c *syntax.CallExpr, sc scope) (string, error) {
 		dynamic = append(dynamic, dyn)
 		u.Dynamic = u.Dynamic || dyn
 	}
-	if err := checkNameArgs(u.Argv); err != nil {
-		return "", err
-	}
-	u.Key = w.keys.Key(u.Argv, dynamic)
-	w.emit(u)
-	return sc.cwd, nil
+	return w.resolve(u, dynamic, sc.cwd, false)
 }
 
 // nameBuiltins take variable names as arguments. Bash evaluates an array
-// subscript in such a name as arithmetic, which can run commands.
+// subscript in such a name as arithmetic, which can run commands, so their
+// arguments must be static and free of subscripts.
 var nameBuiltins = map[string]bool{
-	"printf": true, "test": true, "[": true, "read": true, "unset": true, "mapfile": true, "readarray": true,
-	"wait": true, "getopts": true, "export": true, "declare": true, "typeset": true, "local": true, "let": true,
+	"read": true, "unset": true, "mapfile": true, "readarray": true, "wait": true, "getopts": true,
+	"export": true, "declare": true, "typeset": true, "local": true, "readonly": true, "let": true,
 }
 
-func checkNameArgs(argv []string) error {
-	if len(argv) == 0 || !nameBuiltins[argv[0]] {
+// nameOptionBuiltins take a variable name only as the operand of an option
+// (printf -v NAME, test -v NAME).
+var nameOptionBuiltins = map[string]map[string]bool{
+	"printf": {"-v": true},
+	"test":   {"-v": true, "-R": true},
+	"[":      {"-v": true, "-R": true},
+}
+
+func checkNameArgs(argv []string, dyn []bool) error {
+	i := 0
+	for i < len(argv) && (argv[i] == "builtin" || argv[i] == "command") {
+		i++
+	}
+	if i >= len(argv) {
 		return nil
 	}
-	for _, a := range argv[1:] {
-		if strings.Contains(a, "[") && strings.Contains(a, "]") {
-			return unsupported("array subscript in an argument of %s", argv[0])
+	name := argv[i]
+	if nameBuiltins[name] {
+		for j := i + 1; j < len(argv); j++ {
+			if j < len(dyn) && dyn[j] {
+				return unsupported("dynamic argument of %s", name)
+			}
+			if strings.Contains(argv[j], "[") && strings.Contains(argv[j], "]") {
+				return unsupported("array subscript in an argument of %s", name)
+			}
+		}
+		return nil
+	}
+	if opts := nameOptionBuiltins[name]; opts != nil {
+		for j := i + 1; j < len(argv); j++ {
+			if !opts[argv[j]] {
+				continue
+			}
+			if j+1 >= len(argv) {
+				return nil
+			}
+			if j+1 < len(dyn) && dyn[j+1] || !isName(argv[j+1]) {
+				return unsupported("variable name operand of %s %s", name, argv[j])
+			}
 		}
 	}
 	return nil
+}
+
+func isName(s string) bool {
+	if s == "" {
+		return false
+	}
+	for k, r := range s {
+		ok := r == '_' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || k > 0 && r >= '0' && r <= '9'
+		if !ok {
+			return false
+		}
+	}
+	return true
 }
 
 func (w *walker) emit(u Unit) {

@@ -102,25 +102,38 @@ func hasPattern(shape string) bool {
 	return false
 }
 
-// tildeDynamic reports whether word starts with an unquoted tilde prefix
-// whose expansion nod cannot know (~user, ~+, ~-). A plain ~ or ~/ stays
-// literal and hard rules resolve it to the home directory.
+// tildeDynamic reports whether word holds an unquoted tilde prefix whose
+// expansion nod cannot know (~user, ~+, ~-), at its start or after an = or :
+// as bash expands in assignments. A plain ~ or ~/ stays literal and hard rules
+// resolve it to the home directory.
 func tildeDynamic(word *syntax.Word) bool {
 	if len(word.Parts) == 0 {
 		return false
 	}
 	l, ok := word.Parts[0].(*syntax.Lit)
-	if !ok || !strings.HasPrefix(l.Value, "~") {
+	if !ok {
 		return false
 	}
-	prefix := l.Value
-	if i := strings.IndexByte(prefix, '/'); i >= 0 {
-		prefix = prefix[:i]
+	v := l.Value
+	for i := 0; i < len(v); i++ {
+		if v[i] == '\\' {
+			i++
+			continue
+		}
+		if v[i] != '~' || i > 0 && v[i-1] != '=' && v[i-1] != ':' {
+			continue
+		}
+		rest := v[i+1:]
+		if end := strings.IndexAny(rest, "/:"); end >= 0 {
+			rest = rest[:end]
+		} else if len(word.Parts) > 1 {
+			return true
+		}
+		if rest != "" {
+			return true
+		}
 	}
-	if prefix != "~" {
-		return true
-	}
-	return len(word.Parts) > 1 && !strings.Contains(l.Value, "/")
+	return false
 }
 
 // quotedPart walks an expansion that may appear inside double quotes or a
