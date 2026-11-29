@@ -1,0 +1,34 @@
+# Decisions
+
+> **Rules** (read before editing)
+> - One decision per line: `- **D-NNN** (YYYY-MM-DD, Status) decision`. **Append only, at the end**
+> - The status is `Proposed`, `Accepted` or `Superseded by D-NNN`. Append as `Proposed` and change it to `Accepted` once approved
+> - Never rewrite or delete an existing line. Only the status may change
+> - To overturn a decision, append a new line and change the old line's status to `Superseded by D-NNN`
+> - Numbers are consecutive from D-001 with no gaps. Never renumber
+> - **Don't write reasons, rejected options or impact.** Put them in the commit message with a `Decision: D-NNN` trailer,
+>   and look up the history with `git log --grep='Decision: D-NNN'`
+> - Write: choices of language, framework, database and external services / the shape of public APIs and the data model / authentication and authorization /
+>   error handling and retry policy / directory layout principles / **options deliberately not adopted**
+> - Don't write: variable names / changes confined to one file that can be reverted at any time / patch version updates
+>
+> **Split signals** (if any applies, split into `docs/decisions/`; the procedure is in AGENTS.md):
+> more than 200 decisions / more than 1000 lines excluding the rules / more than 20 superseded decisions
+
+---
+
+- **D-001** (2026-11-30, Accepted) Target Claude Code only, on macOS and Linux, shipped as a single Go binary
+- **D-002** (2026-11-30, Accepted) nod is a PermissionRequest hook that only reduces asks; it is not a security boundary, and every failure falls through to the normal ask
+- **D-003** (2026-11-30, Accepted) A key without a card always asks, and the judge can return only allow or ask
+- **D-004** (2026-11-30, Accepted) Hard rules are deterministic Go code evaluated before cards and the judge, and nothing can override them
+- **D-005** (2026-11-30, Accepted) Loosening a card (adding allow) requires human approval; tightening it may apply automatically
+- **D-006** (2026-11-30, Accepted) LLM input is limited to the command, the user's own messages and cards; tool output, assistant messages and file contents are never sent
+- **D-007** (2026-11-30, Accepted) Parse Bash with `mvdan.cc/sh/v3` and walk an allowlist of node types; any other node makes the whole call fall through
+- **D-008** (2026-11-30, Accepted) Keep all data under `~/.claude/nod/` (files 0600, directories 0700), with events as monthly JSONL and ULID identifiers
+- **D-009** (2026-11-30, Accepted) Call the Anthropic API through `anthropic-sdk-go` with forced tool use; default models are `claude-haiku-5-5` for the judge and `claude-sonnet-5-5` for learning
+- **D-010** (2026-11-30, Accepted) Depend only on `mvdan.cc/sh/v3`, `gopkg.in/yaml.v3` and `anthropic-sdk-go` besides the standard library, using the standard `flag` package and no TUI library
+- **D-011** (2026-11-30, Accepted) Roll out through the modes `record` (default), `shadow` and `enforce`
+- **D-012** (2026-11-30, Accepted) Not adopted: reading configuration placed inside a repository
+- **D-013** (2026-11-30, Accepted) Not adopted: writing `settings.json`; `nod init` only prints the snippet
+- **D-014** (2026-11-30, Accepted) Not adopted: `updatedInput` and `updatedPermissions` in hook output
+- **D-015** (2026-11-30, Accepted) Not adopted in v1: auto-allowing Edit, Write and Read, and per-project cards
