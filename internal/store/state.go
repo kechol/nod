@@ -1,0 +1,55 @@
+package store
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+)
+
+const stateFile = "state.json"
+
+// State is state.json: bookkeeping that nod keeps between runs. Each field
+// belongs to one feature.
+type State struct {
+	// NoKeyNoticeOn is the local date (YYYY-MM-DD) on which the missing API
+	// key was last logged to errors.log.
+	NoKeyNoticeOn string `json:"no_key_notice_on,omitempty"`
+}
+
+// LoadState reads state.json; a missing file is an empty state.
+func (d *Dir) LoadState() (*State, error) {
+	b, err := os.ReadFile(d.Path(stateFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return &State{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var s State
+	if err := json.Unmarshal(b, &s); err != nil {
+		return nil, fmt.Errorf("decode state.json: %w", err)
+	}
+	return &s, nil
+}
+
+// UpdateState applies fn to state.json under the cards lock and writes it
+// back through a temporary file and rename. A state.json that does not decode
+// is replaced.
+func (d *Dir) UpdateState(fn func(s *State) error) error {
+	return WithLock(d.Path("cards", ".lock"), func() error {
+		s, err := d.LoadState()
+		if err != nil {
+			s = &State{}
+		}
+		if err := fn(s); err != nil {
+			return err
+		}
+		b, err := json.MarshalIndent(s, "", "  ")
+		if err != nil {
+			return err
+		}
+		return WriteFileAtomic(d.Path(stateFile), append(b, '\n'))
+	})
+}
