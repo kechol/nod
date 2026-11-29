@@ -1,0 +1,169 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/kechol/nod/internal/card"
+	"github.com/kechol/nod/internal/learn"
+	"github.com/kechol/nod/internal/store"
+)
+
+func saveProposal(t *testing.T, dataDir, key, allow string, eventIDs ...string) {
+	t.Helper()
+	p := &learn.Proposal{
+		Key:       key,
+		Summary:   "Learned " + key,
+		Card:      card.Card{Key: key, Allow: []string{allow}, Ask: []string{"Anything else"}},
+		Counts:    learn.Counts{Allowed: len(eventIDs)},
+		CreatedAt: "2026-11-30",
+	}
+	for _, id := range eventIDs {
+		p.Evidence = append(p.Evidence, learn.Evidence{EventID: id, RequestID: "R-" + id, Tool: "Bash", Cmd: key + " --example", Decision: "allow", By: "user", At: "2026-11-29"})
+		p.Card.Examples = append(p.Card.Examples, card.Example{Cmd: key + " --example", Decision: "allow", By: "user", At: "2026-11-29"})
+	}
+	if err := learn.SaveProposal(dataDir, p); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func proposalExists(dataDir, key string) bool {
+	_, err := os.Stat(learn.ProposalPath(dataDir, key))
+	return err == nil
+}
+
+func TestReviewAllFourChoices(t *testing.T) {
+	dataDir := isolateHome(t)
+	saveProposal(t, dataDir, "git push", "Push a work branch", "E1")
+	saveProposal(t, dataDir, "make test", "Run the tests", "E2")
+	saveProposal(t, dataDir, "npm install", "Install dependencies", "E3")
+	saveProposal(t, dataDir, "terraform plan", "Plan changes", "E4", "E5")
+	// The existing git push card has an example added after the proposal.
+	writeCard(t, dataDir, "git-push", "key: git push\nallow: [Old rule]\nexamples:\n  - { cmd: git push -f, decision: ask, reason: no force, by: user, at: 2026-11-30 }\n")
+	fakeEditor(t, "key: make test\nallow:\n  - Run the unit tests only\nask: []\n")
+
+	out, errOut, code := runCLI(t, "x\na\ne\ns\nr\n", "review", "--no-learn")
+	if code != 0 {
+		t.Fatalf("code = %d, stderr = %q", code, errOut)
+	}
+	cards := &card.Store{Root: dataDir}
+
+	// a: the proposal replaced the rules and kept the newer example.
+	gp, _ := cards.Load("git push")
+	if gp == nil || strings.Join(gp.Allow, "|") != "Push a work branch" || len(gp.Examples) != 2 || gp.Examples[1].Reason != "no force" {
+		t.Fatalf("git push card = %+v", gp)
+	}
+	if proposalExists(dataDir, "git push") {
+		t.Fatal("approved proposal left behind")
+	}
+	// e: the edited card was applied.
+	mt, _ := cards.Load("make test")
+	if mt == nil || strings.Join(mt.Allow, "|") != "Run the unit tests only" {
+		t.Fatalf("make test card = %+v", mt)
+	}
+	if proposalExists(dataDir, "make test") {
+		t.Fatal("edited proposal left behind")
+	}
+	// s: kept, no card.
+	if !proposalExists(dataDir, "npm install") {
+		t.Fatal("skipped proposal removed")
+	}
+	if c, _ := cards.Load("npm install"); c != nil {
+		t.Fatal("skipped proposal created a card")
+	}
+	// r: removed, remembered, no card.
+	if proposalExists(dataDir, "terraform plan") {
+		t.Fatal("rejected proposal left behind")
+	}
+	if c, _ := cards.Load("terraform plan"); c != nil {
+		t.Fatal("rejected proposal created a card")
+	}
+	b, _ := os.ReadFile(filepath.Join(dataDir, "state.json"))
+	var st store.State
+	if err := json.Unmarshal(b, &st); err != nil || strings.Join(st.Rejected["terraform plan"], ",") != "E4,E5" {
+		t.Fatalf("state = %s (%v)", b, err)
+	}
+
+	for _, want := range []string{
+		"Proposal 1/4: git push",
+		"Changes to the card:",
+		"    key: git push",
+		"+   - Push a work branch",
+		"-   - Old rule",
+		"New card:",
+		"Evidence:",
+		"2026-11-29 allow: git push --example",
+		"Based on 2 allowed and 0 denied examples.",
+		"Approved 1, edited 1, kept 1, rejected 1.",
+	} {
+		if !strings.Contains(out, strings.TrimSuffix(want, "\n")) {
+			t.Errorf("output lacks %q", want)
+		}
+	}
+	// The unknown answer "x" was asked again rather than taken.
+	if strings.Count(out, "[a]pprove, [e]dit, [s]kip, [r]eject? ") != 5 {
+		t.Errorf("prompts:\n%s", out)
+	}
+}
+
+func TestReviewEndOfInputKeepsTheRest(t *testing.T) {
+	dataDir := isolateHome(t)
+	saveProposal(t, dataDir, "git push", "Push", "E1")
+	saveProposal(t, dataDir, "make test", "Test", "E2")
+	out, _, code := runCLI(t, "a\n", "review", "--no-learn")
+	if code != 0 || !strings.Contains(out, "Approved 1, edited 0, kept 1, rejected 0.") {
+		t.Fatalf("code = %d\n%s", code, out)
+	}
+	if !proposalExists(dataDir, "make test") {
+		t.Fatal("unreviewed proposal removed")
+	}
+}
+
+func TestReviewNothingToDo(t *testing.T) {
+	isolateHome(t)
+	out, errOut, code := runCLI(t, "", "review", "--no-learn")
+	if code != 0 || !strings.Contains(out, "No proposals to review.") || errOut != "" {
+		t.Fatalf("code = %d, stdout = %q, stderr = %q", code, out, errOut)
+	}
+	// Without an API key learning is skipped with a message, not a failure.
+	out, errOut, code = runCLI(t, "", "review")
+	if code != 0 || !strings.Contains(errOut, "learning skipped") || !strings.Contains(out, "No proposals") {
+		t.Fatalf("code = %d, stdout = %q, stderr = %q", code, out, errOut)
+	}
+}
+
+func TestReviewRunsLearnFirst(t *testing.T) {
+	dataDir := isolateHome(t)
+	r := bashRequest("R1", "2026-11-29T10:00:00.000Z", "make test", "no_card:make test", "make test")
+	r.MissingCards = []string{"make test"}
+	appendEvents(t, dataDir, r, &store.Outcome{Type: "outcome", ID: "E1", RequestID: "R1", TS: "2026-11-29T10:01:00.000Z", Outcome: "user_allowed", Source: "post_tool_use"})
+	calls := judgeServer(t, 200, `{"id":"m","type":"message","role":"assistant","model":"claude-sonnet-5-5","content":[{"type":"tool_use","id":"t","name":"propose_card","input":{"allow":[{"rule":"Run the test target","based_on":[1]}],"ask":[],"notes":"","summary":"New card for make test"}}],"stop_reason":"tool_use","stop_sequence":null,"usage":{"input_tokens":1,"output_tokens":1}}`, 0)
+	out, errOut, code := runCLI(t, "a\n", "review")
+	if code != 0 {
+		t.Fatalf("code = %d, stderr = %q", code, errOut)
+	}
+	if calls.Load() != 1 || !strings.Contains(out, "Proposed a change to the card of make test.") || !strings.Contains(out, "New card for make test") {
+		t.Fatalf("calls = %d\n%s", calls.Load(), out)
+	}
+	c, _ := (&card.Store{Root: dataDir}).Load("make test")
+	if c == nil || c.Allow[0] != "Run the test target" || len(c.Examples) != 1 || c.Examples[0].Cmd != "make test" {
+		t.Fatalf("card = %+v", c)
+	}
+	// nod learn alone has nothing new now.
+	out, _, code = runCLI(t, "", "learn")
+	if code != 0 || !strings.Contains(out, "Nothing new to learn.") || calls.Load() != 1 {
+		t.Fatalf("code = %d, calls = %d\n%s", code, calls.Load(), out)
+	}
+}
+
+func TestReviewUsage(t *testing.T) {
+	isolateHome(t)
+	for _, args := range [][]string{{"review", "x"}, {"review", "--bogus"}, {"learn", "x"}} {
+		if _, _, code := runCLI(t, "", args...); code == 0 {
+			t.Errorf("%v exited 0", args)
+		}
+	}
+}

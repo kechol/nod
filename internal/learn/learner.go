@@ -82,7 +82,21 @@ func (l *Learner) propose(ctx context.Context, b Batch) error {
 	if existing != nil {
 		evidence = existing.Evidence
 	}
-	evidence = mergeEvidence(evidence, b.Examples)
+	st, err := l.Dir.LoadState()
+	if err != nil {
+		return err
+	}
+	rejected := map[string]bool{}
+	for _, id := range st.Rejected[b.Key] {
+		rejected[id] = true
+	}
+	var fresh []Example
+	for _, e := range b.Examples {
+		if !rejected[e.EventID] {
+			fresh = append(fresh, e)
+		}
+	}
+	evidence = mergeEvidence(evidence, fresh)
 	if len(evidence) == 0 {
 		return nil
 	}
@@ -161,4 +175,28 @@ func clean(rules []string) []string {
 		}
 	}
 	return out
+}
+
+// Reject records the evidence of p as rejected and removes the proposal.
+func Reject(dir *store.Dir, p *Proposal) error {
+	err := dir.UpdateState(func(s *store.State) error {
+		if s.Rejected == nil {
+			s.Rejected = map[string][]string{}
+		}
+		have := map[string]bool{}
+		for _, id := range s.Rejected[p.Key] {
+			have[id] = true
+		}
+		for _, e := range p.Evidence {
+			if !have[e.EventID] {
+				s.Rejected[p.Key] = append(s.Rejected[p.Key], e.EventID)
+				have[e.EventID] = true
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	return RemoveProposal(dir.Root, p.Key)
 }

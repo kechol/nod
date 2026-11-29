@@ -29,7 +29,9 @@ func commands() []command {
 		{"explain", "Show how a command is split into units, keys and hard rules", runExplain},
 		{"flag", "Report that an automatic allow was wrong: nod flag <request_id>", runFlag},
 		{"init", "Create the data directory and config.yaml, and print the settings snippet", runInit},
+		{"learn", "Turn new outcomes and flags into card proposals", runLearn},
 		{"log", "List recent requests with their outcomes", runLog},
+		{"review", "Approve, edit, keep or reject card proposals", runReview},
 		{"stats", "Count requests by key, reason and permission mode", runStats},
 		{"version", "Print the version", runVersion},
 	}

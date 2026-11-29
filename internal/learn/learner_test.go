@@ -221,3 +221,44 @@ func TestLearnKeepsCurrentCardExamples(t *testing.T) {
 		t.Fatalf("card changed: %+v", c2)
 	}
 }
+
+func TestRejectedEvidenceIsNotProposedAgain(t *testing.T) {
+	d := learnDir(t)
+	writeEvents(t, d, pushRequests()...)
+	c := &recordingCaller{answer: proposeAnswer}
+	if _, err := newLearner(d, c).Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	p, _ := LoadProposal(d.Root, "git push")
+	if err := Reject(d, p); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := LoadProposal(d.Root, "git push"); p != nil {
+		t.Fatal("rejected proposal kept")
+	}
+	// Even if the same events are collected again (here by resetting the
+	// position), they do not come back.
+	if err := d.UpdateState(func(s *store.State) error { s.LearnPosition = ""; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := newLearner(d, c).Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := LoadProposal(d.Root, "git push"); p != nil {
+		t.Fatalf("rejected evidence proposed again: %+v", p)
+	}
+	if len(c.prompts) != 1 {
+		t.Fatalf("%d learning calls, want 1", len(c.prompts))
+	}
+	// A new example for the key is proposed on its own.
+	r3 := bashReq("R3", "git push origin fix", "no_card:git push", "git push")
+	r3.MissingCards = []string{"git push"}
+	writeEvents(t, d, r3, outcomeEv("E3", "R3", "user_allowed", ""))
+	if _, err := newLearner(d, c).Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	p, _ = LoadProposal(d.Root, "git push")
+	if p == nil || len(p.Evidence) != 1 || p.Evidence[0].EventID != "E3" {
+		t.Fatalf("proposal = %+v", p)
+	}
+}

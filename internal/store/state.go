@@ -19,6 +19,9 @@ type State struct {
 	// LearnPosition is the ID of the last outcome or flag event that nod
 	// learn has turned into proposals. Event IDs sort by time.
 	LearnPosition string `json:"learn_position,omitempty"`
+	// Rejected maps a key to the event IDs of the evidence behind proposals
+	// rejected in nod review; they are never proposed again for that key.
+	Rejected map[string][]string `json:"rejected,omitempty"`
 }
 
 // LoadState reads state.json; a missing file is an empty state.
