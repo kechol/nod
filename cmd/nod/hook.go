@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"time"
 
 	"github.com/kechol/nod/internal/config"
@@ -33,7 +34,8 @@ func runHook(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if err != nil {
 		logErr(err)
 	}
-	app := &hookio.App{Dir: dir, Config: cfg, Now: now}
+	home, _ := os.UserHomeDir()
+	app := &hookio.App{Dir: dir, Config: cfg, Now: now, Home: home, TmpDir: os.Getenv("TMPDIR")}
 	return hookio.Run(context.Background(), stdin, stdout, app, logErr)
 }
 

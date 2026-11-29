@@ -2,14 +2,10 @@ package hookio
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/kechol/nod/internal/config"
-	"github.com/kechol/nod/internal/shell"
 	"github.com/kechol/nod/internal/store"
 )
 
@@ -18,14 +14,18 @@ type App struct {
 	Dir    *store.Dir
 	Config *config.Config
 	Now    func() time.Time
+	// Home and TmpDir come from the hook's environment, which is the
+	// environment Claude Code runs commands in.
+	Home   string
+	TmpDir string
 }
 
-const reasonRecord = "record"
-
-// PermissionRequest records a request event and falls through.
+// PermissionRequest decides a request, records it and, on fallthrough,
+// creates its pending.
 func (a *App) PermissionRequest(ctx context.Context, in *PermissionRequest) (*Decision, error) {
 	now := a.Now()
 	proj := FindProject(in.Cwd)
+	v := a.decide(in, proj)
 	req := &store.Request{
 		Type:                  store.TypeRequest,
 		ID:                    store.NewID(now),
@@ -37,9 +37,9 @@ func (a *App) PermissionRequest(ctx context.Context, in *PermissionRequest) (*De
 		PermissionMode:        in.PermissionMode,
 		ToolName:              in.ToolName,
 		ToolInput:             in.ToolInput,
-		Units:                 firstWordUnits(in),
-		Decision:              store.DecisionFallthrough,
-		Reason:                reasonRecord,
+		Units:                 v.units,
+		Decision:              decisionName(v.decision),
+		Reason:                v.reason,
 		Mode:                  a.Config.Mode,
 		PermissionSuggestions: in.PermissionSuggestions,
 	}
@@ -49,6 +49,9 @@ func (a *App) PermissionRequest(ctx context.Context, in *PermissionRequest) (*De
 	}
 	if err := a.Dir.AppendEvent(now, req); err != nil {
 		return nil, fmt.Errorf("record request: %w", err)
+	}
+	if v.decision != nil {
+		return v.decision, nil
 	}
 	if err := a.createPending(now, in, req); err != nil {
 		return nil, err
@@ -95,24 +98,6 @@ func (a *App) recordOutcome(now time.Time, p *store.Pending, outcome, source str
 		return fmt.Errorf("record outcome: %w", err)
 	}
 	return nil
-}
-
-// firstWordUnits keys a Bash call by the base name of its first word.
-func firstWordUnits(in *PermissionRequest) []shell.Unit {
-	if in.ToolName != "Bash" {
-		return nil
-	}
-	var ti struct {
-		Command string `json:"command"`
-	}
-	if err := json.Unmarshal(in.ToolInput, &ti); err != nil {
-		return nil
-	}
-	argv := strings.Fields(ti.Command)
-	if len(argv) == 0 {
-		return nil
-	}
-	return []shell.Unit{{Key: filepath.Base(argv[0]), Argv: argv}}
 }
 
 // PostToolUse settles the pending with the same hash in the session as

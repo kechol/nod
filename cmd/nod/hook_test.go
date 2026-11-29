@@ -147,7 +147,7 @@ func TestHookRecordsPermissionRequest(t *testing.T) {
 	ev := readEvents(t, dataDir)[0]
 	want := map[string]any{
 		"type": "request", "session_id": "s1", "cwd": sub, "repo": repo, "branch": "feat/login",
-		"permission_mode": "default", "tool_name": "Bash", "decision": "fallthrough", "reason": "record", "mode": "record",
+		"permission_mode": "default", "tool_name": "Bash", "decision": "fallthrough", "reason": "no_card:git push", "mode": "record",
 		"agent_id": nil, "user_context": nil,
 	}
 	for k, v := range want {
@@ -162,7 +162,7 @@ func TestHookRecordsPermissionRequest(t *testing.T) {
 		t.Errorf("ts = %#v", ev["ts"])
 	}
 	units, _ := ev["units"].([]any)
-	if len(units) != 1 || units[0].(map[string]any)["key"] != "git" {
+	if len(units) != 1 || units[0].(map[string]any)["key"] != "git push" || units[0].(map[string]any)["eff_cwd"] != sub {
 		t.Errorf("units = %#v", ev["units"])
 	}
 	if ti, _ := ev["tool_input"].(map[string]any); ti["command"] != "/usr/bin/git push -u origin feat/login" {
@@ -173,14 +173,14 @@ func TestHookRecordsPermissionRequest(t *testing.T) {
 	}
 }
 
-func TestHookRecordsNonBashWithoutUnits(t *testing.T) {
+func TestHookRecordsToolWithoutKey(t *testing.T) {
 	dataDir := isolateHome(t)
-	in := `{"session_id":"s2","cwd":"/","permission_mode":"default","hook_event_name":"PermissionRequest","agent_id":"a1","tool_name":"WebFetch","tool_input":{"url":"https://example.com/"}}`
+	in := `{"session_id":"s2","cwd":"/","permission_mode":"default","hook_event_name":"PermissionRequest","agent_id":"a1","tool_name":"NotebookEdit","tool_input":{"notebook_path":"/x.ipynb"}}`
 	if out, _, code := runCLI(t, in, "hook"); code != 0 || out != "" {
 		t.Fatalf("code = %d, stdout = %q", code, out)
 	}
 	evs := readEvents(t, dataDir)
-	if len(evs) != 1 || evs[0]["units"] != nil || evs[0]["agent_id"] != "a1" || evs[0]["repo"] != "" {
+	if len(evs) != 1 || evs[0]["units"] != nil || evs[0]["agent_id"] != "a1" || evs[0]["repo"] != "" || evs[0]["reason"] != "no_key" {
 		t.Fatalf("events = %#v", evs)
 	}
 }
