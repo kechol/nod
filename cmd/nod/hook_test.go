@@ -109,6 +109,16 @@ func readEvents(t *testing.T, dataDir string) []map[string]any {
 	return events
 }
 
+func countType(evs []map[string]any, typ string) int {
+	n := 0
+	for _, ev := range evs {
+		if ev["type"] == typ {
+			n++
+		}
+	}
+	return n
+}
+
 func TestHookRecordsPermissionRequest(t *testing.T) {
 	dataDir := isolateHome(t)
 	repo := t.TempDir()
@@ -129,8 +139,8 @@ func TestHookRecordsPermissionRequest(t *testing.T) {
 		if code != 0 || out != "" || errOut != "" {
 			t.Fatalf("code = %d, stdout = %q, stderr = %q", code, out, errOut)
 		}
-		if got := len(readEvents(t, dataDir)); got != i {
-			t.Fatalf("after %d requests there are %d events", i, got)
+		if got := countType(readEvents(t, dataDir), "request"); got != i {
+			t.Fatalf("after %d requests there are %d request events", i, got)
 		}
 	}
 
@@ -171,6 +181,98 @@ func TestHookRecordsNonBashWithoutUnits(t *testing.T) {
 	}
 	evs := readEvents(t, dataDir)
 	if len(evs) != 1 || evs[0]["units"] != nil || evs[0]["agent_id"] != "a1" || evs[0]["repo"] != "" {
+		t.Fatalf("events = %#v", evs)
+	}
+}
+
+func hookInput(event, session, toolInput string) string {
+	return `{"session_id":"` + session + `","cwd":"/","permission_mode":"default","hook_event_name":"` + event + `","tool_name":"Bash","tool_input":` + toolInput + `,"tool_use_id":"toolu_1"}`
+}
+
+func runHookOK(t *testing.T, in string) {
+	t.Helper()
+	out, errOut, code := runCLI(t, in, "hook")
+	if code != 0 || out != "" || errOut != "" {
+		t.Fatalf("input %s: code = %d, stdout = %q, stderr = %q", in, code, out, errOut)
+	}
+}
+
+func pendingFiles(t *testing.T, dataDir string) []string {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(dataDir, "pending", "*", "*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files
+}
+
+func TestHookSettlesUserAllowedOnPostToolUse(t *testing.T) {
+	for _, event := range []string{"PostToolUse", "PostToolUseFailure"} {
+		t.Run(event, func(t *testing.T) {
+			dataDir := isolateHome(t)
+			runHookOK(t, hookInput("PermissionRequest", "s1", `{"command":"make test","description":"Run tests","timeout":120000}`))
+			if n := len(pendingFiles(t, dataDir)); n != 1 {
+				t.Fatalf("%d pending files, want 1", n)
+			}
+			runHookOK(t, hookInput(event, "s1", `{"timeout":120000,"description":"Run tests","command":"make test"}`))
+
+			evs := readEvents(t, dataDir)
+			if len(evs) != 2 {
+				t.Fatalf("events = %#v", evs)
+			}
+			out := evs[1]
+			if out["type"] != "outcome" || out["outcome"] != "user_allowed" || out["source"] != "post_tool_use" || out["request_id"] != evs[0]["id"] || out["deny_reason"] != nil {
+				t.Fatalf("outcome = %#v", out)
+			}
+			if id, _ := out["id"].(string); len(id) != 26 || id == evs[0]["id"] {
+				t.Fatalf("outcome id = %#v", out["id"])
+			}
+			if n := len(pendingFiles(t, dataDir)); n != 0 {
+				t.Fatalf("%d pending files left", n)
+			}
+		})
+	}
+}
+
+func TestHookDoesNotMatchAcrossSessions(t *testing.T) {
+	dataDir := isolateHome(t)
+	runHookOK(t, hookInput("PermissionRequest", "s1", `{"command":"make test"}`))
+	runHookOK(t, hookInput("PostToolUse", "s2", `{"command":"make test"}`))
+	runHookOK(t, hookInput("PostToolUse", "s1", `{"command":"make lint"}`))
+	if evs := readEvents(t, dataDir); len(evs) != 1 {
+		t.Fatalf("events = %#v", evs)
+	}
+	if n := len(pendingFiles(t, dataDir)); n != 1 {
+		t.Fatalf("%d pending files, want 1", n)
+	}
+}
+
+func TestHookReplacesRepeatedRequestAsUnknown(t *testing.T) {
+	dataDir := isolateHome(t)
+	runHookOK(t, hookInput("PermissionRequest", "s1", `{"command":"make test"}`))
+	runHookOK(t, hookInput("PermissionRequest", "s1", `{"command":"make test"}`))
+	evs := readEvents(t, dataDir)
+	if len(evs) != 3 {
+		t.Fatalf("events = %#v", evs)
+	}
+	closed := evs[2]
+	if closed["type"] != "outcome" || closed["outcome"] != "unknown" || closed["source"] != "replaced" || closed["request_id"] != evs[0]["id"] {
+		t.Fatalf("closing outcome = %#v", closed)
+	}
+	runHookOK(t, hookInput("PostToolUse", "s1", `{"command":"make test"}`))
+	evs = readEvents(t, dataDir)
+	if last := evs[len(evs)-1]; last["outcome"] != "user_allowed" || last["request_id"] != evs[1]["id"] {
+		t.Fatalf("settled outcome = %#v", last)
+	}
+	if n := len(pendingFiles(t, dataDir)); n != 0 {
+		t.Fatalf("%d pending files left", n)
+	}
+}
+
+func TestHookPostToolUseWithoutPendingRecordsNothing(t *testing.T) {
+	dataDir := isolateHome(t)
+	runHookOK(t, hookInput("PostToolUse", "s1", `{"command":"ls"}`))
+	if evs := readEvents(t, dataDir); len(evs) != 0 {
 		t.Fatalf("events = %#v", evs)
 	}
 }

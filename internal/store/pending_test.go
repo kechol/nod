@@ -1,0 +1,121 @@
+package store
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestCanonicalJSON(t *testing.T) {
+	cases := map[string]string{
+		`{"b":1,"a":{"d":[3,{"z":1,"y":2}],"c":"x"}}`: `{"a":{"c":"x","d":[3,{"y":2,"z":1}]},"b":1}`,
+		` { "command" : "a && b" }`:                   `{"command":"a && b"}`,
+		`{"n":1.50,"big":12345678901234567890}`:       `{"big":12345678901234567890,"n":1.50}`,
+		`{"html":"<a>&"}`:                             `{"html":"<a>&"}`,
+		`null`:                                        `null`,
+	}
+	for in, want := range cases {
+		got, err := CanonicalJSON(json.RawMessage(in))
+		if err != nil || string(got) != want {
+			t.Errorf("CanonicalJSON(%s) = %s, %v; want %s", in, got, err, want)
+		}
+	}
+	for _, bad := range []string{`{`, `{"a":1} {"b":2}`, ``} {
+		if _, err := CanonicalJSON(json.RawMessage(bad)); err == nil {
+			t.Errorf("CanonicalJSON(%q) succeeded", bad)
+		}
+	}
+}
+
+func TestInputHash(t *testing.T) {
+	h1, err := InputHash("Bash", json.RawMessage(`{"command":"ls","description":"List"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h2, _ := InputHash("Bash", json.RawMessage(`{ "description":"List", "command":"ls" }`))
+	if h1 != h2 {
+		t.Fatal("key order changed the hash")
+	}
+	if len(h1) != 64 {
+		t.Fatalf("hash %q is not hex sha256", h1)
+	}
+	h3, _ := InputHash("WebFetch", json.RawMessage(`{"command":"ls","description":"List"}`))
+	h4, _ := InputHash("Bash", json.RawMessage(`{"command":"ls -l","description":"List"}`))
+	if h3 == h1 || h4 == h1 {
+		t.Fatal("different tool or input gave the same hash")
+	}
+	if _, err := InputHash("Bash", json.RawMessage(`{"command":`)); err == nil {
+		t.Fatal("broken tool_input hashed")
+	}
+	if a, err := InputHash("X", nil); err != nil {
+		t.Fatal(err)
+	} else if b, _ := InputHash("X", json.RawMessage("null")); a != b {
+		t.Fatal("missing tool_input does not hash as null")
+	}
+}
+
+func TestPutTakePending(t *testing.T) {
+	d, err := Open(filepath.Join(t.TempDir(), "nod"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash, _ := InputHash("Bash", json.RawMessage(`{"command":"ls"}`))
+	agent := "a1"
+	p := &Pending{RequestID: "R1", TS: "2026-11-30T00:00:00.000Z", AgentID: &agent, ToolName: "Bash", Reason: "record"}
+	old, err := d.PutPending("sess-1", hash, p)
+	if err != nil || old != nil {
+		t.Fatalf("PutPending = %v, %v", old, err)
+	}
+	path := d.Path("pending", "sess-1", hash+".json")
+	fi, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Mode().Perm() != 0o600 {
+		t.Fatalf("pending mode %o", fi.Mode().Perm())
+	}
+	for _, dir := range []string{d.Path("pending"), d.Path("pending", "sess-1")} {
+		if fi, err := os.Stat(dir); err != nil || fi.Mode().Perm() != 0o700 {
+			t.Fatalf("%s: %v %v", dir, fi, err)
+		}
+	}
+
+	if got, err := d.TakePending("sess-2", hash); err != nil || got != nil {
+		t.Fatalf("another session took %v, %v", got, err)
+	}
+
+	old, err = d.PutPending("sess-1", hash, &Pending{RequestID: "R2", ToolName: "Bash"})
+	if err != nil || old == nil || old.RequestID != "R1" || *old.AgentID != "a1" {
+		t.Fatalf("replacing returned %+v, %v", old, err)
+	}
+	got, err := d.TakePending("sess-1", hash)
+	if err != nil || got == nil || got.RequestID != "R2" {
+		t.Fatalf("TakePending = %+v, %v", got, err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("pending still exists: %v", err)
+	}
+	entries, _ := os.ReadDir(d.Path("pending", "sess-1"))
+	if len(entries) != 0 {
+		t.Fatalf("leftover files: %v", entries)
+	}
+	if got, err := d.TakePending("sess-1", hash); err != nil || got != nil {
+		t.Fatalf("second take = %v, %v", got, err)
+	}
+}
+
+func TestPendingRejectsUnsafeNames(t *testing.T) {
+	d := &Dir{Root: t.TempDir()}
+	hash, _ := InputHash("Bash", json.RawMessage(`{}`))
+	for _, sess := range []string{"", ".", "..", "../x", "a/b", "a b"} {
+		if _, err := d.PutPending(sess, hash, &Pending{}); err == nil {
+			t.Errorf("session %q accepted", sess)
+		}
+	}
+	for _, h := range []string{"", "../../x", "ABCDEF", hash[:10]} {
+		if _, err := d.TakePending("s", h); err == nil {
+			t.Errorf("hash %q accepted", h)
+		}
+	}
+}

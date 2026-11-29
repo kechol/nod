@@ -48,7 +48,51 @@ func (a *App) PermissionRequest(ctx context.Context, in *PermissionRequest) (*De
 	if err := a.Dir.AppendEvent(now, req); err != nil {
 		return nil, fmt.Errorf("record request: %w", err)
 	}
+	if err := a.createPending(now, in, req); err != nil {
+		return nil, err
+	}
 	return nil, nil
+}
+
+// createPending stores the pending of a fallthrough request. An earlier
+// pending with the same hash in the session is closed as unknown.
+func (a *App) createPending(now time.Time, in *PermissionRequest, req *store.Request) error {
+	hash, err := store.InputHash(in.ToolName, in.ToolInput)
+	if err != nil {
+		return err
+	}
+	replaced, err := a.Dir.PutPending(in.SessionID, hash, &store.Pending{
+		RequestID: req.ID,
+		TS:        req.TS,
+		AgentID:   req.AgentID,
+		ToolName:  req.ToolName,
+		Units:     req.Units,
+		Reason:    req.Reason,
+	})
+	if replaced != nil {
+		if oerr := a.recordOutcome(now, replaced, store.OutcomeUnknown, store.SourceReplaced); oerr != nil && err == nil {
+			err = oerr
+		}
+	}
+	if err != nil {
+		return fmt.Errorf("create pending: %w", err)
+	}
+	return nil
+}
+
+func (a *App) recordOutcome(now time.Time, p *store.Pending, outcome, source string) error {
+	ev := &store.Outcome{
+		Type:      store.TypeOutcome,
+		ID:        store.NewID(now),
+		RequestID: p.RequestID,
+		TS:        store.FormatTime(now),
+		Outcome:   outcome,
+		Source:    source,
+	}
+	if err := a.Dir.AppendEvent(now, ev); err != nil {
+		return fmt.Errorf("record outcome: %w", err)
+	}
+	return nil
 }
 
 // firstWordUnits keys a Bash call by the base name of its first word.
@@ -69,8 +113,19 @@ func firstWordUnits(in *PermissionRequest) []shell.Unit {
 	return []shell.Unit{{Key: filepath.Base(argv[0]), Argv: argv}}
 }
 
-// PostToolUse is accepted and ignored.
-func (a *App) PostToolUse(ctx context.Context, in *PostToolUse) error { return nil }
+// PostToolUse settles the pending with the same hash in the session as
+// user_allowed. A failed tool run still means the user allowed it.
+func (a *App) PostToolUse(ctx context.Context, in *PostToolUse) error {
+	hash, err := store.InputHash(in.ToolName, in.ToolInput)
+	if err != nil {
+		return err
+	}
+	p, err := a.Dir.TakePending(in.SessionID, hash)
+	if err != nil || p == nil {
+		return err
+	}
+	return a.recordOutcome(a.Now(), p, store.OutcomeUserAllowed, store.SourcePostToolUse)
+}
 
 // Stop is accepted and ignored: transcript matching (spec §7.2) is not
 // implemented.
