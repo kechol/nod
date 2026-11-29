@@ -236,6 +236,9 @@ func (w *walker) decl(c *syntax.DeclClause, sc scope) (string, error) {
 		}
 		u.Argv = append(u.Argv, arg)
 	}
+	if err := checkNameArgs(u.Argv); err != nil {
+		return "", err
+	}
 	w.emit(u)
 	return sc.cwd, nil
 }
@@ -275,9 +278,31 @@ func (w *walker) call(c *syntax.CallExpr, sc scope) (string, error) {
 		dynamic = append(dynamic, dyn)
 		u.Dynamic = u.Dynamic || dyn
 	}
+	if err := checkNameArgs(u.Argv); err != nil {
+		return "", err
+	}
 	u.Key = w.keys.Key(u.Argv, dynamic)
 	w.emit(u)
 	return sc.cwd, nil
+}
+
+// nameBuiltins take variable names as arguments. Bash evaluates an array
+// subscript in such a name as arithmetic, which can run commands.
+var nameBuiltins = map[string]bool{
+	"printf": true, "test": true, "[": true, "read": true, "unset": true, "mapfile": true, "readarray": true,
+	"wait": true, "getopts": true, "export": true, "declare": true, "typeset": true, "local": true, "let": true,
+}
+
+func checkNameArgs(argv []string) error {
+	if len(argv) == 0 || !nameBuiltins[argv[0]] {
+		return nil
+	}
+	for _, a := range argv[1:] {
+		if strings.Contains(a, "[") && strings.Contains(a, "]") {
+			return unsupported("array subscript in an argument of %s", argv[0])
+		}
+	}
+	return nil
 }
 
 func (w *walker) emit(u Unit) {

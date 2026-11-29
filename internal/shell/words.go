@@ -16,17 +16,17 @@ func (w *walker) optWord(word *syntax.Word, sc scope) (string, bool, error) {
 }
 
 // word returns the literal value of word with quotes removed, or its original
-// spelling when it contains an expansion or a glob (dynamic). Command and
-// process substitutions inside it become units.
+// spelling when it contains an expansion, a glob, a brace expansion or a tilde
+// prefix other than ~ and ~/ (dynamic). Command and process substitutions
+// inside it become units.
 func (w *walker) word(word *syntax.Word, sc scope) (string, bool, error) {
 	var lit strings.Builder
-	dyn := false
+	dyn := tildeDynamic(word) || hasPattern(wordShape(word))
 	for _, part := range word.Parts {
 		switch p := part.(type) {
 		case *syntax.Lit:
-			v, glob := unescapeUnquoted(p.Value)
+			v, _ := unescapeUnquoted(p.Value)
 			lit.WriteString(v)
-			dyn = dyn || glob
 		case *syntax.SglQuoted:
 			if p.Dollar {
 				dyn = true
@@ -60,6 +60,67 @@ func (w *walker) word(word *syntax.Word, sc scope) (string, bool, error) {
 		return spelling(w.src, word), true, nil
 	}
 	return lit.String(), false, nil
+}
+
+// wordShape renders word for pattern detection: unquoted, unescaped
+// characters as they are, and every quoted part or escaped character as "_",
+// so that a brace or bracket pattern spanning quoted parts is still seen.
+func wordShape(word *syntax.Word) string {
+	var b strings.Builder
+	for _, part := range word.Parts {
+		if l, ok := part.(*syntax.Lit); ok {
+			_, shape := unescapeUnquoted(l.Value)
+			b.WriteString(shape)
+			continue
+		}
+		b.WriteByte('_')
+	}
+	return b.String()
+}
+
+// hasPattern reports whether shape holds a glob or a brace expansion.
+func hasPattern(shape string) bool {
+	if strings.ContainsAny(shape, "*?") {
+		return true
+	}
+	if i := strings.IndexByte(shape, '['); i >= 0 && strings.IndexByte(shape[i+1:], ']') >= 0 {
+		return true
+	}
+	for i := 0; i < len(shape); i++ {
+		if shape[i] != '{' {
+			continue
+		}
+		end := strings.IndexByte(shape[i+1:], '}')
+		if end < 0 {
+			break
+		}
+		body := shape[i+1 : i+1+end]
+		if strings.Contains(body, ",") || strings.Contains(body, "..") {
+			return true
+		}
+	}
+	return false
+}
+
+// tildeDynamic reports whether word starts with an unquoted tilde prefix
+// whose expansion nod cannot know (~user, ~+, ~-). A plain ~ or ~/ stays
+// literal and hard rules resolve it to the home directory.
+func tildeDynamic(word *syntax.Word) bool {
+	if len(word.Parts) == 0 {
+		return false
+	}
+	l, ok := word.Parts[0].(*syntax.Lit)
+	if !ok || !strings.HasPrefix(l.Value, "~") {
+		return false
+	}
+	prefix := l.Value
+	if i := strings.IndexByte(prefix, '/'); i >= 0 {
+		prefix = prefix[:i]
+	}
+	if prefix != "~" {
+		return true
+	}
+	return len(word.Parts) > 1 && !strings.Contains(l.Value, "/")
 }
 
 // quotedPart walks an expansion that may appear inside double quotes or a
@@ -96,6 +157,14 @@ func (w *walker) paramExp(p *syntax.ParamExp, sc scope) error {
 	if p.NestedParam != nil || p.Flags != nil || len(p.Modifiers) > 0 {
 		return unsupported("zsh parameter expansion")
 	}
+	// Indirect expansion and the @ operators (such as @P) evaluate the value
+	// of a variable as code.
+	if p.Excl || p.Names != 0 {
+		return unsupported("indirect parameter expansion")
+	}
+	if p.Exp != nil && p.Exp.Op == syntax.OtherParamOps {
+		return unsupported("parameter transformation operator")
+	}
 	if p.Index != nil {
 		if err := w.arith(p.Index, sc); err != nil {
 			return err
@@ -125,8 +194,9 @@ func (w *walker) paramExp(p *syntax.ParamExp, sc scope) error {
 	return nil
 }
 
-// arith walks an arithmetic expression. Command or process substitution
-// anywhere inside it is unsupported.
+// arith walks an arithmetic expression. Bash evaluates the value of a variable
+// used in arithmetic as an expression, which can run commands through an
+// array subscript, so only numeric literals and operators are supported.
 func (w *walker) arith(x syntax.ArithmExpr, sc scope) error {
 	switch e := x.(type) {
 	case nil:
@@ -150,14 +220,9 @@ func (w *walker) arith(x syntax.ArithmExpr, sc scope) error {
 func (w *walker) arithWord(parts []syntax.WordPart, sc scope) error {
 	for _, part := range parts {
 		switch p := part.(type) {
-		case *syntax.Lit, *syntax.SglQuoted:
-		case *syntax.DblQuoted:
-			if err := w.arithWord(p.Parts, sc); err != nil {
-				return err
-			}
-		case *syntax.ParamExp:
-			if err := w.paramExp(p, sc); err != nil {
-				return err
+		case *syntax.Lit:
+			if p.Value == "" || p.Value[0] < '0' || p.Value[0] > '9' {
+				return unsupported("variable inside arithmetic")
 			}
 		case *syntax.ArithmExp:
 			if err := w.arith(p.X, sc); err != nil {
@@ -165,6 +230,8 @@ func (w *walker) arithWord(parts []syntax.WordPart, sc scope) error {
 			}
 		case *syntax.CmdSubst, *syntax.ProcSubst:
 			return unsupported("command execution inside arithmetic")
+		case *syntax.ParamExp:
+			return unsupported("variable inside arithmetic")
 		default:
 			return unsupported("arithmetic word part %T", part)
 		}
@@ -173,14 +240,14 @@ func (w *walker) arithWord(parts []syntax.WordPart, sc scope) error {
 }
 
 // staticWord reports whether word is literal text only, quoted or not,
-// without expansions or globs.
+// without expansions, globs or an unknown tilde prefix.
 func staticWord(word *syntax.Word) bool {
+	if tildeDynamic(word) || hasPattern(wordShape(word)) {
+		return false
+	}
 	for _, part := range word.Parts {
 		switch p := part.(type) {
 		case *syntax.Lit:
-			if _, glob := unescapeUnquoted(p.Value); glob {
-				return false
-			}
 		case *syntax.SglQuoted:
 			if p.Dollar {
 				return false
@@ -239,48 +306,28 @@ func spelling(src string, node syntax.Node) string {
 	return strings.TrimSuffix(buf.String(), "\n")
 }
 
-// unescapeUnquoted removes backslash escapes from an unquoted literal and
-// reports whether it holds an unescaped glob or brace expansion.
-func unescapeUnquoted(v string) (string, bool) {
-	if !strings.ContainsAny(v, `\*?[{`) {
-		return v, false
+// unescapeUnquoted removes backslash escapes from an unquoted literal. It
+// also returns the literal's shape for pattern detection, with each escaped
+// character replaced by "_".
+func unescapeUnquoted(v string) (value, shape string) {
+	if !strings.Contains(v, `\`) {
+		return v, v
 	}
-	var b strings.Builder
-	glob := false
+	var b, sh strings.Builder
 	for i := 0; i < len(v); i++ {
 		c := v[i]
 		if c == '\\' && i+1 < len(v) {
 			i++
 			if v[i] != '\n' {
 				b.WriteByte(v[i])
+				sh.WriteByte('_')
 			}
 			continue
 		}
-		switch c {
-		case '*', '?':
-			glob = true
-		case '[':
-			if strings.IndexByte(v[i+1:], ']') >= 0 {
-				glob = true
-			}
-		case '{':
-			if braceExpansion(v[i+1:]) {
-				glob = true
-			}
-		}
 		b.WriteByte(c)
+		sh.WriteByte(c)
 	}
-	return b.String(), glob
-}
-
-// braceExpansion reports whether the text after "{" forms {a,b} or {a..b}.
-func braceExpansion(rest string) bool {
-	end := strings.IndexByte(rest, '}')
-	if end < 0 {
-		return false
-	}
-	body := rest[:end]
-	return strings.Contains(body, ",") || strings.Contains(body, "..")
+	return b.String(), sh.String()
 }
 
 // unescapeDouble removes the escapes that are special inside double quotes.
