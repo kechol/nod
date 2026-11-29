@@ -1,0 +1,51 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"time"
+
+	"github.com/kechol/nod/internal/hookio"
+	"github.com/kechol/nod/internal/store"
+)
+
+// runHook is the entry point Claude Code calls. It always exits 0 (spec P6).
+func runHook(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	now := time.Now
+	if len(args) != 0 {
+		logHookError(stderr, now, fmt.Errorf("nod hook takes no arguments, got %q", args))
+		return 0
+	}
+	logErr := func(err error) { logHookError(stderr, now, err) }
+	root, err := store.DefaultRoot()
+	if err != nil {
+		logErr(err)
+		return 0
+	}
+	dir, err := store.Open(root)
+	if err != nil {
+		logErr(err)
+		return 0
+	}
+	app := &hookio.App{Dir: dir, Now: now}
+	return hookio.Run(context.Background(), stdin, stdout, app, logErr)
+}
+
+// logHookError writes err to stderr and, when the data directory is usable,
+// to errors.log.
+func logHookError(stderr io.Writer, now func() time.Time, err error) {
+	fmt.Fprintf(stderr, "nod: %v\n", err)
+	root, rerr := store.DefaultRoot()
+	if rerr != nil {
+		return
+	}
+	dir, oerr := store.Open(root)
+	if oerr != nil {
+		fmt.Fprintf(stderr, "nod: %v\n", oerr)
+		return
+	}
+	if lerr := dir.LogError(now(), err.Error()); lerr != nil {
+		fmt.Fprintf(stderr, "nod: write errors.log: %v\n", lerr)
+	}
+}
