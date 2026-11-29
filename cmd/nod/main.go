@@ -25,6 +25,7 @@ type command struct {
 func commands() []command {
 	return []command{
 		{"hook", "Handle one Claude Code hook event from stdin", runHook},
+		{"init", "Create the data directory and config.yaml, and print the settings snippet", runInit},
 		{"version", "Print the version", runVersion},
 	}
 }
