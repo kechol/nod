@@ -79,6 +79,7 @@ const (
 // Outcome sources.
 const (
 	SourcePostToolUse = "post_tool_use"
+	SourceTranscript  = "transcript"
 	SourceReplaced    = "replaced"
 )
 

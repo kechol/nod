@@ -260,3 +260,18 @@ func (s *Store) ReplaceIf(c *Card, expected []byte) error {
 
 // ErrChanged reports that a card changed after it was read.
 var ErrChanged = errors.New("the card changed after it was read")
+
+// AppendExample adds e to the card of key under the lock and trims it to
+// limit. It does nothing, and reports false, when key has no card.
+func (s *Store) AppendExample(key string, e Example, limit int) (bool, error) {
+	added := false
+	err := s.Update(key, func(c *Card) (*Card, error) {
+		if c == nil {
+			return nil, nil
+		}
+		c.AddExample(e, limit)
+		added = true
+		return c, nil
+	})
+	return added, err
+}

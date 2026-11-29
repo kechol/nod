@@ -27,6 +27,12 @@ type Pending struct {
 	ToolName  string       `json:"tool_name"`
 	Units     []shell.Unit `json:"units"`
 	Reason    string       `json:"reason"`
+	// Command is what the call runs, as a card example would show it.
+	Command string `json:"command,omitempty"`
+	// Keys are the keys an outcome of the request is attributed to.
+	Keys []string `json:"keys,omitempty"`
+	// Context is the latest user message at request time.
+	Context string `json:"context,omitempty"`
 }
 
 // CanonicalJSON re-encodes raw with object keys sorted, no insignificant

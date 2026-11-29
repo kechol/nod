@@ -2,8 +2,13 @@ package hookio
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strings"
 	"time"
+
+	"github.com/kechol/nod/internal/card"
+	"github.com/kechol/nod/internal/learn"
 
 	"github.com/kechol/nod/internal/config"
 	"github.com/kechol/nod/internal/judge"
@@ -68,7 +73,7 @@ func (a *App) PermissionRequest(ctx context.Context, in *PermissionRequest) (*De
 	if v.decision != nil {
 		return v.decision, nil
 	}
-	if err := a.createPending(now, in, req); err != nil {
+	if err := a.createPending(now, in, req, v.command); err != nil {
 		return nil, err
 	}
 	return nil, nil
@@ -76,7 +81,7 @@ func (a *App) PermissionRequest(ctx context.Context, in *PermissionRequest) (*De
 
 // createPending stores the pending of a fallthrough request. An earlier
 // pending with the same hash in the session is closed as unknown.
-func (a *App) createPending(now time.Time, in *PermissionRequest, req *store.Request) error {
+func (a *App) createPending(now time.Time, in *PermissionRequest, req *store.Request, command string) error {
 	hash, err := store.InputHash(in.ToolName, in.ToolInput)
 	if err != nil {
 		return err
@@ -88,9 +93,12 @@ func (a *App) createPending(now time.Time, in *PermissionRequest, req *store.Req
 		ToolName:  req.ToolName,
 		Units:     req.Units,
 		Reason:    req.Reason,
+		Command:   command,
+		Keys:      learn.AttributedKeys(req),
+		Context:   lastMessage(req.UserContext),
 	})
 	if replaced != nil {
-		if oerr := a.recordOutcome(now, replaced, store.OutcomeUnknown, store.SourceReplaced); oerr != nil && err == nil {
+		if oerr := a.SettleOutcome(now, replaced, store.OutcomeUnknown, store.SourceReplaced, ""); oerr != nil && err == nil {
 			err = oerr
 		}
 	}
@@ -100,7 +108,11 @@ func (a *App) createPending(now time.Time, in *PermissionRequest, req *store.Req
 	return nil
 }
 
-func (a *App) recordOutcome(now time.Time, p *store.Pending, outcome, source string) error {
+// SettleOutcome records the outcome of the request behind p. A user_denied
+// outcome with reason text also adds a decision: ask example to the card of
+// every attributed key that has a card (spec §7.2; a tightening change, so it
+// applies without review).
+func (a *App) SettleOutcome(now time.Time, p *store.Pending, outcome, source, denyReason string) error {
 	ev := &store.Outcome{
 		Type:      store.TypeOutcome,
 		ID:        store.NewID(now),
@@ -109,10 +121,35 @@ func (a *App) recordOutcome(now time.Time, p *store.Pending, outcome, source str
 		Outcome:   outcome,
 		Source:    source,
 	}
+	if denyReason != "" {
+		r := denyReason
+		ev.DenyReason = &r
+	}
 	if err := a.Dir.AppendEvent(now, ev); err != nil {
 		return fmt.Errorf("record outcome: %w", err)
 	}
-	return nil
+	if outcome != store.OutcomeUserDenied || strings.TrimSpace(denyReason) == "" {
+		return nil
+	}
+	cards := &card.Store{Root: a.Dir.Root, Now: a.Now}
+	ex := card.Example{Cmd: p.Command, Context: p.Context, Decision: card.DecisionAsk, Reason: denyReason, By: card.ByUser, At: now.Local().Format(card.DateFormat)}
+	if ex.Cmd == "" {
+		return nil
+	}
+	var errs []error
+	for _, key := range p.Keys {
+		if _, err := cards.AppendExample(key, ex, a.Config.ExamplesPerCard); err != nil {
+			errs = append(errs, fmt.Errorf("add the denial to the card of %s: %w", key, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func lastMessage(msgs []string) string {
+	if len(msgs) == 0 {
+		return ""
+	}
+	return msgs[len(msgs)-1]
 }
 
 // PostToolUse settles the pending with the same hash in the session as
@@ -126,7 +163,7 @@ func (a *App) PostToolUse(ctx context.Context, in *PostToolUse) error {
 	if err != nil || p == nil {
 		return err
 	}
-	return a.recordOutcome(a.Now(), p, store.OutcomeUserAllowed, store.SourcePostToolUse)
+	return a.SettleOutcome(a.Now(), p, store.OutcomeUserAllowed, store.SourcePostToolUse, "")
 }
 
 // Stop is accepted and ignored: transcript matching (spec §7.2) is not

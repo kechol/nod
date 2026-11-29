@@ -50,6 +50,7 @@ type verdict struct {
 	units    []shell.Unit
 	builtin  []hard.Match
 	config   []hard.ConfigMatch
+	command  string
 	missing  []string
 	judge    *store.JudgeRecord
 	errs     []error
@@ -87,7 +88,7 @@ func (a *App) decide(ctx context.Context, in *PermissionRequest, proj Project, c
 		}
 		return verdict{reason: normalize.ReasonInvalidInput}
 	}
-	v := verdict{units: call.Units}
+	v := verdict{units: call.Units, command: call.Command}
 
 	var builtin []hard.Match
 	if in.ToolName == "Bash" {
