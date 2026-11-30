@@ -69,13 +69,13 @@ type Evaluation struct {
 // Evaluate runs the judging flow without recording anything and without
 // calling the judge: a call that would reach it reports ReasonJudge.
 func (a *App) Evaluate(in *PermissionRequest) Evaluation {
-	v := a.decide(context.Background(), in, FindProject(in.Cwd), false)
+	v := a.decide(context.Background(), in, FindProject(in.Cwd), false, nil)
 	return Evaluation{Units: v.units, Decision: decisionName(v.decision), Reason: v.reason, Builtin: v.builtin, Config: v.config}
 }
 
 // decide runs the judging flow of spec §6 for in. With callJudge false it
 // stops where the judge would be called.
-func (a *App) decide(ctx context.Context, in *PermissionRequest, proj Project, callJudge bool) verdict {
+func (a *App) decide(ctx context.Context, in *PermissionRequest, proj Project, callJudge bool, userMessages []string) verdict {
 	if in.PermissionMode == "plan" {
 		return verdict{reason: ReasonPlanMode}
 	}
@@ -172,7 +172,7 @@ func (a *App) decide(ctx context.Context, in *PermissionRequest, proj Project, c
 		return v
 	}
 	j := &judge.Judge{Caller: caller, Limits: judge.Limits{Messages: a.Config.Context.UserMessages, MaxChars: a.Config.Context.MaxChars}}
-	input := judge.Input{ToolName: in.ToolName, Command: call.Command, Units: judged, Cwd: in.Cwd, ProjectRoot: a.hardEnv(in, proj).ProjectRoot, Branch: proj.Branch}
+	input := judge.Input{ToolName: in.ToolName, Command: call.Command, Units: judged, Cwd: in.Cwd, ProjectRoot: a.hardEnv(in, proj).ProjectRoot, Branch: proj.Branch, UserMessages: userMessages}
 	start := a.Now()
 	res, err := j.Decide(ctx, input)
 	rec := &store.JudgeRecord{Model: a.Config.Judge.Model, LatencyMS: a.Now().Sub(start).Milliseconds()}

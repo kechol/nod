@@ -2,6 +2,7 @@ package hookio
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"github.com/kechol/nod/internal/config"
 	"github.com/kechol/nod/internal/judge"
 	"github.com/kechol/nod/internal/store"
+	"github.com/kechol/nod/internal/transcript"
 )
 
 // App is nod's Handler over one data directory.
@@ -37,12 +39,15 @@ type App struct {
 // creates its pending.
 func (a *App) PermissionRequest(ctx context.Context, in *PermissionRequest) (*Decision, error) {
 	now := a.Now()
+	a.expire(now)
 	proj := FindProject(in.Cwd)
-	v := a.decide(ctx, in, proj, true)
+	msgs, err := transcript.UserMessages(in.TranscriptPath, a.Config.Context.UserMessages, a.Config.Context.MaxChars)
+	if err != nil {
+		a.logError(fmt.Errorf("read user messages: %w", err))
+	}
+	v := a.decide(ctx, in, proj, true, msgs)
 	for _, err := range v.errs {
-		if a.LogError != nil {
-			a.LogError(err)
-		}
+		a.logError(err)
 	}
 	req := &store.Request{
 		Type:                  store.TypeRequest,
@@ -55,6 +60,7 @@ func (a *App) PermissionRequest(ctx context.Context, in *PermissionRequest) (*De
 		PermissionMode:        in.PermissionMode,
 		ToolName:              in.ToolName,
 		ToolInput:             in.ToolInput,
+		UserContext:           msgs,
 		Units:                 v.units,
 		Decision:              decisionName(v.decision),
 		Reason:                v.reason,
@@ -96,6 +102,7 @@ func (a *App) createPending(now time.Time, in *PermissionRequest, req *store.Req
 		Command:   command,
 		Keys:      learn.AttributedKeys(req),
 		Context:   lastMessage(req.UserContext),
+		ToolInput: in.ToolInput,
 	})
 	if replaced != nil {
 		if oerr := a.SettleOutcome(now, replaced, store.OutcomeUnknown, store.SourceReplaced, ""); oerr != nil && err == nil {
@@ -155,6 +162,7 @@ func lastMessage(msgs []string) string {
 // PostToolUse settles the pending with the same hash in the session as
 // user_allowed. A failed tool run still means the user allowed it.
 func (a *App) PostToolUse(ctx context.Context, in *PostToolUse) error {
+	a.expire(a.Now())
 	hash, err := store.InputHash(in.ToolName, in.ToolInput)
 	if err != nil {
 		return err
@@ -166,10 +174,91 @@ func (a *App) PostToolUse(ctx context.Context, in *PostToolUse) error {
 	return a.SettleOutcome(a.Now(), p, store.OutcomeUserAllowed, store.SourcePostToolUse, "")
 }
 
-// Stop is accepted and ignored: transcript matching (spec §7.2) is not
-// implemented.
-func (a *App) Stop(ctx context.Context, in *Stop) error { return nil }
+// Stop settles the session's remaining pending from the transcript (spec
+// §7.2): a normal tool_result is user_allowed, a rejection user_denied with
+// its reason text. A pending the transcript does not settle is closed as
+// unknown when it came from the main conversation, so that it can never match
+// a later, unrelated run; one from a subagent is kept, since the subagent may
+// still be running and may write elsewhere.
+func (a *App) Stop(ctx context.Context, in *Stop) error {
+	now := a.Now()
+	a.expire(now)
+	entries, err := a.Dir.ListPending(in.SessionID)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, e := range entries {
+		p := e.Pending
+		answer, reason, err := transcript.Find(in.TranscriptPath, p.ToolName, p.ToolInput, func(b []byte) ([]byte, error) {
+			return store.CanonicalJSON(json.RawMessage(b))
+		})
+		if err != nil {
+			errs = append(errs, fmt.Errorf("read transcript: %w", err))
+			answer = transcript.NotFound
+		}
+		outcome, source := "", ""
+		switch {
+		case answer == transcript.Allowed:
+			outcome, source = store.OutcomeUserAllowed, store.SourceTranscript
+		case answer == transcript.Denied:
+			outcome, source = store.OutcomeUserDenied, store.SourceTranscript
+		case p.AgentID == nil:
+			outcome, source = store.OutcomeUnknown, store.SourceStop
+		default:
+			continue
+		}
+		taken, err := a.Dir.TakePending(e.SessionID, e.Hash)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if taken == nil {
+			continue // settled meanwhile by PostToolUse
+		}
+		if err := a.SettleOutcome(now, taken, outcome, source, reason); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
 
-// SessionEnd is accepted and ignored: pending cleanup at SessionEnd is not
-// implemented.
-func (a *App) SessionEnd(ctx context.Context, in *SessionEnd) error { return nil }
+// SessionEnd discards old pending.
+func (a *App) SessionEnd(ctx context.Context, in *SessionEnd) error {
+	a.expire(a.Now())
+	return nil
+}
+
+// expire discards every pending older than pending_ttl_hours as unknown
+// (spec §7.2). It runs at SessionEnd and on every later hook run; failures
+// are logged and never stop the hook.
+func (a *App) expire(now time.Time) {
+	entries, err := a.Dir.ListPending("")
+	if err != nil {
+		a.logError(err)
+		return
+	}
+	ttl := time.Duration(a.Config.PendingTTLHours) * time.Hour
+	for _, e := range entries {
+		ts, err := time.Parse(time.RFC3339Nano, e.Pending.TS)
+		if err == nil && now.Sub(ts) < ttl {
+			continue
+		}
+		taken, err := a.Dir.TakePending(e.SessionID, e.Hash)
+		if err != nil || taken == nil {
+			if err != nil {
+				a.logError(err)
+			}
+			continue
+		}
+		if err := a.SettleOutcome(now, taken, store.OutcomeUnknown, store.SourceExpired, ""); err != nil {
+			a.logError(err)
+		}
+	}
+}
+
+func (a *App) logError(err error) {
+	if a.LogError != nil && err != nil {
+		a.LogError(err)
+	}
+}

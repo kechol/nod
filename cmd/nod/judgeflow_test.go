@@ -36,6 +36,24 @@ func judgeServer(t *testing.T, status int, body string, delay time.Duration) *at
 	return &n
 }
 
+// judgeServerFunc answers every request with body and passes each request
+// body to seen.
+func judgeServerFunc(t *testing.T, seen func(string), body string) *atomic.Int32 {
+	t.Helper()
+	var n atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n.Add(1)
+		b, _ := io.ReadAll(r.Body)
+		seen(string(b))
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, body)
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("ANTHROPIC_BASE_URL", srv.URL)
+	t.Setenv("NOD_ANTHROPIC_API_KEY", "test-key")
+	return &n
+}
+
 func toolAnswer(units string) string {
 	return `{"id":"msg_1","type":"message","role":"assistant","model":"claude-haiku-5-5","content":[{"type":"tool_use","id":"toolu_1","name":"report_decisions","input":{"units":` + units + `}}],"stop_reason":"tool_use","stop_sequence":null,"usage":{"input_tokens":1,"output_tokens":1}}`
 }

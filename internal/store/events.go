@@ -81,6 +81,11 @@ const (
 	SourcePostToolUse = "post_tool_use"
 	SourceTranscript  = "transcript"
 	SourceReplaced    = "replaced"
+	// SourceStop closes a main-conversation pending that the transcript did
+	// not settle at Stop.
+	SourceStop = "stop"
+	// SourceExpired discards a pending older than pending_ttl_hours.
+	SourceExpired = "expired"
 )
 
 // Outcome is recorded once the user's answer to a request is settled.

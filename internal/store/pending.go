@@ -33,6 +33,45 @@ type Pending struct {
 	Keys []string `json:"keys,omitempty"`
 	// Context is the latest user message at request time.
 	Context string `json:"context,omitempty"`
+	// ToolInput is the request's tool_input, for matching the call in the
+	// transcript at Stop.
+	ToolInput json.RawMessage `json:"tool_input,omitempty"`
+}
+
+// PendingEntry is one stored pending with where it lives.
+type PendingEntry struct {
+	SessionID string
+	Hash      string
+	Pending   *Pending
+}
+
+// ListPending returns the pending of one session, or of every session when
+// sessionID is empty. Files that do not decode are skipped.
+func (d *Dir) ListPending(sessionID string) ([]PendingEntry, error) {
+	pattern := d.Path(pendingDir, "*", "*.json")
+	if sessionID != "" {
+		if err := validSessionID(sessionID); err != nil {
+			return nil, err
+		}
+		pattern = d.Path(pendingDir, sessionID, "*.json")
+	}
+	files, err := filepath.Glob(pattern)
+	if err != nil {
+		return nil, err
+	}
+	var out []PendingEntry
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		var p Pending
+		if json.Unmarshal(b, &p) != nil {
+			continue
+		}
+		out = append(out, PendingEntry{SessionID: filepath.Base(filepath.Dir(f)), Hash: strings.TrimSuffix(filepath.Base(f), ".json"), Pending: &p})
+	}
+	return out, nil
 }
 
 // CanonicalJSON re-encodes raw with object keys sorted, no insignificant
