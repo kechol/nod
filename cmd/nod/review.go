@@ -41,16 +41,30 @@ func runLearn(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	return 0
 }
 
+// newLearnCaller returns the learning model's caller for cfg.Backend: the
+// user's own claude -p, or the Messages API with the key from the
+// environment.
+func newLearnCaller(cfg *config.Config) (judge.Caller, error) {
+	if cfg.Backend == config.BackendAPI {
+		key, err := judge.ResolveAPIKey(os.Getenv)
+		if err != nil {
+			return nil, err
+		}
+		return judge.NewToolCaller(key, cfg.Learn.Model, learnTimeout, learn.ProposeToolSpec(), true), nil
+	}
+	return judge.NewCLICaller(cfg.Learn.Model, learnTimeout, learn.ProposeToolSpec(), os.Environ())
+}
+
 // learnOnce runs nod learn and reports which keys got a proposal.
 func learnOnce(dir *store.Dir, cfg *config.Config, stdout, stderr io.Writer) error {
-	key, err := judge.ResolveAPIKey(os.Getenv)
+	caller, err := newLearnCaller(cfg)
 	if err != nil {
 		return err
 	}
 	home, _ := os.UserHomeDir()
 	l := &learn.Learner{
 		Dir:       dir,
-		Caller:    judge.NewToolCaller(key, cfg.Learn.Model, learnTimeout, learn.ProposeToolSpec(), true),
+		Caller:    caller,
 		Limit:     cfg.ExamplesPerCard,
 		MaxChars:  cfg.Context.MaxChars,
 		Now:       time.Now,

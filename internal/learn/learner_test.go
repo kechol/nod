@@ -262,3 +262,10 @@ func TestRejectedEvidenceIsNotProposedAgain(t *testing.T) {
 		t.Fatalf("proposal = %+v", p)
 	}
 }
+
+// The claude backend rewrites this sentence of the prompt; it must exist.
+func TestSystemPromptNamesTheTool(t *testing.T) {
+	if !strings.Contains(SystemPrompt, "by calling the "+ProposeTool+" tool once") {
+		t.Fatal("SystemPrompt no longer says how to call the tool")
+	}
+}

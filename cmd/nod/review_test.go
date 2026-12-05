@@ -128,7 +128,8 @@ func TestReviewNothingToDo(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "No proposals to review.") || errOut != "" {
 		t.Fatalf("code = %d, stdout = %q, stderr = %q", code, out, errOut)
 	}
-	// Without an API key learning is skipped with a message, not a failure.
+	// Without a backend that can run (no claude command here) learning is
+	// skipped with a message, not a failure.
 	out, errOut, code = runCLI(t, "", "review")
 	if code != 0 || !strings.Contains(errOut, "learning skipped") || !strings.Contains(out, "No proposals") {
 		t.Fatalf("code = %d, stdout = %q, stderr = %q", code, out, errOut)
@@ -140,6 +141,7 @@ func TestReviewRunsLearnFirst(t *testing.T) {
 	r := bashRequest("R1", "2026-11-29T10:00:00.000Z", "make test", "no_card:make test", "make test")
 	r.MissingCards = []string{"make test"}
 	appendEvents(t, dataDir, r, &store.Outcome{Type: "outcome", ID: "E1", RequestID: "R1", TS: "2026-11-29T10:01:00.000Z", Outcome: "user_allowed", Source: "post_tool_use"})
+	writeConfig(t, dataDir, "backend: api\n")
 	calls := judgeServer(t, 200, `{"id":"m","type":"message","role":"assistant","model":"claude-sonnet-5-5","content":[{"type":"tool_use","id":"t","name":"propose_card","input":{"allow":[{"rule":"Run the test target","based_on":[1]}],"ask":[],"notes":"","summary":"New card for make test"}}],"stop_reason":"tool_use","stop_sequence":null,"usage":{"input_tokens":1,"output_tokens":1}}`, 0)
 	out, errOut, code := runCLI(t, "a\n", "review")
 	if code != 0 {
@@ -165,5 +167,24 @@ func TestReviewUsage(t *testing.T) {
 		if _, _, code := runCLI(t, "", args...); code == 0 {
 			t.Errorf("%v exited 0", args)
 		}
+	}
+}
+
+func TestReviewLearnsThroughClaude(t *testing.T) {
+	dataDir := isolateHome(t)
+	r := bashRequest("R1", "2026-11-29T10:00:00.000Z", "make test", "no_card:make test", "make test")
+	r.MissingCards = []string{"make test"}
+	appendEvents(t, dataDir, r, &store.Outcome{Type: "outcome", ID: "E1", RequestID: "R1", TS: "2026-11-29T10:01:00.000Z", Outcome: "user_allowed", Source: "post_tool_use"})
+	argsFile := fakeClaudeCommand(t, `{"is_error":false,"structured_output":{"allow":[{"rule":"Run the test target","based_on":[1]}],"ask":[],"notes":"","summary":"New card for make test"}}`)
+	out, errOut, code := runCLI(t, "a\n", "review")
+	if code != 0 || !strings.Contains(out, "Proposed a change to the card of make test.") {
+		t.Fatalf("code = %d, stderr = %q\n%s", code, errOut, out)
+	}
+	if c, _ := (&card.Store{Root: dataDir}).Load("make test"); c == nil || len(c.Allow) != 1 || c.Allow[0] != "Run the test target" {
+		t.Fatalf("card = %+v", c)
+	}
+	args, err := os.ReadFile(argsFile)
+	if err != nil || !strings.Contains(string(args), "claude-sonnet-5-5\n") || !strings.Contains(string(args), "Answer only with the structured output.") {
+		t.Fatalf("claude was not called as the learning model: %q, %v", args, err)
 	}
 }
