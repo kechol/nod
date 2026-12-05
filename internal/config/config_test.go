@@ -13,7 +13,7 @@ import (
 func TestDefaults(t *testing.T) {
 	c := Default()
 	if c.Mode != "record" || c.Judge.Model != "claude-haiku-5-5" || c.Judge.TimeoutMS != 20000 || c.Backend != "claude" || c.Learn.Model != "claude-sonnet-5-5" ||
-		c.Context.UserMessages != 3 || c.Context.MaxChars != 500 || c.ExamplesPerCard != 8 || c.PendingTTLHours != 24 {
+		c.Context.UserMessages != 3 || c.Context.MaxChars != 500 || c.ExamplesPerCard != 8 || c.PendingTTLHours != 24 || c.RetentionDays != 180 {
 		t.Fatalf("defaults = %+v", c)
 	}
 }
@@ -96,6 +96,7 @@ func TestInvalidConfigs(t *testing.T) {
 		"negative messages":  "context:\n  user_messages: -1",
 		"examples zero":      "examples_per_card: 0",
 		"ttl too big":        "pending_ttl_hours: 100000",
+		"negative retention": "retention_days: -1",
 		"empty model":        "judge:\n  model: \"\"",
 		"key depth":          "keys:\n  x: { depth: 9 }",
 		"rule without id":    "hard:\n  ask:\n    - { key: \"x\" }",

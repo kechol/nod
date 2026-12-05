@@ -43,7 +43,7 @@ Claude Code
  ├─ PostToolUse(Failure) ▶ nod hook ─▶ match against pending → settle "user allowed"
  ├─ Stop ───────────────▶ nod hook ─▶ match remaining pending against the transcript
  │                                     → settle allowed / denied (with reason)
- └─ SessionEnd ─────────▶ nod hook ─▶ clean up old pending
+ └─ SessionEnd ─────────▶ nod hook ─▶ clean up old pending and old event files
 
 Human (at any time)
  ├─ nod learn  ─▶ build card change proposals from unprocessed outcome events (LLM)
@@ -307,7 +307,7 @@ Requests that fell through because of a hard rule count in statistics, but are n
 config.yaml
 cards/<slug>.yaml          # git-push.yaml, gh-pr-create.yaml, webfetch--example.com.yaml, mcp--github--create_issue.yaml
 proposals/<slug>.yaml      # output of nod learn, waiting for review
-events/2026-11.jsonl       # monthly append-only log
+events/2026-11.jsonl       # monthly append-only log, removed after retention_days
 pending/<session_id>/<hash>.json
 state.json                 # learn's processed position and so on
 errors.log
@@ -363,6 +363,8 @@ updated_at: 2026-11-22
 
 IDs use a time-sortable format (ULID). Since `user_context` is stored at request time, learning never needs to read the transcript again.
 
+Events are kept for `retention_days` (default 180; 0 keeps them forever). A monthly file is removed whole once its UTC month ended more than that many days ago, by `nod gc` and by the SessionEnd hook at most once a local day, so an event can stay up to about a month longer. When `config.yaml` does not load, neither removes anything.
+
 ## 9. Learning and review
 
 ### 9.1 `nod learn`
@@ -400,6 +402,7 @@ A human reports that an automatic allow was wrong. nod records a flag event and 
 | `nod log [--key K] [--decision D] [-n N]` | List recent requests and outcomes |
 | `nod stats [--since 7d]` | Counts per key (automatic allow / fallthrough by reason / user allowed / denied), automation rate, shadow agreement rate (the share of judge allows that the user also allowed) |
 | `nod explain '<command>'` | Normalize the command and show its units, keys, matching hard rules and card presence (no LLM call) |
+| `nod gc` | Remove the event files older than `retention_days` (§8.3) |
 | `nod card edit <key>` | Open the card in `$EDITOR` (creating a template if there is none) |
 
 ## 10. Safety
@@ -480,6 +483,7 @@ context:
   max_chars: 500
 examples_per_card: 8
 pending_ttl_hours: 24
+retention_days: 180          # 0 keeps events forever
 keys:                        # add to or override the subcommand table
   mytool: { depth: 2, value_flags: ["--profile"] }
 hard:

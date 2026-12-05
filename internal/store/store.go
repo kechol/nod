@@ -104,6 +104,34 @@ func appendLine(path string, line []byte) error {
 	return cerr
 }
 
+// RemoveOldEvents removes every monthly event file whose UTC month ended
+// more than days days before now, and returns their paths relative to the
+// data directory, oldest first. days 0 or less removes nothing. Appends go
+// to the current month's file, so a removed file has no writer.
+func (d *Dir) RemoveOldEvents(now time.Time, days int) ([]string, error) {
+	if days <= 0 {
+		return nil, nil
+	}
+	files, err := filepath.Glob(d.Path(eventsDir, "*.jsonl"))
+	if err != nil {
+		return nil, err
+	}
+	sort.Strings(files)
+	cutoff := now.Add(-time.Duration(days) * 24 * time.Hour)
+	var removed []string
+	for _, name := range files {
+		month, err := time.Parse("2006-01", strings.TrimSuffix(filepath.Base(name), ".jsonl"))
+		if err != nil || month.AddDate(0, 1, 0).After(cutoff) {
+			continue
+		}
+		if err := os.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return removed, err
+		}
+		removed = append(removed, filepath.Join(eventsDir, filepath.Base(name)))
+	}
+	return removed, nil
+}
+
 // EachEventLine calls fn with every line of every monthly event file, oldest
 // file first. Blank lines are skipped. Lines are not validated here.
 func (d *Dir) EachEventLine(fn func(line []byte) error) error {

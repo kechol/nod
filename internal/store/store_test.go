@@ -270,3 +270,35 @@ func TestNewIDMonotonicWithinMillisecond(t *testing.T) {
 		t.Fatalf("ID for an earlier time %s sorts before %s", earlier, prev)
 	}
 }
+
+func TestRemoveOldEvents(t *testing.T) {
+	d := &Dir{Root: t.TempDir()}
+	if _, err := d.EnsureDir(eventsDir); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"2026-04.jsonl", "2026-05.jsonl", "2026-06.jsonl", "2026-11.jsonl", "notes.jsonl"} {
+		if err := os.WriteFile(d.Path(eventsDir, name), []byte("{}\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// 180 days before 2026-11-30 12:00 UTC is 2026-06-03 12:00: May ended
+	// before it, June did not.
+	removed, err := d.RemoveOldEvents(fixedTime, 180)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(removed, ",") != "events/2026-04.jsonl,events/2026-05.jsonl" {
+		t.Fatalf("removed = %q", removed)
+	}
+	left, _ := filepath.Glob(d.Path(eventsDir, "*"))
+	for i := range left {
+		left[i] = filepath.Base(left[i])
+	}
+	sort.Strings(left)
+	if strings.Join(left, ",") != "2026-06.jsonl,2026-11.jsonl,notes.jsonl" {
+		t.Fatalf("left = %q", left)
+	}
+	if removed, err := d.RemoveOldEvents(fixedTime.AddDate(10, 0, 0), 0); err != nil || removed != nil {
+		t.Fatalf("days 0: %q %v", removed, err)
+	}
+}

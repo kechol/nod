@@ -24,6 +24,7 @@ context:
   max_chars: 500
 examples_per_card: 8
 pending_ttl_hours: 24
+retention_days: 180          # days events are kept; 0 keeps them forever
 keys: {}                     # add to or override the subcommand table, e.g. mytool: { depth: 2, value_flags: ["--profile"] }
 hard:
   ask: []

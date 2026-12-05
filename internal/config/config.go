@@ -45,6 +45,7 @@ type Config struct {
 	} `yaml:"context"`
 	ExamplesPerCard int                      `yaml:"examples_per_card"`
 	PendingTTLHours int                      `yaml:"pending_ttl_hours"`
+	RetentionDays   int                      `yaml:"retention_days"`
 	Keys            map[string]shell.KeySpec `yaml:"keys"`
 	Hard            struct {
 		Ask  []RuleSpec `yaml:"ask"`
@@ -65,7 +66,7 @@ type RuleSpec struct {
 // Default returns the configuration used when config.yaml is absent or
 // invalid.
 func Default() *Config {
-	c := &Config{Mode: ModeRecord, Backend: BackendClaude, ExamplesPerCard: 8, PendingTTLHours: 24}
+	c := &Config{Mode: ModeRecord, Backend: BackendClaude, ExamplesPerCard: 8, PendingTTLHours: 24, RetentionDays: 180}
 	c.Judge.Model = "claude-haiku-5-5"
 	c.Judge.TimeoutMS = 20000
 	c.Learn.Model = "claude-sonnet-5-5"
@@ -125,6 +126,7 @@ func (c *Config) validate() error {
 		{"context.max_chars", c.Context.MaxChars, 1, 10000},
 		{"examples_per_card", c.ExamplesPerCard, 1, 50},
 		{"pending_ttl_hours", c.PendingTTLHours, 1, 24 * 30},
+		{"retention_days", c.RetentionDays, 0, 3650},
 	}
 	for _, ch := range checks {
 		if ch.v < ch.lo || ch.v > ch.h {

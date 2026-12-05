@@ -45,6 +45,9 @@ func runHook(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	cfg, err := config.Load(dir.Path("config.yaml"))
 	if err != nil {
 		logErr(err)
+		// The hook goes on with the defaults, but removes no events on a
+		// retention the user did not choose.
+		cfg.RetentionDays = 0
 	}
 	home, _ := os.UserHomeDir()
 	app := &hookio.App{

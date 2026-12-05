@@ -224,10 +224,36 @@ func (a *App) Stop(ctx context.Context, in *Stop) error {
 	return errors.Join(errs...)
 }
 
-// SessionEnd discards old pending.
+// SessionEnd discards old pending and, once a local day, old event files.
 func (a *App) SessionEnd(ctx context.Context, in *SessionEnd) error {
-	a.expire(a.Now())
+	now := a.Now()
+	a.expire(now)
+	a.removeOldEvents(now)
 	return nil
+}
+
+// removeOldEvents applies retention_days (D-059) at most once a local day;
+// failures are logged and never stop the hook.
+func (a *App) removeOldEvents(now time.Time) {
+	if a.Config.RetentionDays <= 0 {
+		return
+	}
+	today := now.Local().Format("2006-01-02")
+	due := false
+	err := a.Dir.UpdateState(func(s *store.State) error {
+		due = s.RetentionOn != today
+		s.RetentionOn = today
+		return nil
+	})
+	if err != nil {
+		a.logError(err)
+		return
+	}
+	if due {
+		if _, err := a.Dir.RemoveOldEvents(now, a.Config.RetentionDays); err != nil {
+			a.logError(err)
+		}
+	}
 }
 
 // expire discards every pending older than pending_ttl_hours as unknown

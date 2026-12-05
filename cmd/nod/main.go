@@ -28,6 +28,7 @@ func commands() []command {
 		{"card", "Edit the card of a key: nod card edit <key>", runCard},
 		{"explain", "Show how a command is split into units, keys and hard rules", runExplain},
 		{"flag", "Report that an automatic allow was wrong: nod flag <request_id>", runFlag},
+		{"gc", "Remove event files older than retention_days", runGC},
 		{"init", "Create the data directory and config.yaml, and print the settings snippet", runInit},
 		{"learn", "Turn new outcomes and flags into card proposals", runLearn},
 		{"log", "List recent requests with their outcomes", runLog},
