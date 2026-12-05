@@ -232,3 +232,20 @@ func BenchmarkFindMissing(b *testing.B) {
 		}
 	}
 }
+
+// A call whose line also holds the words of a result is still a call, so an
+// older identical call's answer is never taken for it.
+func TestFindCallLineMentioningToolResult(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "t.jsonl")
+	content := `{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"a","name":"Bash","input":{"command":"git push"}}]}}
+{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"a","is_error":true,"content":"The user doesn't want to proceed with this tool use."}]}}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"b","name":"Bash","input":{"command":"git push"}},{"type":"tool_use","id":"c","name":"Grep","input":{"pattern":"tool_result"}}]}}
+{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"b","content":"pushed"},{"type":"tool_result","tool_use_id":"c","content":""}]}}
+`
+	if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if a, _, _ := Find(p, "Bash", []byte(`{"command":"git push"}`), canon); a != Allowed {
+		t.Fatalf("got %v, want the latest call's answer", a)
+	}
+}

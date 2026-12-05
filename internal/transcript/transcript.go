@@ -210,9 +210,11 @@ func Find(path, toolName string, toolInput []byte, canonical func([]byte) ([]byt
 	quotedName := []byte(strconv.Quote(toolName))
 	answer, reason := NotFound, ""
 	err = eachLineBackward(path, func(raw []byte) bool {
+		// The byte checks only skip lines that cannot matter; what a line is
+		// is decided on its decoded value, since a call's input may hold the
+		// words of a result.
 		if bytes.Contains(raw, []byte(`"tool_result"`)) {
 			results = append(results, raw)
-			return false
 		}
 		if !bytes.Contains(raw, []byte(`"tool_use"`)) || !bytes.Contains(raw, quotedName) {
 			return false
