@@ -24,6 +24,7 @@ type line struct {
 	Type        string `json:"type"`
 	IsMeta      bool   `json:"isMeta"`
 	IsSidechain bool   `json:"isSidechain"`
+	RowSource   string `json:"rowSource"`
 	Message     struct {
 		Role    string          `json:"role"`
 		Content json.RawMessage `json:"content"`
@@ -95,9 +96,10 @@ func blocks(raw json.RawMessage) ([]block, string) {
 
 // UserMessages returns the last n messages the human typed in the main
 // conversation, oldest first, each cut to maxChars characters. Entries that
-// carry a tool_result, meta entries (such as command output) and subagent
-// lines are not the human's words and are left out. A missing transcript
-// gives no messages.
+// carry a tool_result, meta entries (such as command output), entries with a
+// rowSource (lines Claude Code writes itself, such as an interruption notice,
+// a task notification or local command output) and subagent lines are not
+// the human's words and are left out. A missing transcript gives no messages.
 func UserMessages(path string, n, maxChars int) ([]string, error) {
 	if n <= 0 || path == "" {
 		return nil, nil
@@ -111,7 +113,7 @@ func UserMessages(path string, n, maxChars int) ([]string, error) {
 	}
 	var msgs []string
 	for _, l := range lines {
-		if l.Type != "user" || l.Message.Role != "user" || l.IsMeta || l.IsSidechain {
+		if l.Type != "user" || l.Message.Role != "user" || l.IsMeta || l.IsSidechain || l.RowSource != "" {
 			continue
 		}
 		bs, text := blocks(l.Message.Content)

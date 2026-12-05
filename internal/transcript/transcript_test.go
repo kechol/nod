@@ -31,10 +31,11 @@ func TestUserMessages(t *testing.T) {
 	if got, _ := UserMessages(fixture, 0, 500); got != nil {
 		t.Fatalf("disabled: %q", got)
 	}
-	// Tool results, meta lines, command tags and subagent lines never appear.
+	// Tool results, meta lines, command tags, lines Claude Code writes itself
+	// and subagent lines never appear.
 	all, _ := UserMessages(fixture, 100, 500)
 	for _, m := range all {
-		for _, bad := range []string{"On branch", "Caveat", "/clear", "Subagent", "doesn't want", "Error 1"} {
+		for _, bad := range []string{"On branch", "Caveat", "/clear", "Subagent", "doesn't want", "Error 1", "interrupted", "task-notification", "Set model"} {
 			if strings.Contains(m, bad) {
 				t.Errorf("message %q contains %q", m, bad)
 			}
