@@ -251,7 +251,7 @@ Input given to the judge (P5):
 | cwd, project root, current branch | File contents |
 | Recent user messages (3 by default, up to 500 characters each) | |
 
-"User messages" means only the text a human typed in the transcript. Entries with the user role that carry a tool_result are excluded.
+"User messages" means only the text a human typed in the transcript. Entries with the user role that carry a tool_result, meta entries, subagent entries and entries with a `rowSource` (lines Claude Code writes itself, such as `[Request interrupted by user for tool use]`, task notifications and local command output) are excluded (V3 in §12).
 
 Judging rules (fixed in the system prompt):
 
@@ -286,7 +286,8 @@ When a request with the same hash arrives again in the same session, the old pen
 - A denial is settled only when the transcript holds evidence of it (P7). When the user edits the command in the prompt and runs it, for example, the outcome is `unknown` and is not used for learning.
 - Pending from the main conversation is always closed at Stop so that an old pending never matches a later, unrelated run by mistake.
 - A `user_denied` **with reason text** is appended right away as a `decision: ask` example to the card of the attributed key (§7.3), if that card exists (a tightening change, so automatic; P4). Denials without reason text (Esc and so on) are only recorded and feed `nod learn`.
-- Calls inside a subagent may live in a separate transcript, so `unknown` is acceptable when they cannot be matched.
+- A denial ends the turn without a Stop. Its pending is settled by the transcript matching at the next Stop of the session; if the session ends first, it is discarded after 24 hours (V5 in §12).
+- The hook receives the main conversation's `transcript_path` even for calls inside a subagent, while the subagent's own tool_use and tool_result are written to a separate transcript (V4 in §12). Calls inside a subagent are therefore settled only by PostToolUse, and `unknown` is acceptable for the rest.
 
 ### 7.3 Which keys an outcome is attributed to
 
@@ -429,21 +430,21 @@ Events keep full commands and excerpts of user messages locally. The judge and t
 
 ## 11. Relationship with Auto Mode
 
-- nod does not depend on the permission mode and runs only when PermissionRequest fires. Calls already let through by `permissions.allow` or Auto Mode never reach nod, so nod's cards grow only for "the gray zone those did not let through". However, at what point PermissionRequest fires in Auto Mode is unverified (V1 in §12).
+- nod does not depend on the permission mode and runs only when PermissionRequest fires. Calls already let through by `permissions.allow`, Claude Code's own read-only command list or the Auto Mode classifier never reach nod (V1 in §12), so nod's cards grow only for "the gray zone those did not let through".
 - Request events record `permission_mode`, so `nod stats` can show figures per permission mode.
 
-## 12. Points to verify on a real setup
+## 12. Behavior verified on a real setup
 
-The documentation does not settle these points. Verify them on a real Claude Code setup during the first milestone (M0) and update this document with the findings.
+The Claude Code documentation does not settle the points below. They were verified on Claude Code 2.1.337 by saving the raw hook inputs with `NOD_DEBUG_DUMP=1` (D-057) and reading them against the session transcripts. Repeat the check when a Claude Code update changes the hook input or the transcript format.
 
-| # | What to verify | Affected sections |
-|---|---|---|
-| V1 | In Auto Mode, whether PermissionRequest fires for calls the Auto Mode classifier does not decide, and its order relative to that classifier | §11. If it does not fire, using nod together with Auto Mode means something different |
-| V2 | Whether `tool_input` of PermissionRequest and PostToolUse match exactly (whether hash matching holds) | §7.1 |
-| V3 | How user denials appear in the transcript (with reason text / Esc / a plain No), and how to tell human messages from tool_result | §6.2, §7.2 |
-| V4 | `session_id` / `transcript_path` / `agent_id` given to the hook for calls inside a subagent | §7.2 |
-| V5 | Whether the turn's tool_result has been written to the transcript at the time of Stop | §7.2 |
-| V6 | Whether environment variables such as `ANTHROPIC_API_KEY` are inherited by the hook process | §6.2 |
+| # | Question | Finding | Relied on by |
+|---|---|---|---|
+| V1 | Where PermissionRequest stands relative to Auto Mode | The Auto Mode classifier runs first: a call it allows (such as `curl -sI` to a public site) runs without PermissionRequest. Commands Claude Code treats as read-only (such as `seq`) never prompt in any mode. Whether PermissionRequest fires when the classifier itself asks is not verified | §11 |
+| V2 | Whether `tool_input` of PermissionRequest and PostToolUse match | They match, in the main conversation and inside a subagent, so the hash of §7.1 settles them. PermissionRequest carries no `tool_use_id`, so the hash is the only key | §7.1 |
+| V3 | How denials and generated lines appear in the transcript | Every denial is an `is_error` tool_result starting "The user doesn't want to proceed with this tool use", and its line carries `toolDenialKind: "user-rejected"`. A reason the user types follows "the user said:" and is followed by a paragraph starting "Note: ", which is Claude Code's text. Esc and a plain No write the same text and cannot be told apart. Lines Claude Code writes itself carry a `rowSource` (`harness`, `recorded`, `local`); lines a human typed carry none | §6.2, §7.2 |
+| V4 | What the hook receives for calls inside a subagent | The parent's `session_id` and `transcript_path`, plus `agent_id` and `agent_type`. The subagent's own transcript is `subagents/agent-<agent_id>.jsonl` in a directory named after the session, next to the parent's transcript | §7.2 |
+| V5 | Whether the tool_result is in the transcript at Stop | Yes. At PostToolUse it is not yet written. A turn that ends with a denial runs no Stop | §7.2 |
+| V6 | Which environment variables reach the hook | The hook inherits the environment of Claude Code, including `CLAUDECODE=1`, and `claude` is on its PATH. The claude backend removes these variables from claude -p (§6.2) | §6.2 |
 
 ## 13. Implementation layout
 
