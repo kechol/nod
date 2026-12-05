@@ -230,9 +230,13 @@ hard:
 
 ### 6.2 Judge
 
-- Model: `claude-haiku-5-5` by default (configurable). The API key is `NOD_ANTHROPIC_API_KEY`, or `ANTHROPIC_API_KEY` if that is unset. Without a key, `shadow` / `enforce` behave like `record`, and nod logs this to `errors.log` once a day.
-- Timeout: 10 seconds by default. No retries.
-- Structured output (forced tool use) returns the following per unit.
+- Model: `claude-haiku-5-5` by default (configurable).
+- Backend: `backend` in `config.yaml` chooses how nod reaches the model, for the judge and for learning (§9.1).
+  - `claude` (default): run the user's own `claude -p`, signed in with the user's own Claude plan. nod starts it from an empty temporary directory with tools, session persistence and hooks turned off (`--tools ""`, `--no-session-persistence`, `--settings '{"disableAllHooks": true}'`), and removes `ANTHROPIC_API_KEY`, `NOD_ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL` and `CLAUDECODE` from its environment so that the call uses the plan. nod itself never reads, stores or sends the plan's OAuth token.
+  - `api`: call the Messages API with the API key in `NOD_ANTHROPIC_API_KEY`, or `ANTHROPIC_API_KEY` if that is unset.
+  - When the backend cannot run (no `claude` command, or no key for `api`), `shadow` / `enforce` behave like `record`, and nod logs this to `errors.log` once a day.
+- Timeout: 20 seconds by default (a `claude` call includes starting Claude Code). No retries.
+- Structured output (`--json-schema` with `claude`, forced tool use with `api`) returns the following per unit.
 
 ```json
 { "units": [ { "index": 0, "decision": "allow", "matched_allow": 1, "reason": "Ordinary push to a work branch" } ] }
@@ -363,7 +367,7 @@ IDs use a time-sortable format (ULID). Since `user_context` is stored at request
 ### 9.1 `nod learn`
 
 1. Read the outcome / flag events after the position in `state.json` and group them by key with the rule in §7.3. `unknown` outcomes and requests the judge had already allowed (`shadow_allow` that the user also allowed) carry no new information and are excluded.
-2. For each key, give the current card (empty if none) and the new examples to the learning model (`claude-sonnet-5-5` by default) and have it draft a card change.
+2. For each key, give the current card (empty if none) and the new examples to the learning model (`claude-sonnet-5-5` by default, through the backend of §6.2) and have it draft a card change.
 3. Save it to `proposals/<slug>.yaml`. If an unprocessed proposal already exists, rebuild it with the examples combined.
 
 Instructions to the learning model (key points):
@@ -464,9 +468,10 @@ Testing approach: `internal/shell` and `internal/hard` get thorough table-driven
 
 ```yaml
 mode: record                 # record | shadow | enforce
+backend: claude              # claude (your own claude -p) | api (API key)
 judge:
   model: claude-haiku-5-5
-  timeout_ms: 10000
+  timeout_ms: 20000
 learn:
   model: claude-sonnet-5-5
 context:

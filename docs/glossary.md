@@ -50,6 +50,7 @@
 
 | Term | Definition | Code | Avoid | Former name |
 |---|---|---|---|---|
+| backend | How nod reaches the model for the judge and learning, either the user's own `claude -p` or the Messages API with an API key | `backend` | provider, transport | - |
 | card | The YAML file for one key that holds its allow rules, ask rules, notes and examples | `internal/card`, `cards/<slug>.yaml` | rule file, policy | - |
 | example | A past command with its context and decision, kept in a card | `examples` | sample, case | - |
 | fallthrough | The hook returning no decision, so that Claude Code shows its normal ask | `fallthrough` | pass, skip, defer | - |
