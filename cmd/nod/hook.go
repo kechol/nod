@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -30,6 +31,16 @@ func runHook(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if err != nil {
 		logErr(err)
 		return 0
+	}
+	if os.Getenv(debugDumpEnv) == "1" {
+		raw, err := io.ReadAll(stdin)
+		if err != nil {
+			logErr(fmt.Errorf("read hook input: %w", err))
+		}
+		if err := dumpHookInput(dir, now(), raw); err != nil {
+			logErr(fmt.Errorf("debug dump: %w", err))
+		}
+		stdin = bytes.NewReader(raw)
 	}
 	cfg, err := config.Load(dir.Path("config.yaml"))
 	if err != nil {
