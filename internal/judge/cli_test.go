@@ -78,14 +78,14 @@ func TestCLICallerRunsClaudeP(t *testing.T) {
 	}
 
 	args := readArgs(t, out)
-	if len(args) != 17 || args[0] != "-p" || args[1] != p.User || args[2] != "--system-prompt" {
+	if len(args) != 24 || args[0] != "-p" || args[1] != p.User || args[2] != "--system-prompt" {
 		t.Fatalf("args = %q", args)
 	}
 	system := args[3]
 	if !strings.Contains(system, "Answer only with the structured output, with exactly one entry per unit") || strings.Contains(system, "report_decisions") {
 		t.Fatalf("system prompt = %q", system)
 	}
-	want := []string{"--model", "claude-haiku-5-5", "--output-format", "json", "--json-schema", "", "--tools", "", "--no-session-persistence", "--permission-prompts", "none", "--settings", `{"disableAllHooks":true}`}
+	want := []string{"--model", "claude-haiku-5-5", "--output-format", "json", "--json-schema", "", "--safe-mode", "--setting-sources", "project", "--tools", "", "--strict-mcp-config", "--disallowedTools", "mcp__*", "--disable-slash-commands", "--no-session-persistence", "--permission-prompts", "none", "--settings", `{"disableAllHooks":true}`}
 	for i, w := range want {
 		if i == 5 {
 			continue

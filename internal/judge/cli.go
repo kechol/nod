@@ -68,7 +68,7 @@ type cliResult struct {
 }
 
 // Call runs claude -p from an empty temporary directory, so that no project
-// settings, hooks or MCP servers apply, and returns the structured output.
+// settings apply, and returns the structured output.
 func (c *CLICaller) Call(ctx context.Context, p Prompt) (json.RawMessage, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
@@ -89,7 +89,19 @@ func (c *CLICaller) Call(ctx context.Context, p Prompt) (json.RawMessage, error)
 		"--model", c.model,
 		"--output-format", "json",
 		"--json-schema", string(schema),
+		// The user's CLAUDE.md, output style, plugins and settings must not
+		// change the decision; --safe-mode turns off the customizations but
+		// keeps the plan's login, and only the empty working directory's
+		// project settings are read.
+		"--safe-mode",
+		"--setting-sources", "project",
 		"--tools", "",
+		// --tools does not cover MCP tools, skills or commands; without these a
+		// command under judgment could steer the model into the user's own
+		// MCP servers.
+		"--strict-mcp-config",
+		"--disallowedTools", "mcp__*",
+		"--disable-slash-commands",
 		"--no-session-persistence",
 		"--permission-prompts", "none",
 		"--settings", noHooks,
