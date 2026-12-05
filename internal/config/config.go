@@ -15,6 +15,12 @@ import (
 	"github.com/kechol/nod/internal/shell"
 )
 
+// Backends (spec §6.2, D-054).
+const (
+	BackendClaude = "claude"
+	BackendAPI    = "api"
+)
+
 // Modes (spec §4.4).
 const (
 	ModeRecord  = "record"
@@ -24,8 +30,9 @@ const (
 
 // Config is the content of config.yaml.
 type Config struct {
-	Mode  string `yaml:"mode"`
-	Judge struct {
+	Mode    string `yaml:"mode"`
+	Backend string `yaml:"backend"`
+	Judge   struct {
 		Model     string `yaml:"model"`
 		TimeoutMS int    `yaml:"timeout_ms"`
 	} `yaml:"judge"`
@@ -58,9 +65,9 @@ type RuleSpec struct {
 // Default returns the configuration used when config.yaml is absent or
 // invalid.
 func Default() *Config {
-	c := &Config{Mode: ModeRecord, ExamplesPerCard: 8, PendingTTLHours: 24}
+	c := &Config{Mode: ModeRecord, Backend: BackendClaude, ExamplesPerCard: 8, PendingTTLHours: 24}
 	c.Judge.Model = "claude-haiku-5-5"
-	c.Judge.TimeoutMS = 10000
+	c.Judge.TimeoutMS = 20000
 	c.Learn.Model = "claude-sonnet-5-5"
 	c.Context.UserMessages = 3
 	c.Context.MaxChars = 500
@@ -105,6 +112,9 @@ func (c *Config) validate() error {
 	case ModeRecord, ModeShadow, ModeEnforce:
 	default:
 		return fmt.Errorf("mode %q is not record, shadow or enforce", c.Mode)
+	}
+	if c.Backend != BackendClaude && c.Backend != BackendAPI {
+		return fmt.Errorf("backend %q is not claude or api", c.Backend)
 	}
 	checks := []struct {
 		name     string

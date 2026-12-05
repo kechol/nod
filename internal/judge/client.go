@@ -200,8 +200,8 @@ func (j *Judge) Decide(ctx context.Context, in Input) (Result, error) {
 	return Check(&out, in), nil
 }
 
-// NoKeyNoticeDue records in state.json that the missing API key was reported
-// today and reports whether it had not been yet, so that errors.log gets the
+// NoKeyNoticeDue records in state.json that a backend that cannot run was
+// reported today and reports whether it had not been yet, so that errors.log gets the
 // notice at most once a local day.
 func NoKeyNoticeDue(dir *store.Dir, now time.Time) (bool, error) {
 	today := now.Local().Format("2006-01-02")

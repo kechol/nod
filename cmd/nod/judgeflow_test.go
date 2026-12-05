@@ -127,7 +127,7 @@ func TestFlowModesAndResults(t *testing.T) {
 		for _, mode := range []string{"record", "shadow", "enforce"} {
 			t.Run(c.name+"/"+mode, func(t *testing.T) {
 				dataDir := isolateHome(t)
-				writeConfig(t, dataDir, "mode: "+mode+"\njudge:\n  timeout_ms: 300\nhard:\n  deny:\n    - { id: no-npm-publish, key: \"npm publish\", message: \"humans publish\" }\n")
+				writeConfig(t, dataDir, "mode: "+mode+"\nbackend: api\njudge:\n  timeout_ms: 300\nhard:\n  deny:\n    - { id: no-npm-publish, key: \"npm publish\", message: \"humans publish\" }\n")
 				writeCard(t, dataDir, "git-push", cardGitPush)
 				writeCard(t, dataDir, "make-test", cardMakeTest)
 				writeCard(t, dataDir, "rm", cardRmAsk)
@@ -186,7 +186,7 @@ func TestFlowRecordsMissingCards(t *testing.T) {
 
 func TestFlowNoKeyLogsOncePerDay(t *testing.T) {
 	dataDir := isolateHome(t)
-	writeConfig(t, dataDir, "mode: shadow\n")
+	writeConfig(t, dataDir, "mode: shadow\nbackend: api\n")
 	writeCard(t, dataDir, "git-push", cardGitPush)
 	for i := 0; i < 3; i++ {
 		out, _, code := runCLI(t, permissionRequest(t, "default", "Bash", map[string]string{"command": "git push origin feat"}, t.TempDir()), "hook")
@@ -213,6 +213,76 @@ func TestFlowBrokenCardFallsThrough(t *testing.T) {
 		t.Fatalf("reason = %v", req["reason"])
 	}
 	if lines := errorLines(t, dataDir); len(lines) != 1 || !strings.Contains(lines[0], "git-push.yaml") {
+		t.Fatalf("errors.log = %q", lines)
+	}
+}
+
+// fakeClaudeCommand puts a claude script that prints stdout first on PATH,
+// standing in for the user's own claude -p (backend claude). It records its
+// arguments in the returned file, one per line.
+func fakeClaudeCommand(t *testing.T, stdout string) string {
+	t.Helper()
+	bin := t.TempDir()
+	argsFile := filepath.Join(t.TempDir(), "args")
+	script := "#!/bin/sh\nfor a in \"$@\"; do printf '%s\\n' \"$a\" >> '" + argsFile + "'; done\nprintf '%s' '" + stdout + "'\n"
+	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	return argsFile
+}
+
+func TestFlowClaudeBackend(t *testing.T) {
+	cases := []struct {
+		name, stdout, out, decision, reason string
+	}{
+		{"allows", `{"is_error":false,"structured_output":{"units":` + answerAllow + `}}`, allowOutput, "allow", "judge_allow"},
+		{"asks", `{"is_error":false,"structured_output":{"units":` + answerAsk + `}}`, "", "fallthrough", "judge_ask"},
+		{"fails", `{"is_error":true,"result":"Not logged in"}`, "", "fallthrough", "judge_error"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dataDir := isolateHome(t)
+			writeConfig(t, dataDir, "mode: enforce\n")
+			writeCard(t, dataDir, "git-push", cardGitPush)
+			writeCard(t, dataDir, "make-test", cardMakeTest)
+			// A key in the hook's environment must not switch the backend.
+			t.Setenv("NOD_ANTHROPIC_API_KEY", "test-key")
+			argsFile := fakeClaudeCommand(t, c.stdout)
+			out, _, code := runCLI(t, permissionRequest(t, "default", "Bash", map[string]string{"command": judgedCmd}, t.TempDir()), "hook")
+			if code != 0 || out != c.out {
+				t.Fatalf("code = %d, stdout = %q, want %q", code, out, c.out)
+			}
+			req := lastRequest(t, dataDir)
+			if req["decision"] != c.decision || req["reason"] != c.reason {
+				t.Fatalf("decision = %v, reason = %v", req["decision"], req["reason"])
+			}
+			if j, _ := req["judge"].(map[string]any); j == nil || j["model"] != "claude-haiku-5-5" {
+				t.Fatalf("judge record = %#v", req["judge"])
+			}
+			args, err := os.ReadFile(argsFile)
+			if err != nil || !strings.Contains(string(args), "--json-schema\n") || !strings.Contains(string(args), "Judge every unit of this call.") {
+				t.Fatalf("claude was not called as the judge: %q, %v", args, err)
+			}
+		})
+	}
+}
+
+func TestFlowNoClaudeLogsOncePerDay(t *testing.T) {
+	dataDir := isolateHome(t)
+	writeConfig(t, dataDir, "mode: enforce\n")
+	writeCard(t, dataDir, "git-push", cardGitPush)
+	for i := 0; i < 3; i++ {
+		out, _, code := runCLI(t, permissionRequest(t, "default", "Bash", map[string]string{"command": "git push origin feat"}, t.TempDir()), "hook")
+		if code != 0 || out != "" {
+			t.Fatalf("code = %d, stdout = %q", code, out)
+		}
+		if req := lastRequest(t, dataDir); req["reason"] != "record" {
+			t.Fatalf("reason = %v", req["reason"])
+		}
+	}
+	lines := errorLines(t, dataDir)
+	if len(lines) != 1 || !strings.Contains(lines[0], "no claude command") {
 		t.Fatalf("errors.log = %q", lines)
 	}
 }

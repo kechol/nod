@@ -45,13 +45,17 @@ func runHook(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	return hookio.Run(context.Background(), stdin, stdout, app, logErr)
 }
 
-// newJudgeCaller resolves the API key from the hook's environment.
-func newJudgeCaller(model string, timeout time.Duration) (judge.Caller, error) {
-	key, err := judge.ResolveAPIKey(os.Getenv)
-	if err != nil {
-		return nil, err
+// newJudgeCaller returns the caller of backend: the Messages API with the
+// key from the hook's environment, or the user's own claude -p.
+func newJudgeCaller(backend, model string, timeout time.Duration) (judge.Caller, error) {
+	if backend == config.BackendAPI {
+		key, err := judge.ResolveAPIKey(os.Getenv)
+		if err != nil {
+			return nil, err
+		}
+		return judge.NewAnthropicCaller(key, model, timeout), nil
 	}
-	return judge.NewAnthropicCaller(key, model, timeout), nil
+	return judge.NewCLICaller(model, timeout, judge.JudgeTool(), os.Environ())
 }
 
 // logHookError writes err to stderr and, when the data directory is usable,

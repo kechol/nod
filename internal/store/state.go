@@ -13,8 +13,8 @@ const stateFile = "state.json"
 // State is state.json: bookkeeping that nod keeps between runs. Each field
 // belongs to one feature.
 type State struct {
-	// NoKeyNoticeOn is the local date (YYYY-MM-DD) on which the missing API
-	// key was last logged to errors.log.
+	// NoKeyNoticeOn is the local date (YYYY-MM-DD) on which a backend that
+	// cannot run (no API key, no claude command) was last logged to errors.log.
 	NoKeyNoticeOn string `json:"no_key_notice_on,omitempty"`
 	// LearnPosition is the ID of the last outcome or flag event that nod
 	// learn has turned into proposals. Event IDs sort by time.

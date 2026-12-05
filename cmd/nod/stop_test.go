@@ -187,7 +187,7 @@ func TestOldPendingExpires(t *testing.T) {
 
 func TestUserContextIsStoredAndSentToTheJudge(t *testing.T) {
 	dataDir := isolateHome(t)
-	writeConfig(t, dataDir, "mode: shadow\ncontext:\n  user_messages: 2\n  max_chars: 20\n")
+	writeConfig(t, dataDir, "mode: shadow\nbackend: api\ncontext:\n  user_messages: 2\n  max_chars: 20\n")
 	writeCard(t, dataDir, "git-push", cardGitPush)
 	tr := transcriptFile(t, userText("first message"), toolResult("x", "tool output text", false), userText("second message"), userText("Please push the feature branch now"))
 	var got string
@@ -202,7 +202,7 @@ func TestUserContextIsStoredAndSentToTheJudge(t *testing.T) {
 		t.Fatalf("judge request: %s", got)
 	}
 	// Disabled: nothing stored.
-	writeConfig(t, dataDir, "mode: shadow\ncontext:\n  user_messages: 0\n")
+	writeConfig(t, dataDir, "mode: shadow\nbackend: api\ncontext:\n  user_messages: 0\n")
 	runHookOK(t, hookEvent(t, "PermissionRequest", "s1", tr, "git push origin other", ""))
 	if req := lastRequest(t, dataDir); req["user_context"] != nil {
 		t.Fatalf("user_context stored while disabled: %#v", req["user_context"])

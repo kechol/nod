@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -19,6 +20,12 @@ func isolateHome(t *testing.T) string {
 	// credentials or endpoint.
 	for _, k := range []string{"NOD_ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_PROFILE"} {
 		t.Setenv(k, "")
+	}
+	// Nor the developer's own claude command (backend claude). Editor tests
+	// still need sh from the system directories.
+	t.Setenv("PATH", t.TempDir()+string(os.PathListSeparator)+"/usr/bin"+string(os.PathListSeparator)+"/bin")
+	if p, err := exec.LookPath("claude"); err == nil {
+		t.Fatalf("a real claude command is reachable at %s", p)
 	}
 	return filepath.Join(home, ".claude", "nod")
 }

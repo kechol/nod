@@ -12,7 +12,7 @@ import (
 
 func TestDefaults(t *testing.T) {
 	c := Default()
-	if c.Mode != "record" || c.Judge.Model != "claude-haiku-5-5" || c.Judge.TimeoutMS != 10000 || c.Learn.Model != "claude-sonnet-5-5" ||
+	if c.Mode != "record" || c.Judge.Model != "claude-haiku-5-5" || c.Judge.TimeoutMS != 20000 || c.Backend != "claude" || c.Learn.Model != "claude-sonnet-5-5" ||
 		c.Context.UserMessages != 3 || c.Context.MaxChars != 500 || c.ExamplesPerCard != 8 || c.PendingTTLHours != 24 {
 		t.Fatalf("defaults = %+v", c)
 	}
@@ -80,12 +80,16 @@ func TestPartialConfigKeepsDefaults(t *testing.T) {
 	if c.Mode != "enforce" || c.Judge.Model != "claude-haiku-5-5" || c.Context.UserMessages != 3 {
 		t.Fatalf("%+v", c)
 	}
+	if c, err := Parse([]byte("backend: api\n")); err != nil || c.Backend != "api" || c.Judge.TimeoutMS != 20000 {
+		t.Fatalf("backend api: %+v, %v", c, err)
+	}
 }
 
 func TestInvalidConfigs(t *testing.T) {
 	cases := map[string]string{
 		"bad yaml":           "mode: [",
 		"unknown mode":       "mode: auto",
+		"unknown backend":    "backend: auto",
 		"unknown field":      "mdoe: record",
 		"unknown nested":     "judge:\n  modle: x",
 		"timeout too small":  "judge:\n  timeout_ms: 1",

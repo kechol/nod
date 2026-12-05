@@ -13,9 +13,10 @@ import (
 // configTemplate is written by `nod init` when config.yaml does not exist
 // (spec §14).
 const configTemplate = `mode: record                 # record | shadow | enforce
+backend: claude              # claude (your own claude -p) | api (API key)
 judge:
   model: claude-haiku-5-5
-  timeout_ms: 10000
+  timeout_ms: 20000
 learn:
   model: claude-sonnet-5-5
 context:

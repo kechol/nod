@@ -27,9 +27,10 @@ type App struct {
 	Home      string
 	TmpDir    string
 	CDPATHSet bool
-	// NewCaller returns the judge's model caller, or judge.ErrNoAPIKey when
-	// no API key is available. nil behaves like a missing key.
-	NewCaller func(model string, timeout time.Duration) (judge.Caller, error)
+	// NewCaller returns the judge's model caller for backend, or
+	// judge.ErrNoAPIKey or judge.ErrNoClaude when that backend cannot run.
+	// nil behaves like a missing key.
+	NewCaller func(backend, model string, timeout time.Duration) (judge.Caller, error)
 	// LogError receives errors that do not stop the request, such as an
 	// unreadable card.
 	LogError func(error)
