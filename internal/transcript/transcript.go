@@ -177,6 +177,9 @@ var denialMarkers = []string{
 // reasonMarkers introduce the reason text the user typed with a denial.
 var reasonMarkers = []string{"the user said:\n", "the user said:"}
 
+// reasonEnd starts the note Claude Code appends after the user's reason.
+const reasonEnd = "\n\nNote: "
+
 // Find looks for the latest tool_use with toolName and an input equal to
 // toolInput (as canonical JSON) and reads its tool_result: a normal result is
 // Allowed, a rejection is Denied with the user's reason text when present,
@@ -261,7 +264,11 @@ func denialReason(text string) string {
 	lower := strings.ToLower(text)
 	for _, m := range reasonMarkers {
 		if i := strings.LastIndex(lower, m); i >= 0 {
-			return strings.TrimSpace(text[i+len(m):])
+			reason := text[i+len(m):]
+			if j := strings.LastIndex(reason, reasonEnd); j >= 0 {
+				reason = reason[:j]
+			}
+			return strings.TrimSpace(reason)
 		}
 	}
 	return ""
