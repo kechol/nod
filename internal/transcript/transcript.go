@@ -8,12 +8,13 @@
 package transcript
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
 	"os"
+	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -42,44 +43,58 @@ type block struct {
 	IsError   bool            `json:"is_error"`
 }
 
-// readLines decodes the last maxRead bytes of path. A partial first line is
-// dropped, and lines that do not decode are skipped.
-func readLines(path string) ([]line, error) {
+// chunkSize is how much of the transcript is read at a time, from its end.
+const chunkSize = 64 << 10
+
+// eachLineBackward calls fn on the lines in the last maxRead bytes of path,
+// the last line first, until fn returns true. A partial first line is
+// dropped. Reading stops with fn, so a hook that needs only the latest lines
+// does not read the whole transcript. The bytes given to fn are never reused,
+// so fn may keep them.
+func eachLineBackward(path string, fn func(b []byte) bool) error {
 	f, err := os.Open(path)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer f.Close()
 	fi, err := f.Stat()
 	if err != nil {
-		return nil, err
+		return err
 	}
-	partial := false
-	if fi.Size() > maxRead {
-		if _, err := f.Seek(fi.Size()-maxRead, io.SeekStart); err != nil {
-			return nil, err
-		}
-		partial = true
+	limit := max(fi.Size()-maxRead, 0)
+	pos := fi.Size()
+	// carry is the beginning of the data after pos that is not yet a whole
+	// line, because its start lies before pos.
+	var carry []byte
+	emit := func(b []byte) bool {
+		b = bytes.TrimSpace(b)
+		return len(b) > 0 && fn(b)
 	}
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 0, 64*1024), maxRead)
-	var out []line
-	for sc.Scan() {
-		if partial {
-			partial = false
-			continue
+	for pos > limit {
+		n := min(int64(chunkSize), pos-limit)
+		pos -= n
+		buf := make([]byte, n, n+int64(len(carry)))
+		if _, err := f.ReadAt(buf, pos); err != nil && err != io.EOF {
+			return err
 		}
-		b := bytes.TrimSpace(sc.Bytes())
-		if len(b) == 0 {
-			continue
+		data := append(buf, carry...)
+		end := len(data)
+		for i := end - 1; i >= 0; i-- {
+			if data[i] != '\n' {
+				continue
+			}
+			if emit(data[i+1 : end]) {
+				return nil
+			}
+			end = i
 		}
-		var l line
-		if json.Unmarshal(b, &l) != nil {
-			continue
-		}
-		out = append(out, l)
+		carry = data[:end]
 	}
-	return out, sc.Err()
+	// What is left starts the file, or is cut by maxRead and dropped.
+	if limit == 0 {
+		emit(carry)
+	}
+	return nil
 }
 
 func blocks(raw json.RawMessage) ([]block, string) {
@@ -104,20 +119,13 @@ func UserMessages(path string, n, maxChars int) ([]string, error) {
 	if n <= 0 || path == "" {
 		return nil, nil
 	}
-	lines, err := readLines(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
 	var msgs []string
-	for _, l := range lines {
-		if l.Type != "user" || l.Message.Role != "user" || l.IsMeta || l.IsSidechain || l.RowSource != "" {
-			continue
+	err := eachLineBackward(path, func(raw []byte) bool {
+		var l line
+		if json.Unmarshal(raw, &l) != nil || l.Type != "user" || l.Message.Role != "user" || l.IsMeta || l.IsSidechain || l.RowSource != "" {
+			return false
 		}
 		bs, text := blocks(l.Message.Content)
-		hasResult := false
 		var parts []string
 		if text != "" {
 			parts = append(parts, text)
@@ -125,26 +133,28 @@ func UserMessages(path string, n, maxChars int) ([]string, error) {
 		for _, b := range bs {
 			switch b.Type {
 			case "tool_result":
-				hasResult = true
+				return false
 			case "text":
 				parts = append(parts, b.Text)
 			}
 		}
-		if hasResult {
-			continue
-		}
 		msg := strings.TrimSpace(strings.Join(parts, "\n"))
 		if msg == "" || strings.HasPrefix(msg, "<") && isCommandTag(msg) {
-			continue
+			return false
 		}
 		if r := []rune(msg); maxChars > 0 && len(r) > maxChars {
 			msg = string(r[:maxChars]) + "…"
 		}
 		msgs = append(msgs, msg)
+		return len(msgs) == n
+	})
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
 	}
-	if len(msgs) > n {
-		msgs = msgs[len(msgs)-n:]
+	if err != nil {
+		return nil, err
 	}
+	slices.Reverse(msgs)
 	return msgs, nil
 }
 
@@ -188,54 +198,79 @@ const reasonEnd = "\n\nNote: "
 // and anything else — no such call, no result yet, a format nod does not
 // know — is NotFound.
 func Find(path, toolName string, toolInput []byte, canonical func([]byte) ([]byte, error)) (Answer, string, error) {
-	lines, err := readLines(path)
+	want, err := canonical(toolInput)
+	if err != nil {
+		return NotFound, "", err
+	}
+	// Results come after their call, so reading backwards meets them first;
+	// they are kept undecoded until the call is found. Lines are decoded only
+	// when they hold the words a call or a result needs, so that a call that
+	// is not in the transcript costs little to look for.
+	var results [][]byte
+	quotedName := []byte(strconv.Quote(toolName))
+	answer, reason := NotFound, ""
+	err = eachLineBackward(path, func(raw []byte) bool {
+		if bytes.Contains(raw, []byte(`"tool_result"`)) {
+			results = append(results, raw)
+			return false
+		}
+		if !bytes.Contains(raw, []byte(`"tool_use"`)) || !bytes.Contains(raw, quotedName) {
+			return false
+		}
+		var l line
+		if json.Unmarshal(raw, &l) != nil || l.Type != "assistant" {
+			return false
+		}
+		bs, _ := blocks(l.Message.Content)
+		for i := len(bs) - 1; i >= 0; i-- {
+			b := bs[i]
+			if b.Type != "tool_use" || b.Name != toolName || b.ID == "" {
+				continue
+			}
+			got, err := canonical(b.Input)
+			if err != nil || !bytes.Equal(got, want) {
+				continue
+			}
+			if r, ok := findResult(results, b.ID); ok {
+				text := resultText(r.Content)
+				if r.IsError && isDenial(text) {
+					answer, reason = Denied, denialReason(text)
+				} else {
+					answer = Allowed
+				}
+			}
+			return true
+		}
+		return false
+	})
 	if errors.Is(err, os.ErrNotExist) {
 		return NotFound, "", nil
 	}
 	if err != nil {
 		return NotFound, "", err
 	}
-	want, err := canonical(toolInput)
-	if err != nil {
-		return NotFound, "", err
-	}
-	id := ""
-	for _, l := range lines {
-		if l.Type != "assistant" {
+	return answer, reason, nil
+}
+
+// findResult returns the tool_result for id from user lines, latest first.
+func findResult(lines [][]byte, id string) (block, bool) {
+	quotedID := []byte(strconv.Quote(id))
+	for _, raw := range lines {
+		if !bytes.Contains(raw, quotedID) {
+			continue
+		}
+		var l line
+		if json.Unmarshal(raw, &l) != nil || l.Type != "user" {
 			continue
 		}
 		bs, _ := blocks(l.Message.Content)
-		for _, b := range bs {
-			if b.Type != "tool_use" || b.Name != toolName || b.ID == "" {
-				continue
-			}
-			got, err := canonical(b.Input)
-			if err == nil && bytes.Equal(got, want) {
-				id = b.ID
+		for i := len(bs) - 1; i >= 0; i-- {
+			if bs[i].Type == "tool_result" && bs[i].ToolUseID == id {
+				return bs[i], true
 			}
 		}
 	}
-	if id == "" {
-		return NotFound, "", nil
-	}
-	for i := len(lines) - 1; i >= 0; i-- {
-		l := lines[i]
-		if l.Type != "user" {
-			continue
-		}
-		bs, _ := blocks(l.Message.Content)
-		for _, b := range bs {
-			if b.Type != "tool_result" || b.ToolUseID != id {
-				continue
-			}
-			text := resultText(b.Content)
-			if b.IsError && isDenial(text) {
-				return Denied, denialReason(text), nil
-			}
-			return Allowed, "", nil
-		}
-	}
-	return NotFound, "", nil
+	return block{}, false
 }
 
 func resultText(raw json.RawMessage) string {

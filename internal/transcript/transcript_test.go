@@ -2,6 +2,7 @@ package transcript
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -112,5 +113,122 @@ func TestFindUsesTheLatestCall(t *testing.T) {
 	os.WriteFile(p, []byte(content), 0o600)
 	if a, _, _ := Find(p, "Bash", []byte(`{"command":"ls"}`), canon); a != Allowed {
 		t.Fatalf("got %v, want the latest call's answer", a)
+	}
+}
+
+func userLine(text string) string {
+	b, _ := json.Marshal(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": text}})
+	return string(b) + "\n"
+}
+
+// Lines longer than a chunk, lines that cross chunk boundaries and a last
+// line without a newline are all read whole.
+func TestUserMessagesAcrossChunks(t *testing.T) {
+	long := strings.Repeat("a", 3*chunkSize)
+	var b strings.Builder
+	b.WriteString(userLine("first"))
+	b.WriteString(userLine(long))
+	for range 200 {
+		b.WriteString(userLine(strings.Repeat("b", 1000)))
+	}
+	b.WriteString(strings.TrimSuffix(userLine("last"), "\n"))
+	p := filepath.Join(t.TempDir(), "t.jsonl")
+	if err := os.WriteFile(p, []byte(b.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	all, err := UserMessages(p, 1000, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(all) < 4 || all[0] != "first" || all[1] != long || all[len(all)-1] != "last" {
+		t.Fatalf("got %d messages, first %.10q, second %d chars, last %.10q", len(all), all[0], len(all[1]), all[len(all)-1])
+	}
+}
+
+// Only the last maxRead bytes are read, and the line cut by that bound is
+// dropped instead of being decoded from its middle.
+func TestUserMessagesReadsOnlyTheEnd(t *testing.T) {
+	var b strings.Builder
+	b.WriteString(userLine("too old"))
+	cut := userLine("cut " + strings.Repeat("c", 2*chunkSize))
+	for b.Len()+len(cut) < maxRead+chunkSize {
+		b.WriteString(userLine(strings.Repeat("d", 4000)))
+	}
+	b.WriteString(cut)
+	b.WriteString(userLine("recent"))
+	p := filepath.Join(t.TempDir(), "t.jsonl")
+	if err := os.WriteFile(p, []byte(b.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	all, err := UserMessages(p, 1<<20, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range all {
+		if m == "too old" {
+			t.Fatal("read past maxRead")
+		}
+	}
+	if all[len(all)-1] != "recent" {
+		t.Fatalf("last = %.20q", all[len(all)-1])
+	}
+}
+
+// largeTranscript writes a transcript of about 12 MB: rounds of a user
+// message, a Bash call and a long result, with the call to find in the
+// last round.
+func largeTranscript(b *testing.B) string {
+	b.Helper()
+	p := filepath.Join(b.TempDir(), "large.jsonl")
+	f, err := os.Create(p)
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer f.Close()
+	result := strings.Repeat("y", 3000)
+	size := 0
+	for i := 0; size < 12<<20; i++ {
+		round := userLine(fmt.Sprintf("message %d %s", i, strings.Repeat("x", 400))) +
+			fmt.Sprintf(`{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"t%d","name":"Bash","input":{"command":"ls %d"}}]}}`+"\n", i, i) +
+			fmt.Sprintf(`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t%d","content":"%s"}]}}`+"\n", i, result)
+		n, err := f.WriteString(round)
+		if err != nil {
+			b.Fatal(err)
+		}
+		size += n
+	}
+	if _, err := f.WriteString(`{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"last","name":"Bash","input":{"command":"git push origin feat"}}]}}` + "\n" +
+		`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"last","content":"done"}]}}` + "\n"); err != nil {
+		b.Fatal(err)
+	}
+	return p
+}
+
+func BenchmarkUserMessages(b *testing.B) {
+	p := largeTranscript(b)
+	for b.Loop() {
+		if msgs, err := UserMessages(p, 3, 500); err != nil || len(msgs) != 3 {
+			b.Fatalf("%q %v", msgs, err)
+		}
+	}
+}
+
+func BenchmarkFind(b *testing.B) {
+	p := largeTranscript(b)
+	for b.Loop() {
+		if a, _, err := Find(p, "Bash", []byte(`{"command":"git push origin feat"}`), canon); err != nil || a != Allowed {
+			b.Fatalf("%v %v", a, err)
+		}
+	}
+}
+
+// A call that is not in the transcript, such as one inside a subagent, is
+// looked for through the whole of the last maxRead bytes.
+func BenchmarkFindMissing(b *testing.B) {
+	p := largeTranscript(b)
+	for b.Loop() {
+		if a, _, err := Find(p, "Bash", []byte(`{"command":"git push origin other"}`), canon); err != nil || a != NotFound {
+			b.Fatalf("%v %v", a, err)
+		}
 	}
 }
