@@ -215,7 +215,7 @@ Built-in (all ask):
 | `risky-env` | Assignments to `LD_PRELOAD` `DYLD_*` `PATH` `GIT_SSH_COMMAND` `NODE_OPTIONS` and similar (as a prefix, a standalone assignment, or `export`) |
 | `system` | `dd` `mkfs*` `shutdown` `reboot` `launchctl` `systemctl` `crontab` |
 
-Paths are resolved lexically from `EffCwd` (symbolic links are not followed). When `EffCwd` is unknown and a relative path is involved, the rule is treated as matched.
+Paths are resolved from `EffCwd`, and `write-outside` and `rm-outside` then follow the symbolic links in the part of the path that exists, comparing it with the project root, `/tmp` and `$TMPDIR` resolved the same way (D-082). A recursive `rm` target without a trailing slash keeps its last component unfollowed, since `rm` removes such a link itself. After an `ln`, `mv` or `cp` unit, a path at or under one of its operands in a later unit of the same command counts as outside, and so does every later path when that unit's operands are dynamic, unresolvable or added by `xargs` / `find -exec`. When `EffCwd` is unknown and a relative path is involved, the rule is treated as matched.
 
 What `config.yaml` can add:
 

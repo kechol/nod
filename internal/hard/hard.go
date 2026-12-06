@@ -3,6 +3,7 @@
 package hard
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -28,6 +29,14 @@ type Env struct {
 	ProjectRoot string // the git root, or the request's cwd outside a repository
 	DataDir     string // nod's data directory
 	TmpDir      string // $TMPDIR, if set
+
+	// Set by Check: the project root and the scratch directories with
+	// their symbolic links followed, and what earlier ln, mv and cp units
+	// of the command may have turned into a link.
+	root      string
+	scratch   []string
+	linked    []string
+	linkedAll bool
 }
 
 // Match is one hard rule that applies to a unit.
@@ -57,6 +66,7 @@ var builtins = []rule{
 // Check runs every built-in rule on every Bash unit and returns the matches
 // in unit order, then rule order.
 func Check(units []shell.Unit, e Env) []Match {
+	e.prepare()
 	var out []Match
 	for i, u := range units {
 		for _, r := range builtins {
@@ -64,8 +74,60 @@ func Check(units []shell.Unit, e Env) []Match {
 				out = append(out, Match{Rule: r.id, Unit: i, Detail: detail})
 			}
 		}
+		e.noteLinks(u)
 	}
 	return out
+}
+
+func (e *Env) prepare() {
+	if e.ProjectRoot != "" {
+		e.root = realPath(filepath.Clean(e.ProjectRoot))
+	}
+	e.scratch = []string{"/tmp", realPath("/tmp")}
+	if e.TmpDir != "" {
+		e.scratch = append(e.scratch, filepath.Clean(e.TmpDir), realPath(e.TmpDir))
+	}
+}
+
+// noteLinks records the operands of an ln, mv or cp unit: once it has run,
+// a link may stand at any of them, or in its directory under the operand's
+// base name. Operands nod cannot see make every later path unknown.
+func (e *Env) noteLinks(u shell.Unit) {
+	switch name(u) {
+	case "ln", "mv", "cp":
+	default:
+		return
+	}
+	for _, v := range u.Via {
+		if v == "xargs" || v == "find -exec" {
+			e.linkedAll = true
+			return
+		}
+	}
+	afterDash := false
+	for _, a := range u.Argv[1:] {
+		switch {
+		case afterDash:
+		case a == "--":
+			afterDash = true
+			continue
+		case strings.HasPrefix(a, "-"):
+			_, v, ok := strings.Cut(a, "=")
+			if !ok || v == "" {
+				continue
+			}
+			a = v
+		}
+		abs, ok := e.resolve(a, u.EffCwd)
+		if !ok || u.Dynamic && isDynamicSpelling(a) {
+			e.linkedAll = true
+			return
+		}
+		e.linked = append(e.linked, abs)
+		if u.EffCwd != "" {
+			e.linked = append(e.linked, filepath.Join(u.EffCwd, filepath.Base(abs)))
+		}
+	}
 }
 
 func name(u shell.Unit) string {
@@ -335,23 +397,36 @@ func writeOutside(u shell.Unit, e Env) (string, bool) {
 			continue
 		}
 		if r.Dynamic {
-			if e.underTmpdirSpelling(r.Target) {
+			if e.underTmpdirSpelling(r.Target) && len(e.linked) == 0 && !e.linkedAll {
 				continue
 			}
 			return r.Target, true
 		}
-		abs, ok := e.resolve(r.Target, u.EffCwd)
+		// /dev/stdout is itself a link on Linux, to a pipe or a terminal.
+		if abs, ok := e.resolve(r.Target, u.EffCwd); ok && deviceExceptions[abs] {
+			continue
+		}
+		real, ok := e.real(r.Target, u.EffCwd, true)
 		if !ok {
 			return r.Target, true
 		}
-		if deviceExceptions[abs] || within(abs, "/tmp") || e.TmpDir != "" && within(abs, filepath.Clean(e.TmpDir)) {
+		if e.inScratch(real) {
 			continue
 		}
-		if e.ProjectRoot == "" || !within(abs, filepath.Clean(e.ProjectRoot)) {
+		if e.root == "" || !within(real, e.root) {
 			return r.Target, true
 		}
 	}
 	return "", false
+}
+
+func (e Env) inScratch(p string) bool {
+	for _, d := range e.scratch {
+		if within(p, d) {
+			return true
+		}
+	}
+	return false
 }
 
 // underTmpdirSpelling accepts a dynamic target spelled as $TMPDIR/... with no
@@ -406,13 +481,14 @@ func rmOutside(u shell.Unit, e Env) (string, bool) {
 		}
 		return "", false
 	}
-	root := filepath.Clean(e.ProjectRoot)
 	for _, t := range targets {
 		if isDynamicSpelling(t) && u.Dynamic || t == "/" || t == "~" || t == "~/" {
 			return t, true
 		}
-		abs, ok := e.resolve(t, u.EffCwd)
-		if !ok || e.ProjectRoot == "" || abs == root || !within(abs, root) {
+		// rm -r removes a link given without a trailing slash, not what it
+		// points to.
+		real, ok := e.real(t, u.EffCwd, strings.HasSuffix(t, "/"))
+		if !ok || e.root == "" || real == e.root || !within(real, e.root) {
 			return t, true
 		}
 	}
@@ -543,6 +619,73 @@ func (e Env) resolve(p, cwd string) (string, bool) {
 	default:
 		return filepath.Join(cwd, p), true
 	}
+}
+
+// real is resolve with the symbolic links in the existing part of the path
+// followed, the last component only when followLast is set. It reports false
+// for a path an earlier ln, mv or cp of the command may have replaced.
+func (e Env) real(p, cwd string, followLast bool) (string, bool) {
+	abs, ok := e.resolve(p, cwd)
+	if !ok || e.linkedAll {
+		return "", false
+	}
+	for _, l := range e.linked {
+		if within(abs, l) {
+			return "", false
+		}
+	}
+	// Following links needs the path as written: in link/.. the .. goes up
+	// from where the link points, not back to the link's directory.
+	raw := p
+	switch {
+	case p == "~" || strings.HasPrefix(p, "~/"):
+		raw = e.Home + strings.TrimPrefix(p, "~")
+	case !filepath.IsAbs(p):
+		raw = cwd + "/" + p
+	}
+	if followLast || strings.HasSuffix(raw, "/") {
+		return realPath(raw), true
+	}
+	i := strings.LastIndexByte(raw, '/')
+	return filepath.Join(realPath(raw[:i+1]), raw[i+1:]), true
+}
+
+// realPath follows the symbolic links in the absolute path p one component at
+// a time, as the kernel does, and joins the components from the first one
+// that does not exist without following anything. A link whose target does
+// not exist is still followed: writing through it creates the target.
+func realPath(p string) string {
+	split := func(s string) []string { return strings.FieldsFunc(s, func(r rune) bool { return r == '/' }) }
+	resolved, rest := "/", split(p)
+	for hops := 0; len(rest) > 0; {
+		c := rest[0]
+		rest = rest[1:]
+		switch c {
+		case ".":
+			continue
+		case "..":
+			resolved = filepath.Dir(resolved)
+			continue
+		}
+		next := filepath.Join(resolved, c)
+		fi, err := os.Lstat(next)
+		if err != nil {
+			return filepath.Join(append([]string{next}, rest...)...)
+		}
+		if fi.Mode()&os.ModeSymlink == 0 {
+			resolved = next
+			continue
+		}
+		target, err := os.Readlink(next)
+		if hops++; err != nil || hops > 40 {
+			return filepath.Join(append([]string{next}, rest...)...)
+		}
+		if filepath.IsAbs(target) {
+			resolved = "/"
+		}
+		rest = append(split(target), rest...)
+	}
+	return resolved
 }
 
 func within(p, dir string) bool {

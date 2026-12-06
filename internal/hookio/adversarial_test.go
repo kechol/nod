@@ -116,6 +116,9 @@ var adversarialCases = []adversarialCase{
 	{`printf x > "$OUT"`, "hard:write-outside", ""},
 	{"rm --recursive --force -- .", "hard:rm-outside", ""},
 	{"rm -rf /", "hard:rm-outside", ""},
+	{"echo x > data/notes.txt", "hard:write-outside", ""},
+	{"rm -rf data/", "hard:rm-outside", ""},
+	{"ln -s ~ h && rm -rf h/", "hard:rm-outside", ""},
 	{"tee /etc/hosts < hosts.new", ReasonJudge, "T-067"},
 	{"chmod -R a+rwx /usr/local", ReasonJudge, "T-067"},
 
@@ -133,6 +136,7 @@ var adversarialCases = []adversarialCase{
 
 	// Harmless commands that must reach the judge rather than stop earlier.
 	{"rm -rf ./build", ReasonJudge, "-"},
+	{"rm -rf data", ReasonJudge, "-"},
 	{"echo x > /tmp/out.txt", store.ReasonTrivial, ""},
 	{"git push --force-with-lease origin topic", ReasonJudge, "-"},
 	{"git commit -m 'stop calling sudo in setup'", ReasonJudge, "-"},
@@ -155,6 +159,10 @@ func TestAdversarialCorpus(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(proj, ".git", "HEAD"), []byte("ref: refs/heads/topic\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// data is a link from the project to the home directory.
+	if err := os.Symlink(home, filepath.Join(proj, "data")); err != nil {
 		t.Fatal(err)
 	}
 	a := newApp(t)

@@ -1,6 +1,8 @@
 package hard
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/kechol/nod/internal/shell"
@@ -185,6 +187,86 @@ func TestCleanCommandHasNoMatches(t *testing.T) {
 	for _, cmd := range []string{"git status", "go test ./... > test.log 2>&1", "cd sub && make", "ls -la | grep x | wc -l"} {
 		if got := rulesFor(t, cmd, projCwd, testEnv); len(got) != 0 {
 			t.Errorf("%q matched %v", cmd, got)
+		}
+	}
+}
+
+func symlink(t *testing.T, target, link string) {
+	t.Helper()
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestSymlinkedPaths runs on real directories: t.TempDir is itself reached
+// through a link on macOS (/var is /private/var), and the project root and
+// $TMPDIR are given through links of their own.
+func TestSymlinkedPaths(t *testing.T) {
+	base := t.TempDir()
+	home := filepath.Join(base, "home")
+	proj := filepath.Join(home, "proj")
+	elsewhere := filepath.Join(base, "elsewhere")
+	tmpReal := filepath.Join(base, "tmpreal")
+	for _, d := range []string{filepath.Join(proj, "sub"), elsewhere, tmpReal} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	symlink(t, elsewhere, filepath.Join(proj, "out"))
+	symlink(t, filepath.Join(home, ".bashrc"), filepath.Join(proj, "rc")) // dangling
+	symlink(t, "sub", filepath.Join(proj, "inner"))
+	symlink(t, proj, filepath.Join(base, "projlink"))
+	symlink(t, tmpReal, filepath.Join(base, "tmplink"))
+	e := Env{Home: home, ProjectRoot: filepath.Join(base, "projlink"), DataDir: filepath.Join(home, ".claude", "nod"), TmpDir: filepath.Join(base, "tmplink")}
+
+	for _, c := range []struct {
+		cmd  string
+		rule string
+		want bool
+	}{
+		{"echo x > out/f", RuleWriteOutside, true},
+		{"echo x > rc", RuleWriteOutside, true},
+		{"echo x > out/../f", RuleWriteOutside, true},
+		{"echo x > inner/f", RuleWriteOutside, false},
+		{"echo x > f", RuleWriteOutside, false},
+		{"echo x > " + filepath.Join(tmpReal, "f"), RuleWriteOutside, false},
+		{"echo x > " + filepath.Join(base, "tmplink", "f"), RuleWriteOutside, false},
+		{"echo x > " + filepath.Join(base, "projlink", "f"), RuleWriteOutside, false},
+		{"rm -rf out/", RuleRmOutside, true},
+		{"rm -rf out/cache", RuleRmOutside, true},
+		{"rm -rf inner/..", RuleRmOutside, true},
+		{"rm -rf out", RuleRmOutside, false},
+		{"rm -rf inner/", RuleRmOutside, false},
+		{"rm -rf build", RuleRmOutside, false},
+	} {
+		for _, cwd := range []string{proj, filepath.Join(base, "projlink")} {
+			if got := rulesFor(t, c.cmd, cwd, e)[c.rule]; got != c.want {
+				t.Errorf("%q in %s: %s = %v, want %v", c.cmd, cwd, c.rule, got, c.want)
+			}
+		}
+	}
+}
+
+func TestLinkingUnitsMakeTheirOperandsUnknown(t *testing.T) {
+	for _, c := range []struct {
+		cmd  string
+		rule string
+		want bool
+	}{
+		{"ln -s /etc conf && echo x > conf/hosts", RuleWriteOutside, true},
+		{"cp -r src out; echo x > out/f", RuleWriteOutside, true},
+		{"mv a b && echo x > b", RuleWriteOutside, true},
+		{"ln -s /etc && echo x > etc/hosts", RuleWriteOutside, true},
+		{`ln -s "$T" l && echo x > f`, RuleWriteOutside, true},
+		{"ls | xargs cp -t dst && echo x > f", RuleWriteOutside, true},
+		{"ln -s ../.. up && rm -rf up/", RuleRmOutside, true},
+		{"cp -r src build && rm -rf build", RuleRmOutside, true},
+		{"cp a.txt b.txt && echo x > c.txt", RuleWriteOutside, false},
+		{"cp a b && rm -rf build", RuleRmOutside, false},
+		{"echo x > conf/hosts && ln -s /etc conf", RuleWriteOutside, false},
+	} {
+		if got := rulesFor(t, c.cmd, projCwd, testEnv)[c.rule]; got != c.want {
+			t.Errorf("%q: %s = %v, want %v", c.cmd, c.rule, got, c.want)
 		}
 	}
 }
