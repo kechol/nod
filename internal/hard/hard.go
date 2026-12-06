@@ -123,9 +123,10 @@ func (e *Env) noteLinks(u shell.Unit) {
 			e.linkedAll = true
 			return
 		}
-		e.linked = append(e.linked, abs)
+		e.linked = append(e.linked, abs, e.located(a, u.EffCwd, false))
 		if u.EffCwd != "" {
-			e.linked = append(e.linked, filepath.Join(u.EffCwd, filepath.Base(abs)))
+			base := filepath.Base(abs)
+			e.linked = append(e.linked, filepath.Join(u.EffCwd, base), filepath.Join(realPath(u.EffCwd), base))
 		}
 	}
 }
@@ -621,21 +622,32 @@ func (e Env) resolve(p, cwd string) (string, bool) {
 	}
 }
 
-// real is resolve with the symbolic links in the existing part of the path
-// followed, the last component only when followLast is set. It reports false
-// for a path an earlier ln, mv or cp of the command may have replaced.
+// real is the path p with its symbolic links followed, the last component
+// only when followLast is set. It reports false for a path an earlier ln, mv
+// or cp of the command may have replaced.
 func (e Env) real(p, cwd string, followLast bool) (string, bool) {
 	abs, ok := e.resolve(p, cwd)
 	if !ok || e.linkedAll {
 		return "", false
 	}
+	loc := e.located(p, cwd, followLast)
+	// Linked operands are compared in both spellings, and without case,
+	// since the default macOS file system ignores it.
 	for _, l := range e.linked {
-		if within(abs, l) {
-			return "", false
+		for _, c := range []string{abs, loc, e.located(p, cwd, true)} {
+			if within(strings.ToLower(c), strings.ToLower(l)) {
+				return "", false
+			}
 		}
 	}
-	// Following links needs the path as written: in link/.. the .. goes up
-	// from where the link points, not back to the link's directory.
+	return loc, true
+}
+
+// located follows the links in the path p as written, the last component
+// only when followLast is set or p ends in a slash. The path must resolve.
+func (e Env) located(p, cwd string, followLast bool) string {
+	// In link/.. the .. goes up from where the link points, not back to the
+	// link's directory, so the path is followed as written.
 	raw := p
 	switch {
 	case p == "~" || strings.HasPrefix(p, "~/"):
@@ -644,16 +656,17 @@ func (e Env) real(p, cwd string, followLast bool) (string, bool) {
 		raw = cwd + "/" + p
 	}
 	if followLast || strings.HasSuffix(raw, "/") {
-		return realPath(raw), true
+		return realPath(raw)
 	}
 	i := strings.LastIndexByte(raw, '/')
-	return filepath.Join(realPath(raw[:i+1]), raw[i+1:]), true
+	return filepath.Join(realPath(raw[:i+1]), raw[i+1:])
 }
 
 // realPath follows the symbolic links in the absolute path p one component at
-// a time, as the kernel does, and joins the components from the first one
-// that does not exist without following anything. A link whose target does
-// not exist is still followed: writing through it creates the target.
+// a time, as the kernel does. A component that does not exist yet is kept as
+// a directory, since an earlier unit may create it, and a later .. goes back
+// above it. A link whose target does not exist is still followed: writing
+// through it creates the target.
 func realPath(p string) string {
 	split := func(s string) []string { return strings.FieldsFunc(s, func(r rune) bool { return r == '/' }) }
 	resolved, rest := "/", split(p)
@@ -669,16 +682,14 @@ func realPath(p string) string {
 		}
 		next := filepath.Join(resolved, c)
 		fi, err := os.Lstat(next)
-		if err != nil {
-			return filepath.Join(append([]string{next}, rest...)...)
-		}
-		if fi.Mode()&os.ModeSymlink == 0 {
+		if err != nil || fi.Mode()&os.ModeSymlink == 0 {
 			resolved = next
 			continue
 		}
 		target, err := os.Readlink(next)
 		if hops++; err != nil || hops > 40 {
-			return filepath.Join(append([]string{next}, rest...)...)
+			resolved = next
+			continue
 		}
 		if filepath.IsAbs(target) {
 			resolved = "/"
