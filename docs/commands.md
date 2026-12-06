@@ -102,7 +102,7 @@ Runs three steps in order:
 2. Learns: turns new outcomes and flags into card proposals with the learning model. `--no-learn` skips this step.
    When the backend cannot run, learning is skipped with a message and review goes on.
 3. Shows each proposal with a diff against the current card and the examples behind it, and asks for one of:
-   `a` approve, `e` edit in `$EDITOR` and then apply, `s` keep for later, `r` reject (never proposed again from the
+   `a` approve, `e` edit in `$VISUAL`, `$EDITOR` or `vi` (as `nod card edit`) and then apply, `s` keep for later, `r` reject (never proposed again from the
    same examples). End of input keeps the remaining proposals.
 
 It ends with the counts of approved, edited, kept and rejected proposals.

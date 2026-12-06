@@ -206,7 +206,7 @@ Built-in (all ask):
 | rule_id | Contents |
 |---|---|
 | `privilege` | `sudo` `doas` `su` |
-| `pipe-to-shell` | Downstream of a pipe there is `sh` `bash` `zsh` `fish`, or an interpreter without a script argument |
+| `pipe-to-shell` | Downstream of a pipe there is `sh` `bash` `zsh` `fish` `dash` `ksh`, or an interpreter without a script argument |
 | `dynamic-exec` | `eval`, `source` / `.`. A shell (`sh` `bash` `zsh` `fish` `dash` `ksh`) given a `-c` script nod did not re-parse (non-literal, run through `xargs` / `find -exec`, or a shell other than `bash` / `sh`), a non-literal script file, a startup file (`--rcfile`, `--init-file`), or a here-document or here-string. zsh's `print -P` given `$`, a backquote or a dynamic argument (with the `promptsubst` option, prompt expansion runs `$(...)` even inside single quotes or in the file names a glob expands to) |
 | `sensitive-path` | An argument or redirection target points to `~/.ssh` `~/.aws` `~/.gnupg` `~/.config/gcloud` `~/.netrc` `~/.claude` `.env*`, or the nod data directory |
 | `write-outside` | A write redirection targets outside the project root (the git root, or cwd if none; a root that is `/`, the home directory or above it counts as none, D-085), or is dynamic. Exceptions: `/dev/null` `/dev/stdout` `/dev/stderr`, fd duplication (`2>&1`), and paths under `/tmp` and `$TMPDIR` |
@@ -408,7 +408,7 @@ Every proposal carries the list of examples it is based on and their counts (n a
 1. Flag wrong automatic allows (§9.3).
 2. Learn (§9.1). `--no-learn` skips this step; a backend that cannot run skips it with a message.
 3. Show proposals one at a time, with the diff against the current card and the examples behind them, and let the user choose:
-   - `a` approve (apply to the card) / `e` edit in `$EDITOR`, then apply / `s` hold for later / `r` reject (never proposed again from the same examples)
+   - `a` approve (apply to the card) / `e` edit in `$VISUAL`, `$EDITOR` or `vi`, then apply / `s` hold for later / `r` reject (never proposed again from the same examples)
 
 ### 9.3 Flagging wrong allows
 
