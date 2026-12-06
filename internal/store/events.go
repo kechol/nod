@@ -61,6 +61,9 @@ const (
 	// FactWrittenEarlier is a path an earlier unit of the call writes;
 	// Detail is that unit's index.
 	FactWrittenEarlier = "written_earlier"
+	// FactScript is a script the unit runs; Detail is where it comes from:
+	// tracked, changed, untracked, outside or unknown (D-084).
+	FactScript = "script"
 )
 
 // Fact is a deterministic observation about the unit at index Unit of the

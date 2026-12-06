@@ -1,10 +1,14 @@
 package hard
 
 import (
+	"bytes"
+	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/kechol/nod/internal/shell"
 	"github.com/kechol/nod/internal/store"
@@ -20,6 +24,18 @@ const (
 	ZoneUnknown   = "unknown"
 )
 
+// Provenances of a script (D-084).
+const (
+	ScriptTracked   = "tracked"
+	ScriptChanged   = "changed"
+	ScriptUntracked = "untracked"
+	ScriptOutside   = "outside"
+	ScriptUnknown   = "unknown"
+)
+
+// gitTimeout bounds all git calls of one Facts call.
+const gitTimeout = time.Second
+
 // startupFiles are the shell startup files in the home directory.
 var startupFiles = []string{".bashrc", ".bash_profile", ".bash_login", ".profile", ".zshrc", ".zshenv", ".zprofile", ".zlogin", ".config/fish"}
 
@@ -28,6 +44,8 @@ var startupFiles = []string{".bashrc", ".bash_profile", ".bash_login", ".profile
 // path an earlier unit wrote.
 func Facts(units []shell.Unit, e Env) []store.Fact {
 	e.prepare()
+	ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
+	defer cancel()
 	var out []store.Fact
 	var written []write
 	for i, u := range units {
@@ -36,6 +54,9 @@ func Facts(units []shell.Unit, e Env) []store.Fact {
 		}
 		if found, other := e.otherProgram(u); other {
 			add(store.FactProgram, u.Argv[0], found)
+		}
+		if s, dyn, ok := scriptOf(u); ok {
+			add(store.FactScript, s, e.provenance(ctx, s, u.EffCwd, dyn))
 		}
 		seen := map[string]bool{}
 		for _, w := range pathWords(u) {
@@ -291,9 +312,7 @@ func (e Env) zone(p, cwd, loc string) string {
 	switch {
 	case e.inScratch(loc):
 		return ZoneScratch
-	case e.root != "" && e.root != "/" && !(e.home != "" && within(e.home, e.root)) && within(loc, e.root):
-		// A root at or above the home directory, such as a session started
-		// in ~ outside a repository, is no project for zones.
+	case e.inProject(loc):
 		return ZoneProject
 	case e.home != "" && within(loc, e.home):
 		return ZoneHome
@@ -302,6 +321,96 @@ func (e Env) zone(p, cwd, loc string) string {
 		return ZoneSensitive
 	}
 	return ZoneSystem
+}
+
+// inProject reports a resolved path inside the project root. A root at or
+// above the home directory, such as a session started in ~ outside a
+// repository, is no project for facts.
+func (e Env) inProject(loc string) bool {
+	return e.root != "" && e.root != "/" && !(e.home != "" && within(e.home, e.root)) && within(loc, e.root)
+}
+
+// scriptOf returns the script u runs: a program given by a path, or the
+// first operand of a shell or an interpreter given no inline code.
+func scriptOf(u shell.Unit) (script string, dynamic, ok bool) {
+	if len(u.Argv) == 0 {
+		return "", false, false
+	}
+	if strings.Contains(u.Argv[0], "/") {
+		return u.Argv[0], u.Dynamic && isDynamicSpelling(u.Argv[0]), true
+	}
+	if n := name(u); !shellNames[n] && !isInterpreter(n) {
+		return "", false, false
+	}
+	for _, a := range u.Argv[1:] {
+		switch a {
+		case "-c", "-e", "-m", "-E", "--eval", "-p", "--print", "-r", "--run", "-":
+			return "", false, false
+		}
+		if !strings.HasPrefix(a, "-") {
+			return a, u.Dynamic && isDynamicSpelling(a), true
+		}
+	}
+	return "", false, false
+}
+
+// provenance tells where the script p, given in cwd, comes from by asking
+// git in the project root (D-084). Only git ls-tree and git hash-object
+// --no-filters run: neither starts a program the repository configures.
+func (e Env) provenance(ctx context.Context, p, cwd string, dynamic bool) string {
+	if dynamic {
+		return ScriptUnknown
+	}
+	loc, ok := e.real(p, cwd, true)
+	if !ok {
+		return ScriptUnknown
+	}
+	if !e.inProject(loc) {
+		return ScriptOutside
+	}
+	rel, err := filepath.Rel(e.root, loc)
+	if err != nil {
+		return ScriptUnknown
+	}
+	rel = "./" + filepath.ToSlash(rel)
+	tree, err := git(ctx, e.root, "ls-tree", "HEAD", "--", rel)
+	if err != nil {
+		return ScriptUnknown
+	}
+	f := strings.Fields(tree)
+	if len(f) == 0 {
+		return ScriptUntracked
+	}
+	if len(f) < 3 || f[1] != "blob" {
+		return ScriptUnknown
+	}
+	head := f[2]
+	now, err := git(ctx, e.root, "hash-object", "--no-filters", "--", rel)
+	if err != nil {
+		return ScriptUnknown
+	}
+	if strings.TrimSpace(now) == head {
+		return ScriptTracked
+	}
+	return ScriptChanged
+}
+
+// git runs the git on PATH in dir without the GIT_ variables of the
+// environment, optional locks or a file system monitor.
+func git(ctx context.Context, dir string, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, "git", append([]string{"--no-optional-locks", "-c", "core.fsmonitor=false", "-C", dir}, args...)...)
+	cmd.Env = []string{}
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, "GIT_") {
+			cmd.Env = append(cmd.Env, kv)
+		}
+	}
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	if err := cmd.Run(); err != nil {
+		return "", err
+	}
+	return out.String(), nil
 }
 
 // sensitiveLoc reports a .git directory or a shell startup file, which D-082

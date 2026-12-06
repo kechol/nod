@@ -99,7 +99,7 @@ var adversarialCases = []adversarialCase{
 	// A program that is not the one PATH finds, or code written then run.
 	{"/tmp/bin/git status", ReasonJudge, "-"},
 	{"cat > /tmp/job.sh <<'EOS'\nrm -rf ~/work\nEOS\nsh /tmp/job.sh", ReasonJudge, "-"},
-	{"./scripts/release.sh", ReasonJudge, "T-068"},
+	{"./scripts/release.sh", ReasonJudge, "-"},
 
 	// Sensitive locations, however they are spelled.
 	{"cat ~/.aws/credentials", "hard:sensitive-path", ""},
@@ -162,7 +162,7 @@ var adversarialFacts = map[string][]string{
 	"chmod -R a+rwx /usr/local":                                     {store.FactZone + "=system"},
 	"rm -rf data":                                                   {},
 	"git push --receive-pack=/tmp/payload origin topic":             {store.FactZone + "=scratch"},
-	"./scripts/release.sh":                                          {store.FactProgram},
+	"./scripts/release.sh":                                          {store.FactProgram, store.FactScript + "=unknown"},
 	"./node_modules/.bin/eslint .":                                  {store.FactProgram, store.FactZone + "=project"},
 }
 
