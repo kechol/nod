@@ -94,7 +94,7 @@ func (s *Session) ReviewAllows(evs *store.Events) error {
 		if t, err := time.Parse(time.RFC3339Nano, r.TS); err == nil {
 			at = t.Local().Format("2006-01-02 15:04")
 		}
-		fmt.Fprintf(s.Out, "  %d. %s  %s\n", i+1, at, s.esc(learn.CommandText(r)))
+		fmt.Fprintf(s.Out, "  %d. %s  %s\n", i+1, s.esc(at), s.esc(learn.CommandText(r)))
 	}
 	if older > 0 {
 		fmt.Fprintf(s.Out, "  (%d older automatic allows not shown)\n", older)
