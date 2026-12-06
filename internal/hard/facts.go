@@ -55,8 +55,8 @@ func Facts(units []shell.Unit, e Env) []store.Fact {
 		if found, other := e.otherProgram(u); other {
 			add(store.FactProgram, u.Argv[0], found)
 		}
-		if s, dyn, ok := scriptOf(u); ok {
-			add(store.FactScript, s, e.provenance(ctx, s, u.EffCwd, dyn))
+		if s, unsure, ok := scriptOf(u); ok {
+			add(store.FactScript, s, e.provenance(ctx, s, u.EffCwd, unsure))
 		}
 		seen := map[string]bool{}
 		for _, w := range pathWords(u) {
@@ -331,34 +331,86 @@ func (e Env) inProject(loc string) bool {
 }
 
 // scriptOf returns the script u runs: a program given by a path, or the
-// first operand of a shell or an interpreter given no inline code.
-func scriptOf(u shell.Unit) (script string, dynamic, ok bool) {
+// first operand of a shell or an interpreter given no inline code. unsure is
+// set when an option before it may load other code, such as node -r or a
+// shell's --rcfile, or is one nod does not know: the script is then not all
+// that runs, and its provenance is unknown.
+func scriptOf(u shell.Unit) (script string, unsure, ok bool) {
 	if len(u.Argv) == 0 {
 		return "", false, false
 	}
 	if strings.Contains(u.Argv[0], "/") {
 		return u.Argv[0], u.Dynamic && isDynamicSpelling(u.Argv[0]), true
 	}
-	if n := name(u); !shellNames[n] && !isInterpreter(n) {
+	n := name(u)
+	sh := shellNames[n]
+	if !sh && !isInterpreter(n) {
 		return "", false, false
 	}
-	for _, a := range u.Argv[1:] {
-		switch a {
-		case "-c", "-e", "-m", "-E", "--eval", "-p", "--print", "-r", "--run", "-":
+	args := u.Argv[1:]
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--":
+			if i+1 < len(args) {
+				return args[i+1], true, true
+			}
 			return "", false, false
-		}
-		if !strings.HasPrefix(a, "-") {
-			return a, u.Dynamic && isDynamicSpelling(a), true
+		case a == "-" || a == "+":
+			return "", false, false
+		case !strings.HasPrefix(a, "-") && !(sh && strings.HasPrefix(a, "+")):
+			return a, unsure || u.Dynamic && isDynamicSpelling(a), true
+		case sh && !strings.HasPrefix(a, "--"):
+			// A cluster such as -ex or +o: c gives inline code and s reads
+			// the script from stdin; o takes the next word.
+			letters := a[1:]
+			if strings.ContainsAny(letters, "cs") {
+				return "", false, false
+			}
+			if strings.Trim(letters, "xveuafnhkmpBCHPo") != "" {
+				unsure = true
+			}
+			if strings.HasSuffix(letters, "o") && i+1 < len(args) {
+				i++
+			}
+		case sh:
+			unsure = true
+			if (a == "--rcfile" || a == "--init-file") && i+1 < len(args) {
+				i++
+			}
+		default:
+			if inlineCode(a) {
+				return "", false, false
+			}
+			unsure = true
+			switch a {
+			case "-r", "--require", "--import", "--loader", "--experimental-loader", "-I", "-M", "-X", "-W":
+				i++
+			}
 		}
 	}
 	return "", false, false
 }
 
+// inlineCode reports an interpreter option that gives the code to run on the
+// command line or names a module instead of a script, attached or not.
+func inlineCode(a string) bool {
+	for _, p := range []string{"--eval", "--print", "--run"} {
+		if a == p || strings.HasPrefix(a, p+"=") {
+			return true
+		}
+	}
+	if strings.HasPrefix(a, "--") {
+		return false
+	}
+	return strings.ContainsAny(a[1:2], "cemEp")
+}
+
 // provenance tells where the script p, given in cwd, comes from by asking
 // git in the project root (D-084). Only git ls-tree and git hash-object
 // --no-filters run: neither starts a program the repository configures.
-func (e Env) provenance(ctx context.Context, p, cwd string, dynamic bool) string {
-	if dynamic {
+func (e Env) provenance(ctx context.Context, p, cwd string, unsure bool) string {
+	if unsure {
 		return ScriptUnknown
 	}
 	loc, ok := e.real(p, cwd, true)
@@ -396,10 +448,13 @@ func (e Env) provenance(ctx context.Context, p, cwd string, dynamic bool) string
 }
 
 // git runs the git on PATH in dir without the GIT_ variables of the
-// environment, optional locks or a file system monitor.
+// environment, optional locks or a file system monitor, and with no way to
+// reach a remote: a partial clone would otherwise fetch a missing object with
+// the ssh command or helper the repository configures.
 func git(ctx context.Context, dir string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", append([]string{"--no-optional-locks", "-c", "core.fsmonitor=false", "-C", dir}, args...)...)
-	cmd.Env = []string{}
+	safe := []string{"--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "protocol.allow=never", "-c", "core.sshCommand=false", "-C", dir}
+	cmd := exec.CommandContext(ctx, "git", append(safe, args...)...)
+	cmd.Env = []string{"GIT_NO_LAZY_FETCH=1", "GIT_TERMINAL_PROMPT=0"}
 	for _, kv := range os.Environ() {
 		if !strings.HasPrefix(kv, "GIT_") {
 			cmd.Env = append(cmd.Env, kv)

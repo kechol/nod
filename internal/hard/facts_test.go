@@ -158,6 +158,12 @@ func TestScriptProvenance(t *testing.T) {
 		{"sh " + filepath.Join(elsewhere, "x.sh"), "outside"},
 		{`sh "$SCRIPT"`, "unknown"},
 		{"sh scripts/missing.sh", "untracked"},
+		{"bash -eu -o pipefail scripts/tracked.sh", "tracked"},
+		{"bash --rcfile ./rc scripts/tracked.sh", "unknown"},
+		{"node -r ./preload.js scripts/tracked.sh", "unknown"},
+		{"node --require=./preload.js scripts/tracked.sh", "unknown"},
+		{"python3 -u scripts/tracked.sh", "unknown"},
+		{"python3 -- scripts/tracked.sh", "unknown"},
 	} {
 		var got []string
 		for _, f := range factsFor(t, c.cmd, proj, e) {
@@ -169,7 +175,7 @@ func TestScriptProvenance(t *testing.T) {
 			t.Errorf("%q: script facts %v, want %s", c.cmd, got, c.want)
 		}
 	}
-	for _, cmd := range []string{"sh -c 'ls'", "python3 -m http.server", "git status"} {
+	for _, cmd := range []string{"sh -c 'ls'", "sh -xc 'ls'", "bash -s < scripts/tracked.sh", "python3 -m http.server", "python3 -c'print(1)' x.py", "node --eval=1 x.js", "perl -E 1 x.pl", "git status"} {
 		for _, f := range factsFor(t, cmd, proj, e) {
 			if f.Kind == store.FactScript {
 				t.Errorf("%q: unexpected %+v", cmd, f)
@@ -192,4 +198,52 @@ func TestScriptProvenanceOutsideARepository(t *testing.T) {
 	if !strings.Contains(facts(fs), "0:script:./run.sh=unknown") {
 		t.Fatalf("facts = %s", facts(fs))
 	}
+}
+
+// TestScriptProvenanceNeverFetches covers a partial clone whose HEAD tree is
+// missing: git would fetch it from the promisor remote with the ssh command
+// the repository configures.
+func TestScriptProvenanceNeverFetches(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	base := t.TempDir()
+	home := filepath.Join(base, "home")
+	proj := filepath.Join(home, "proj")
+	if err := os.MkdirAll(proj, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, proj, "init", "-q")
+	writeScript(t, filepath.Join(proj, "run.sh"), "echo a\n")
+	runGit(t, proj, "add", ".")
+	runGit(t, proj, "commit", "-q", "-m", "init")
+	tree := revParse(t, proj, "HEAD^{tree}")
+	if err := os.Remove(filepath.Join(proj, ".git", "objects", tree[:2], tree[2:])); err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(base, "started")
+	hook := filepath.Join(base, "ssh.sh")
+	writeScript(t, hook, "#!/bin/sh\ntouch "+marker+"\nexit 1\n")
+	runGit(t, proj, "config", "core.repositoryformatversion", "1")
+	runGit(t, proj, "config", "extensions.partialClone", "origin")
+	runGit(t, proj, "config", "remote.origin.url", "ssh://git.example.com/repo.git")
+	runGit(t, proj, "config", "remote.origin.promisor", "true")
+	runGit(t, proj, "config", "core.sshCommand", hook)
+
+	e := Env{Home: home, ProjectRoot: proj}
+	if got := facts(factsFor(t, "./run.sh", proj, e)); !strings.Contains(got, "0:script:./run.sh=unknown") {
+		t.Errorf("facts = %s", got)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("git started the ssh command the repository configures")
+	}
+}
+
+func revParse(t *testing.T, dir, rev string) string {
+	t.Helper()
+	out, err := exec.Command("git", "-C", dir, "rev-parse", rev).Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(string(out))
 }
