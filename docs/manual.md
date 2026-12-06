@@ -2,31 +2,67 @@
 
 [日本語](manual.ja.md)
 
-How to set nod up, grow its cards and keep an eye on it. Installation is in the [README](../README.md); every
-command and option is in the [command reference](commands.md).
+How to go from installing nod to letting it answer prompts, how to grow the range it allows and how to keep an eye
+on it. The
+overview and installation are in the [README](../README.md); every command and option is in the
+[command reference](commands.md).
 
 ## Contents
 
-1. [Set up](#set-up)
-2. [Roll out in three modes](#roll-out-in-three-modes)
-3. [Keys and units](#keys-and-units)
-4. [Cards](#cards)
-5. [Reviewing](#reviewing)
-6. [Hard rules](#hard-rules)
+1. [Overview](#overview)
+2. [Get started](#get-started)
+3. [Hand prompts over step by step](#hand-prompts-over-step-by-step)
+4. [Reviewing](#reviewing)
+5. [Cards](#cards)
+6. [How nod reads a command](#how-nod-reads-a-command)
 7. [Configuration](#configuration)
 8. [Troubleshooting](#troubleshooting)
 
-## Set up
+## Overview
+
+nod is called each time Claude Code is about to show a "may I run this command?" permission prompt, and checks
+whether it may allow the call for you. It allows the call only when it can say for sure that it may, and otherwise
+shows the prompt as usual. It records how you answered each prompt, and later grows the range it may allow from
+those records.
+
+This manual uses these words:
+
+| Word | Meaning |
+|---|---|
+| unit | The smallest part nod judges. `git add . && git commit -m x` has two: `git add` and `git commit` |
+| key | The name of a kind of unit, such as `git push`, `gh pr create` or `WebFetch:example.com` |
+| card | One file per key that holds how far to allow it: what may be allowed (allow), what must always prompt (ask) and examples of past decisions |
+| judge | A small AI model that checks a call against its card and decides whether to allow it |
+| hard rule | A fixed rule built into nod. When one matches, the prompt is always shown, whatever the card or the judge says |
+| mode | How much nod may do: `record` only records, `shadow` also records what the judge would answer, `enforce` actually allows |
+| review | Going through `nod review`: looking back at automatic allows and approving card proposals |
+| flag | The mark "this was wrong" that you put on an automatic allow in a review |
+
+When a prompt is about to come up, nod checks the call in this order:
+
+1. It splits the call into units and gives each unit its key.
+2. If a hard rule matches any unit, the prompt is shown.
+3. If any key has no card, the prompt is shown.
+4. The judge allows the call only when it answers that every unit clearly matches an allow rule of its card.
+   Otherwise the prompt is shown.
+
+nod actually allows a call only when the mode is `enforce`. In `record` and `shadow`, every prompt is shown as usual.
+
+## Get started
+
+Installation is in the [quick start of the README](../README.md#quick-start).
 
 1. Run `nod init`. It creates `~/.claude/nod/` with a `config.yaml` in `record` mode and prints a snippet.
 2. Merge the snippet into `~/.claude/settings.json` yourself; nod never edits it:
    - the `hooks` entries for PermissionRequest, PostToolUse, PostToolUseFailure, Stop and SessionEnd, all running
      `nod hook`;
    - the `permissions.deny` entries `Edit(~/.claude/nod/**)`, `Write(~/.claude/nod/**)` and
-     `Read(~/.claude/nod/**)`. Add them: without them, the agent nod judges could rewrite its own cards.
+     `Read(~/.claude/nod/**)`. Add them: without them, the agent nod judges could rewrite the cards that judge it.
 3. Start a new Claude Code session. Hooks take effect only in sessions started after the change.
 
-To use the judge and learning, pick a backend in `config.yaml`:
+Every prompt then adds a line to `nod log`. To see how nod would handle a command, run `nod explain 'the command'`.
+
+`shadow` and `enforce` use the judge and `nod review` uses the learning model, so pick a backend in `config.yaml`:
 
 - `backend: claude` (the default) runs your own `claude -p`, signed in with your plan, with your tools, MCP
   servers, settings, CLAUDE.md and hooks turned off.
@@ -35,13 +71,13 @@ To use the judge and learning, pick a backend in `config.yaml`:
 
 `record` mode calls no model and needs neither.
 
-## Roll out in three modes
+## Hand prompts over step by step
 
 Set `mode` in `~/.claude/nod/config.yaml`. It applies to the next hook run; no restart is needed.
 
 | mode | What nod does |
 |---|---|
-| `record` | Records prompts and your answers. Never answers a prompt and calls no model |
+| `record` (default) | Records prompts and your answers. Never answers a prompt and calls no model |
 | `shadow` | Also asks the judge and records what it would have done, but still lets every prompt through |
 | `enforce` | Allows the calls the judge allows; everything else prompts as usual |
 
@@ -55,26 +91,22 @@ A suggested path:
 4. **enforce.** Run `nod review` now and then. It starts by listing the automatic allows since the last review;
    name the wrong ones and their cards get an ask example at once.
 
-When Claude Code's permission mode is `plan`, nod always lets the prompt through.
+When Claude Code's permission mode is `plan`, nod always lets the prompt through, whatever the mode.
 
-## Keys and units
+## Reviewing
 
-nod splits each call into **units** and names each unit by a **key**; cards are per key.
+`nod review` is the one command for looking back and learning. Run it every few days.
 
-- A Bash command is parsed, and every simple command in it is a unit: `git add . && git commit -m x` has the units
-  `git add` and `git commit`. Every unit must be allowed for the call to be allowed.
-- The key is the command name, plus subcommand words for the CLIs in the built-in table (`git push`,
-  `gh pr create`, `docker compose up`); options are skipped. Wrappers such as `env`, `timeout` and `nohup` are
-  stripped.
-- `cd`, `echo`, `printf`, `pwd`, `test`, `[`, `true`, `false`, `export` and `:` need no card. A call made only of them
-  falls through.
-- WebFetch is keyed by host (`WebFetch:example.com`), and MCP tools by server and tool
-  (`mcp:github/create_issue`). Other tools are recorded only.
-- `if`, `for`, `while`, `case`, function definitions and extended glob patterns such as `!(x)` or `*(...)` (a zsh glob
-  qualifier can run a command) are not supported: such a call always prompts.
+1. **Wrong allows.** It lists the automatic allows since the last review, numbered. Type the numbers of the ones
+   that should not have been allowed (`2 5`), or press Enter for none. For each, give a short reason; it becomes an
+   ask example on the card. Press Ctrl-D to stop and see the same list next time.
+2. **Learning.** It turns new answers and flags into card proposals with an AI model for learning. Allow rules are kept
+   to the narrowest wording that explains what you allowed. Add `--no-learn` to skip this step.
+3. **Proposals.** For each proposal it shows the diff against the current card and the examples behind it.
+   Answer `a` to approve, `e` to edit it first, `s` to keep it for later or `r` to reject it. A rejected proposal is
+   never made again from the same examples.
 
-To see the units and keys of a command, run `nod explain 'the command'`. To change how a CLI is keyed, see `keys`
-under [Configuration](#configuration).
+Nothing that widens an allow takes effect until you approve it.
 
 ## Cards
 
@@ -119,22 +151,28 @@ updated_at: 2026-11-22
 
 Keeping `~/.claude/nod/cards/` in git is a good way to see how cards change; nod does not run git.
 
-## Reviewing
+## How nod reads a command
 
-`nod review` is the one command for looking back and learning. Run it every few days.
+This helps when you want to know why a call prompted, or when you write the rules of a card.
 
-1. **Wrong allows.** It lists the automatic allows since the last review, numbered. Type the numbers of the ones
-   that should not have been allowed (`2 5`), or press Enter for none. For each, give a short reason; it becomes an
-   ask example on the card. Press Ctrl-D to stop and see the same list next time.
-2. **Learning.** It turns new answers and flags into card proposals with the learning model. Allow rules are kept
-   to the narrowest wording that explains what you allowed. Add `--no-learn` to skip this step.
-3. **Proposals.** For each proposal it shows the diff against the current card and the examples behind it.
-   Answer `a` to approve, `e` to edit it first, `s` to keep it for later or `r` to reject it. A rejected proposal is
-   never made again from the same examples.
+### Keys and units
 
-Nothing that widens an allow takes effect until you approve it.
+- A Bash command is parsed, and every simple command in it is a unit: `git add . && git commit -m x` has the units
+  `git add` and `git commit`. Every unit must be allowed for the call to be allowed.
+- The key is the command name, plus subcommand words for the CLIs in the built-in table (`git push`,
+  `gh pr create`, `docker compose up`); options are skipped. Wrappers such as `env`, `timeout` and `nohup`, which run
+  another command, are stripped, and the key comes from the command inside.
+- `cd`, `echo`, `printf`, `pwd`, `test`, `[`, `true`, `false`, `export` and `:` need no card. A call made only of them
+  falls through.
+- WebFetch is keyed by host (`WebFetch:example.com`), and MCP tools by server and tool
+  (`mcp:github/create_issue`). Other tools are recorded only.
+- `if`, `for`, `while`, `case`, function definitions and extended glob patterns such as `!(x)` or `*(...)` (a zsh glob
+  qualifier can run a command) are not supported: such a call always prompts.
 
-## Hard rules
+To see the units and keys of a command, run `nod explain 'the command'`. To change how a CLI is keyed, see `keys`
+under [Configuration](#configuration).
+
+### Hard rules
 
 Hard rules run before cards and the judge, always prompt, and cannot be overridden by a card. The built-in ones
 catch:
@@ -165,6 +203,33 @@ hard:
 
 A hard rule only sends the call to the normal prompt. To refuse an operation outright, put it in Claude Code's
 `permissions.deny`.
+
+### What the judge receives
+
+The judge receives only:
+
+- the full command and the units nod split it into (key, arguments, redirections, the names of prefix environment
+  variables and so on);
+- the card of each unit (`allow`, `ask`, `notes`, `examples`);
+- the working directory, the project root and the current branch;
+- your recent messages (3 by default, up to 500 characters each);
+- the facts nod observed about each Bash unit.
+
+The facts are:
+
+- where each path in the arguments points: scratch (temporary directories), the project, home, a sensitive location
+  (the `sensitive-path` locations, `.git`, shell startup files and the like), the system, or unknown;
+- a program given by a path that is not the one `PATH` finds;
+- where a script the unit runs comes from: unchanged since the last commit, changed, not tracked by git, outside the
+  project, or unknown;
+- a path that an earlier unit of the same command writes;
+- options and environment variable names that neither the card's allow examples nor the requests you allowed before
+  for that key used.
+
+A fact never makes a call prompt on its own. The judge does not count a unit as clearly matching an allow rule when
+its facts reach beyond what that rule and the allow examples cover.
+
+Tool output, file contents and assistant messages are never given to the judge.
 
 ## Configuration
 

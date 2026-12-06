@@ -2,89 +2,94 @@
 
 [日本語](README.ja.md)
 
-nod is a [Claude Code](https://claude.com/claude-code) PermissionRequest hook that answers the permission prompts you would have allowed anyway, **only within the range you have already judged**.
+nod answers Claude Code's "may I run this command?" permission prompts for you. It answers only when you allowed the same kind of operation before and this call stays within that range. Otherwise you see the prompt as usual.
 
-It handles only the prompts that got past `permissions.allow` and Auto Mode. For each command it keeps a card of rules grown from your own past decisions, and an LLM judge allows a call only when it clearly matches a card. Anything else, and any error, falls through to the normal prompt.
+nod runs as a Claude Code hook (a command Claude Code calls at set points). It handles only the prompts that got past Claude Code's allow list (`permissions.allow`) and Auto Mode and would reach you.
 
 - Claude Code only, on macOS and Linux, as a single Go binary.
 - Not a security boundary: when nod breaks, the worst that happens is that you see a prompt.
 
+## Why use it
+
+- **Stop answering the same kind of prompt again and again.** If you allow every `git push` to a work branch, nod
+  allows that kind of push for you.
+- **You decide how far it goes.** A kind of command you never judged always prompts. The range nod allows grows only
+  when you approve a proposal from nod.
+- **Roll it out gradually.** At first nod only records the prompts and your answers. You check what nod would have
+  answered before you let it answer.
+
+## Quick start
+
+1. Install nod.
+
+   ```sh
+   brew install --cask kechol/tap/nod
+   # or
+   go install github.com/kechol/nod/cmd/nod@latest
+   ```
+
+   You can also download an archive for your platform from the [releases](https://github.com/kechol/nod/releases) and check it against `checksums.txt`.
+
+2. Set nod up.
+
+   ```sh
+   nod init
+   ```
+
+   This creates nod's data directory `~/.claude/nod/` and its configuration file `config.yaml`, starting in the mode
+   that only records (`record`). It then prints what to add to Claude Code's settings file `~/.claude/settings.json`.
+
+3. Add what it printed to `~/.claude/settings.json` yourself; nod never edits your Claude Code settings:
+   - the `hooks` entries that call `nod hook` at five points: PermissionRequest, PostToolUse, PostToolUseFailure, Stop
+     and SessionEnd;
+   - the `permissions.deny` entries `Edit(~/.claude/nod/**)`, `Write(~/.claude/nod/**)` and `Read(~/.claude/nod/**)`.
+     **Add them.** nod's data holds the rules it decides with; without these entries, the Claude Code agent that nod
+     judges could rewrite those rules itself.
+
+4. Start a new Claude Code session. The hooks take effect in sessions started after the change. At this stage nod only records the prompts and your answers.
+
+5. After a week or two of normal work, run `nod review`. From the answers it recorded, it proposes how far to allow
+   each kind of command; approve the proposals you agree with. How to check nod's answers and then let it answer is
+   in the [user manual](docs/manual.md).
+
+nod calls an AI model (Claude) to decide whether to allow a call and to write proposals. Choose how it calls the model
+with `backend` in `config.yaml`. While nod only records, you need neither.
+
+- `backend: claude` (the default): the `claude` command on `PATH`, signed in with your own Claude plan. nod runs `claude -p` with your tools, MCP servers, settings, CLAUDE.md and hooks turned off. nod never reads or stores your plan's credentials.
+- `backend: api`: an Anthropic API key in `NOD_ANTHROPIC_API_KEY` (or `ANTHROPIC_API_KEY`) in the environment Claude Code runs hooks in.
+
 ## How it works
 
-1. **Record.** Every prompt that reaches you is recorded with how you answered it: allowed, denied, or denied with a reason.
-2. **Learn.** `nod review` turns your answers into proposed changes to the card of each command key (`git push`, `gh pr create`, `WebFetch:example.com`, and so on). Allow rules are kept to the narrowest wording that explains what you allowed.
-3. **Review.** It then shows each proposal with the examples behind it. Nothing that widens an allow takes effect until you approve it.
-4. **Judge.** When a prompt comes up for a command whose card has allow rules, a small model checks the call against the card, your recent messages and the card's examples, and either allows it or lets the prompt through.
+nod uses these words:
 
-A command with several parts (`git add . && git commit -m … && git push`) is split into units, and every unit must be allowed. Deterministic hard rules (`sudo`, piping into a shell, `eval`, a recursive `rm` outside the project, force pushes to `main`, arguments that touch `~/.ssh` or `~/.claude`, and others) run first and always prompt; cards and the judge cannot override them.
-
-## Requirements
-
-- Claude Code.
-- For the judge and learning, one of:
-  - `backend: claude` (the default): the `claude` command on `PATH`, signed in with your own Claude plan. nod runs `claude -p` with your tools, MCP servers, settings, CLAUDE.md and hooks turned off. nod never reads or stores your plan's credentials.
-  - `backend: api`: an Anthropic API key in `NOD_ANTHROPIC_API_KEY` (or `ANTHROPIC_API_KEY`) in the environment Claude Code runs hooks in.
-
-`record` mode calls no model and needs neither.
-
-## Install
-
-With Homebrew:
-
-```sh
-brew install --cask kechol/tap/nod
-```
-
-With Go:
-
-```sh
-go install github.com/kechol/nod/cmd/nod@latest
-```
-
-Or download an archive for your platform from the [releases](https://github.com/kechol/nod/releases) and check it against `checksums.txt`.
-
-## Set up
-
-```sh
-nod init
-```
-
-This creates `~/.claude/nod/` with a `config.yaml` in `record` mode and prints a snippet for `~/.claude/settings.json`. Add it yourself; nod never edits your Claude Code settings:
-
-- the `hooks` entries for PermissionRequest, PostToolUse, PostToolUseFailure, Stop and SessionEnd, all running `nod hook`;
-- the `permissions.deny` entries `Edit(~/.claude/nod/**)`, `Write(~/.claude/nod/**)` and `Read(~/.claude/nod/**)`. **Add them.** Without them, the agent nod judges could rewrite its own cards.
-
-The hooks take effect in Claude Code sessions started after the change.
-
-## Roll out in three modes
-
-Set `mode` in `~/.claude/nod/config.yaml`:
-
-| mode | What nod does |
+| Word | Meaning |
 |---|---|
-| `record` (default) | Records prompts and your answers. Never answers a prompt and calls no model |
-| `shadow` | Also asks the judge, records what it would have done, and still lets every prompt through |
-| `enforce` | Allows the calls the judge allows; everything else prompts as usual |
+| key | The name of a kind of command, such as `git push`, `gh pr create` or `WebFetch:example.com` |
+| card | One file per key that holds how far to allow it: what may be allowed (allow), what must always prompt (ask) and examples of past decisions. Only your own actions change it: approving a proposal, denying with a reason, marking an allow as wrong in a review, or editing with `nod card edit` |
+| judge | A small AI model that checks a call against its card and decides whether to allow it |
+| hard rule | A fixed rule built into nod. When one matches, such as `sudo`, the prompt is always shown, whatever the card or the judge says |
+| review | Going through `nod review`: looking back at automatic allows and approving card proposals |
 
-Start in `record`, build cards with `nod review`, check the judge in `shadow`, then switch to `enforce`. The
-[user manual](docs/manual.md) walks through each step.
+nod works in four steps:
 
-When Claude Code's permission mode is `plan`, nod always lets the prompt through.
+1. **Record.** Every prompt that reaches you is recorded with how you answered it: allowed, denied, or denied with a reason.
+2. **Learn.** `nod review` turns your recorded answers into proposed changes to the card of each key. Allow rules are kept to the narrowest wording that explains what you allowed.
+3. **Review.** It then shows each proposal with the examples behind it. Nothing that widens an allow takes effect until you approve it.
+4. **Judge.** When a prompt is about to come up for a command whose card has allow rules, the judge checks the call against the card, your recent messages and the card's examples, and either allows it or lets the prompt through.
 
-## Commands
-
-`nod init`, `nod log`, `nod stats`, `nod explain`, `nod review`, `nod card edit`, `nod gc` and `nod version`.
-Their options and output are in the [command reference](docs/commands.md).
+A command with several parts (`git add . && git commit -m … && git push`) is split into its commands, and every one
+must be allowed. Hard rules run before the judge. Examples are `sudo`, piping into a shell, `eval`, a recursive `rm`
+outside the project, force pushes to `main` and arguments that touch `~/.ssh` or `~/.claude`.
 
 ## Safety model and limits
 
 - **A key without a card always prompts.** The judge never allows a command on general knowledge.
 - **The judge can only allow or let the prompt through.** Its worst mistake is an allow within what a card already allows. nod checks that every allow names an existing allow rule of the card.
 - **Hard rules come first** and are plain Go code that cards, learning and the judge cannot change.
-- **Widening needs you.** Learning only proposes; allow rules change when you approve them. Denials with a reason and allows you flag in `nod review` tighten a card at once.
+- **Widening needs you.** Learning only proposes; allow rules change when you approve them. Denials with a reason and allows you mark as wrong in `nod review` tighten a card at once.
 - **The model sees only the command, where it runs (directory, project root and branch), what nod observed about its paths, programs, options and environment variable names, your own recent messages and the cards.** Tool output, file contents and assistant messages are never sent, which limits prompt injection through them. Instructions hidden in text you pasted yourself can still reach it.
-- **Failures fall through.** Errors, timeouts, unparsable commands and an unreachable backend all leave the normal prompt in place.
-- **Self-modification.** Commands that touch `~/.claude` always prompt, the `permissions.deny` entries above keep file tools out of nod's data, and `nod stats` and `nod review` warn when cards or `config.yaml` changed outside nod.
+- **Failures fall through.** Errors, timeouts, unparsable commands and a model nod cannot reach all leave the normal prompt in place.
+- **Self-modification.** Commands that touch `~/.claude` always prompt, the `permissions.deny` entries from the quick start keep file tools out of nod's data, and `nod stats` and `nod review` warn when cards or `config.yaml` changed outside nod.
 
 Limits:
 
@@ -104,9 +109,10 @@ With `backend: claude`, the judge and learning send the command, where it runs, 
 
 ## Documentation
 
-- [User manual](docs/manual.md): set-up, modes, cards, review, hard rules, every `config.yaml` setting and
-  troubleshooting.
-- [Command reference](docs/commands.md): every command and option.
+- [User manual](docs/manual.md): getting started, moving from recording to letting nod answer, review, cards, how nod reads a command,
+  every `config.yaml` setting and troubleshooting.
+- [Command reference](docs/commands.md): the options and output of `nod init`, `nod log`, `nod stats`, `nod explain`,
+  `nod review`, `nod card edit`, `nod gc` and `nod version`.
 - [Design spec](docs/spec.md): what nod judges and records, and why.
 - [Internal architecture](docs/architecture.md) and [CONTRIBUTING.md](CONTRIBUTING.md): for changing nod.
 

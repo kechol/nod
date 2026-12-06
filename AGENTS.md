@@ -18,7 +18,7 @@ commits are linked by IDs such as `T-012` and `D-003`.
 | `docs/spec.md` | Design spec: hook interface, normalization, judging flow, data layout and safety. Read before changing behavior | yes |
 | `docs/architecture.md` | Internal architecture: packages, dependency direction, how a hook event and `nod review` move through the code | yes |
 | `docs/commands.md` | Command reference: every command, flag, output and exit status | yes |
-| `docs/manual.md` | User manual: set-up, modes, keys, cards, review, hard rules, configuration and troubleshooting (`docs/manual.ja.md` is its Japanese translation) | yes |
+| `docs/manual.md` | User manual: overview, getting started, modes, review, cards, how nod reads a command (keys, hard rules, what the judge receives), configuration and troubleshooting (`docs/manual.ja.md` is its Japanese translation) | yes |
 | `docs/decisions.md` | Decisions (`D-NNN`) | yes |
 | `docs/glossary.md` | Terms and their names in code | yes |
 | `docs/backlog.md` | Tasks (`T-NNN`) | no, maintainer-local |
