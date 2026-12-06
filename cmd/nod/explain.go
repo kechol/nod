@@ -95,15 +95,11 @@ func runExplain(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 			p("  %s (%s): %s", m.Rule, where, m.Detail)
 		}
 		for _, m := range ev.Config {
-			kind := "ask"
-			if m.Deny {
-				kind = "deny"
-			}
 			where := fmt.Sprintf("unit %d", m.Unit+1)
 			if m.Unit < 0 {
 				where = "whole command"
 			}
-			p("  %s (%s, %s): %s", m.Rule, kind, where, m.Detail)
+			p("  %s (configured, %s): %s", m.Rule, where, m.Detail)
 		}
 	}
 	fmt.Fprintln(stdout)

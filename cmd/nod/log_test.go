@@ -50,7 +50,7 @@ func logFixture(t *testing.T) {
 		testRequest("R2", "2026-11-30T09:01:00.000Z", "fallthrough", "record", "make"),
 		testOutcome("O1", "R1", "user_allowed", nil),
 		testRequest("R3", "2026-11-30T09:02:00.000Z", "allow", "judge_allow", "git push", "make"),
-		testRequest("R4", "2026-11-30T09:03:00.000Z", "deny", "hard:no-npm-publish", "npm"),
+		testRequest("R4", "2026-11-30T09:03:00.000Z", "fallthrough", "hard:no-npm-publish", "npm"),
 		&store.Request{Type: store.TypeRequest, ID: "R5", TS: "2026-11-30T09:04:00.000Z", ToolName: "WebFetch", Decision: "fallthrough", Reason: "record"},
 		testOutcome("O2", "R4", "user_denied", &denyReason),
 	)
@@ -80,7 +80,7 @@ func TestLogListsRequestsWithOutcomes(t *testing.T) {
 		{"2026-11-30 09:00:00", "R1", "git push", "fallthrough", "no_card:git push", "user_allowed"},
 		{"2026-11-30 09:01:00", "R2", "make", "fallthrough", "record", "(pending)"},
 		{"2026-11-30 09:02:00", "R3", "git push, make", "allow", "judge_allow", "(pending)"},
-		{"2026-11-30 09:03:00", "R4", "npm", "deny", "hard:no-npm-publish", "user_denied: use a new branch"},
+		{"2026-11-30 09:03:00", "R4", "npm", "fallthrough", "hard:no-npm-publish", "user_denied: use a new branch"},
 		{"2026-11-30 09:04:00", "R5", "WebFetch", "fallthrough", "record", "(pending)"},
 	}
 	for i, cols := range want {
@@ -114,7 +114,7 @@ func TestLogFilters(t *testing.T) {
 	if got := ids(logRows(t, "--key", "git push")); got != "R1,R3" {
 		t.Errorf("--key git push: %s", got)
 	}
-	if got := ids(logRows(t, "--decision", "fallthrough")); got != "R1,R2,R5" {
+	if got := ids(logRows(t, "--decision", "fallthrough")); got != "R1,R2,R4,R5" {
 		t.Errorf("--decision fallthrough: %s", got)
 	}
 	if got := ids(logRows(t, "--key", "make", "--decision", "allow")); got != "R3" {
@@ -179,5 +179,13 @@ func TestPrintable(t *testing.T) {
 		if got := printable(in); got != want {
 			t.Errorf("printable(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestLogRejectsDenyDecision(t *testing.T) {
+	isolateHome(t)
+	_, errOut, code := runCLI(t, "", "log", "--decision", "deny")
+	if code != 2 || !strings.Contains(errOut, `unknown decision "deny"`) {
+		t.Fatalf("code = %d, stderr = %q", code, errOut)
 	}
 }

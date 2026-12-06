@@ -39,7 +39,7 @@ func TestStatsOutput(t *testing.T) {
 	}
 	for _, want := range []string{
 		"Requests: 3 (all time)",
-		"Decisions: allow 0, deny 0, fallthrough 3",
+		"Decisions: allow 0, fallthrough 3",
 		"Outcomes: user allowed 1, user denied 1, unknown 0, pending 1",
 		"  hard:privilege  1",
 		"  default  3",
@@ -51,13 +51,13 @@ func TestStatsOutput(t *testing.T) {
 	row := func(out, key string) []string {
 		for _, line := range strings.Split(out, "\n") {
 			f := strings.Fields(line)
-			if len(f) > 0 && strings.HasPrefix(strings.TrimSpace(line), key+" ") && len(f) >= 9 {
-				return f[len(f)-8:]
+			if len(f) > 0 && strings.HasPrefix(strings.TrimSpace(line), key+" ") && len(f) >= 8 {
+				return f[len(f)-7:]
 			}
 		}
 		return nil
 	}
-	if got := strings.Join(row(out, "git push"), " "); got != "2 0 0 2 1 0 0 1" {
+	if got := strings.Join(row(out, "git push"), " "); got != "2 0 2 1 0 0 1" {
 		t.Errorf("git push row = %q\n%s", got, out)
 	}
 
@@ -65,7 +65,7 @@ func TestStatsOutput(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "Requests: 2 (since 2026-11-23 00:00)") {
 		t.Fatalf("--since 7d:\n%s", out)
 	}
-	if got := strings.Join(row(out, "git push"), " "); got != "1 0 0 1 0 0 0 1" {
+	if got := strings.Join(row(out, "git push"), " "); got != "1 0 1 0 0 0 1" {
 		t.Errorf("git push row since 7d = %q", got)
 	}
 }

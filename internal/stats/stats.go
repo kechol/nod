@@ -21,7 +21,6 @@ const shadowAllow = "shadow_allow"
 type Counts struct {
 	Requests    int
 	Allow       int // automatic allow by nod
-	Deny        int
 	Fallthrough int
 	UserAllowed int
 	UserDenied  int
@@ -34,8 +33,6 @@ func (c *Counts) add(r *store.Request, o *store.Outcome) {
 	switch r.Decision {
 	case store.DecisionAllow:
 		c.Allow++
-	case store.DecisionDeny:
-		c.Deny++
 	default:
 		c.Fallthrough++
 	}

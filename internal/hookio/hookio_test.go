@@ -173,17 +173,8 @@ func TestAllowOutput(t *testing.T) {
 	}
 }
 
-func TestDenyOutput(t *testing.T) {
-	r := &recorder{decision: &Decision{Behavior: BehaviorDeny, Message: "Publishing is done by a human <ops>"}}
-	out, errs := runHook(t, r, samplePermissionRequest)
-	want := `{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"Publishing is done by a human <ops>"}}}` + "\n"
-	if out != want || len(errs) != 0 {
-		t.Fatalf("stdout = %q, errors = %v", out, errs)
-	}
-}
-
 func TestInvalidDecisionFallsThrough(t *testing.T) {
-	for _, d := range []*Decision{{Behavior: "ask"}, {Behavior: BehaviorDeny}, {Behavior: BehaviorAllow, Message: "x"}} {
+	for _, d := range []*Decision{{Behavior: "ask"}, {Behavior: "deny"}} {
 		r := &recorder{decision: d}
 		out, errs := runHook(t, r, samplePermissionRequest)
 		if out != "" || len(errs) != 1 {

@@ -77,7 +77,7 @@ func printReport(w io.Writer, rep *stats.Report) {
 	}
 	t := rep.Total
 	p("Requests: %d (%s)", t.Requests, window)
-	p("Decisions: allow %d, deny %d, fallthrough %d", t.Allow, t.Deny, t.Fallthrough)
+	p("Decisions: allow %d, fallthrough %d", t.Allow, t.Fallthrough)
 	p("Outcomes: user allowed %d, user denied %d, unknown %d, pending %d", t.UserAllowed, t.UserDenied, t.Unknown, t.Pending)
 	p("Automation rate: %s (automatic allows / requests)", rate(rep.AutomationRate()))
 
@@ -99,9 +99,9 @@ func printReport(w io.Writer, rep *stats.Report) {
 	p("")
 	p("By key:")
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "  KEY\tREQUESTS\tALLOW\tDENY\tFALLTHROUGH\tUSER ALLOWED\tUSER DENIED\tUNKNOWN\tPENDING")
+	fmt.Fprintln(tw, "  KEY\tREQUESTS\tALLOW\tFALLTHROUGH\tUSER ALLOWED\tUSER DENIED\tUNKNOWN\tPENDING")
 	for _, k := range rep.Keys {
-		fmt.Fprintf(tw, "  %s\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\n", printable(k.Key), k.Requests, k.Allow, k.Deny, k.Fallthrough, k.UserAllowed, k.UserDenied, k.Unknown, k.Pending)
+		fmt.Fprintf(tw, "  %s\t%d\t%d\t%d\t%d\t%d\t%d\t%d\n", printable(k.Key), k.Requests, k.Allow, k.Fallthrough, k.UserAllowed, k.UserDenied, k.Unknown, k.Pending)
 	}
 	tw.Flush()
 }

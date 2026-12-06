@@ -146,12 +146,12 @@ Result: fallthrough (trivial)
 
 func TestExplainConfiguredRule(t *testing.T) {
 	dataDir := isolateHome(t)
-	writeConfig(t, dataDir, "hard:\n  deny:\n    - { id: no-npm-publish, key: \"npm publish\", message: \"humans publish\" }\n")
+	writeConfig(t, dataDir, "hard:\n  ask:\n    - { id: no-npm-publish, key: \"npm publish\" }\n")
 	out, _, code := runCLI(t, "", "explain", "--cwd", "/work/app", "npm publish")
 	if code != 0 {
 		t.Fatalf("code = %d", code)
 	}
-	for _, want := range []string{"no-npm-publish (deny, unit 1): npm publish", "Result: fallthrough (hard:no-npm-publish)"} {
+	for _, want := range []string{"no-npm-publish (configured, unit 1): npm publish", "Result: fallthrough (hard:no-npm-publish)"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}

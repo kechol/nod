@@ -80,7 +80,6 @@ const (
 	cardRmAsk    = "key: rm\nask:\n  - Always ask\n"
 	judgedCmd    = "git push origin feat && make test"
 	allowOutput  = `{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}` + "\n"
-	denyOutput   = `{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"humans publish"}}}` + "\n"
 )
 
 type flowCase struct {
@@ -105,8 +104,7 @@ func TestFlowModesAndResults(t *testing.T) {
 	oneCall := map[string]int32{"record": 0, "shadow": 1, "enforce": 1}
 	cases := []flowCase{
 		{"hard rule ask", "sudo git push", okServer(answerAllow), same("", "fallthrough", "hard:privilege"), noCalls},
-		{"hard rule deny", "npm publish", okServer(answerAllow),
-			map[string][3]string{"record": {"", "fallthrough", "hard:no-npm-publish"}, "shadow": {"", "fallthrough", "hard:no-npm-publish"}, "enforce": {denyOutput, "deny", "hard:no-npm-publish"}}, noCalls},
+		{"configured hard rule", "npm publish", okServer(answerAllow), same("", "fallthrough", "hard:no-npm-publish"), noCalls},
 		{"no card", "git push origin feat && make lint", okServer(answerAllow), same("", "fallthrough", "no_card:make lint"), noCalls},
 		{"card asks", "git push origin feat && rm x", okServer(answerAllow), same("", "fallthrough", "card_ask:rm"), noCalls},
 		{"judge allows", judgedCmd, okServer(answerAllow),
@@ -127,7 +125,7 @@ func TestFlowModesAndResults(t *testing.T) {
 		for _, mode := range []string{"record", "shadow", "enforce"} {
 			t.Run(c.name+"/"+mode, func(t *testing.T) {
 				dataDir := isolateHome(t)
-				writeConfig(t, dataDir, "mode: "+mode+"\nbackend: api\njudge:\n  timeout_ms: 300\nhard:\n  deny:\n    - { id: no-npm-publish, key: \"npm publish\", message: \"humans publish\" }\n")
+				writeConfig(t, dataDir, "mode: "+mode+"\nbackend: api\njudge:\n  timeout_ms: 300\nhard:\n  ask:\n    - { id: no-npm-publish, key: \"npm publish\" }\n")
 				writeCard(t, dataDir, "git-push", cardGitPush)
 				writeCard(t, dataDir, "make-test", cardMakeTest)
 				writeCard(t, dataDir, "rm", cardRmAsk)

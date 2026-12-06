@@ -17,7 +17,6 @@ const (
 // Request decisions.
 const (
 	DecisionAllow       = "allow"
-	DecisionDeny        = "deny"
 	DecisionFallthrough = "fallthrough"
 )
 

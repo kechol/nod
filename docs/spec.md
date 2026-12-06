@@ -36,7 +36,7 @@
 ```
 Claude Code
  ├─ PermissionRequest ─▶ nod hook ─▶ ① normalize (AST → units + keys)
- │                                   ② hard rules → ask / deny
+ │                                   ② hard rules → ask
  │                                   ③ look up cards (ask if none)
  │                                   ④ judge (Haiku) → allow / ask
  │                                   ⑤ record the event; on ask, create a pending
@@ -87,7 +87,6 @@ Terms:
 | Decision | Output |
 |---|---|
 | allow | `{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}` |
-| deny (configured hard rules only) | Same as above with `"behavior":"deny","message":"..."` |
 | fallthrough | No output, exit 0 |
 
 - `updatedInput` and `updatedPermissions` are not used (nod neither rewrites input nor adds permanent rules).
@@ -100,9 +99,9 @@ Terms:
 |---|---|---|---|
 | `record` (default) | Not called | Always fallthrough | Collect data and check behavior |
 | `shadow` | Called | Always fallthrough (records "what enforce would do") | Measure agreement with the user's actual decisions |
-| `enforce` | Called | allow / fallthrough (deny if configured) | Production |
+| `enforce` | Called | allow / fallthrough | Production |
 
-Deny from hard rules is returned only in `enforce`. When `permission_mode` is `plan`, nod always falls through regardless of the mode.
+nod never returns deny; rules that must always refuse belong in Claude Code's `permissions.deny`. When `permission_mode` is `plan`, nod always falls through regardless of the mode.
 
 ## 5. Normalization (units and keys)
 
@@ -184,8 +183,7 @@ A command made only of trivial builtins is not judged by nod and falls through.
 0. Parse the input. permission_mode=plan → fallthrough
 1. Normalize. On failure → fallthrough(unsupported_syntax)
 2. Hard rules (all units + the whole command)
-     deny matches → deny (enforce only; fallthrough in other modes)
-     ask matches  → fallthrough(hard:<rule_id>)
+     any match → fallthrough(hard:<rule_id>)
 3. Look up the card of each non-trivial unit
      any unit without a card        → fallthrough(no_card:<key>)
      any card with an empty allow   → fallthrough(card_ask:<key>)
@@ -224,9 +222,10 @@ What `config.yaml` can add:
 hard:
   ask:
     - { id: prod-kubectl, key: "kubectl *", match: "--context[= ]prod" }   # key is a glob, match is a regular expression
-  deny:
-    - { id: no-npm-publish, key: "npm publish", message: "Publishing is done by a human" }
+    - { id: no-npm-publish, key: "npm publish" }
 ```
+
+Built-in rules are checked first, then the configured rules in the order written; the reason names the first match. A configured rule only sends the call to the normal ask. To refuse an operation outright, list it in `permissions.deny`.
 
 ### 6.2 Judge
 
@@ -488,5 +487,4 @@ keys:                        # add to or override the subcommand table
   mytool: { depth: 2, value_flags: ["--profile"] }
 hard:
   ask: []
-  deny: []
 ```

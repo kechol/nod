@@ -135,7 +135,6 @@ retention_days: 180          # 0 keeps events forever
 keys: {}                     # add to or override the subcommand table
 hard:
   ask: []
-  deny: []
 ```
 
 設計は [docs/spec.md](docs/spec.md)（英語）にあります。

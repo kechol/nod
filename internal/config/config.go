@@ -48,19 +48,17 @@ type Config struct {
 	RetentionDays   int                      `yaml:"retention_days"`
 	Keys            map[string]shell.KeySpec `yaml:"keys"`
 	Hard            struct {
-		Ask  []RuleSpec `yaml:"ask"`
-		Deny []RuleSpec `yaml:"deny"`
+		Ask []RuleSpec `yaml:"ask"`
 	} `yaml:"hard"`
 
 	rules []hard.ConfigRule
 }
 
-// RuleSpec is one entry of hard.ask or hard.deny.
+// RuleSpec is one entry of hard.ask.
 type RuleSpec struct {
-	ID      string `yaml:"id"`
-	Key     string `yaml:"key"`
-	Match   string `yaml:"match"`
-	Message string `yaml:"message"`
+	ID    string `yaml:"id"`
+	Key   string `yaml:"key"`
+	Match string `yaml:"match"`
 }
 
 // Default returns the configuration used when config.yaml is absent or
@@ -143,26 +141,21 @@ func (c *Config) validate() error {
 	}
 	seen := map[string]bool{}
 	c.rules = nil
-	for _, group := range []struct {
-		specs []RuleSpec
-		deny  bool
-	}{{c.Hard.Ask, false}, {c.Hard.Deny, true}} {
-		for _, s := range group.specs {
-			r := hard.ConfigRule{ID: s.ID, Key: s.Key, Match: s.Match, Message: s.Message, Deny: group.deny}
-			if err := r.Compile(); err != nil {
-				return err
-			}
-			if seen[r.ID] {
-				return fmt.Errorf("hard rule id %q is used twice", r.ID)
-			}
-			seen[r.ID] = true
-			c.rules = append(c.rules, r)
+	for _, s := range c.Hard.Ask {
+		r := hard.ConfigRule{ID: s.ID, Key: s.Key, Match: s.Match}
+		if err := r.Compile(); err != nil {
+			return err
 		}
+		if seen[r.ID] {
+			return fmt.Errorf("hard rule id %q is used twice", r.ID)
+		}
+		seen[r.ID] = true
+		c.rules = append(c.rules, r)
 	}
 	return nil
 }
 
-// HardRules returns the compiled hard.ask and hard.deny rules.
+// HardRules returns the compiled hard.ask rules.
 func (c *Config) HardRules() []hard.ConfigRule { return c.rules }
 
 // KeyTable returns the built-in subcommand table with keys: applied.

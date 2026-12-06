@@ -135,7 +135,6 @@ retention_days: 180          # 0 keeps events forever
 keys: {}                     # add to or override the subcommand table
 hard:
   ask: []
-  deny: []
 ```
 
 The design is described in [docs/spec.md](docs/spec.md).

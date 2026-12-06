@@ -49,7 +49,7 @@ type verdict struct {
 	reason   string
 	units    []shell.Unit
 	builtin  []hard.Match
-	config   []hard.ConfigMatch
+	config   []hard.Match
 	command  string
 	missing  []string
 	judge    *store.JudgeRecord
@@ -63,7 +63,7 @@ type Evaluation struct {
 	Decision string
 	Reason   string
 	Builtin  []hard.Match
-	Config   []hard.ConfigMatch
+	Config   []hard.Match
 }
 
 // Evaluate runs the judging flow without recording anything and without
@@ -97,13 +97,6 @@ func (a *App) decide(ctx context.Context, in *PermissionRequest, proj Project, c
 	}
 	configured := hard.CheckConfig(call.Units, call.Command, a.Config.HardRules())
 	v.builtin, v.config = builtin, configured
-	if len(configured) > 0 && configured[0].Deny {
-		v.reason = HardReason(configured[0].Rule)
-		if a.Config.Mode == config.ModeEnforce {
-			v.decision = &Decision{Behavior: BehaviorDeny, Message: configured[0].Message}
-		}
-		return v
-	}
 	if len(builtin) > 0 {
 		v.reason = HardReason(builtin[0].Rule)
 		return v

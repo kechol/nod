@@ -100,7 +100,7 @@ func TestHookRecordsUnits(t *testing.T) {
 
 func TestHookPlanModeAlwaysFallsThrough(t *testing.T) {
 	dataDir := isolateHome(t)
-	writeConfig(t, dataDir, "mode: enforce\nhard:\n  deny:\n    - { id: no-rm, key: \"rm\", message: \"no\" }\n")
+	writeConfig(t, dataDir, "mode: enforce\nhard:\n  ask:\n    - { id: no-rm, key: \"rm\" }\n")
 	out, _, code := runCLI(t, permissionRequest(t, "plan", "Bash", map[string]string{"command": "rm x"}, t.TempDir()), "hook")
 	if code != 0 || out != "" {
 		t.Fatalf("code = %d, stdout = %q", code, out)
@@ -114,8 +114,7 @@ func TestHookConfiguredHardRules(t *testing.T) {
 	cfg := `hard:
   ask:
     - { id: prod-kubectl, key: "kubectl *", match: "--context[= ]prod" }
-  deny:
-    - { id: no-npm-publish, key: "npm publish", message: "Publishing is done by a human" }
+    - { id: no-npm-publish, key: "npm publish" }
 `
 	for _, mode := range []string{"record", "shadow", "enforce"} {
 		t.Run(mode, func(t *testing.T) {
@@ -130,15 +129,7 @@ func TestHookConfiguredHardRules(t *testing.T) {
 			if req["reason"] != "hard:no-npm-publish" {
 				t.Fatalf("reason = %v", req["reason"])
 			}
-			if mode == "enforce" {
-				want := `{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"Publishing is done by a human"}}}` + "\n"
-				if out != want || req["decision"] != "deny" {
-					t.Fatalf("stdout = %q, decision = %v", out, req["decision"])
-				}
-				if n := len(pendingFiles(t, dataDir)); n != 0 {
-					t.Fatalf("deny created %d pending files", n)
-				}
-			} else if out != "" || req["decision"] != "fallthrough" {
+			if out != "" || req["decision"] != "fallthrough" {
 				t.Fatalf("stdout = %q, decision = %v", out, req["decision"])
 			}
 

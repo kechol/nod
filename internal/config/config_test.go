@@ -49,8 +49,7 @@ keys:
 hard:
   ask:
     - { id: prod-kubectl, key: "kubectl *", match: "--context[= ]prod" }
-  deny:
-    - { id: no-npm-publish, key: "npm publish", message: "Publishing is done by a human" }
+    - { id: no-npm-publish, key: "npm publish" }
 `
 	c, err := Parse([]byte(src))
 	if err != nil {
@@ -67,7 +66,7 @@ hard:
 		t.Fatalf("keys: override not applied: %q", units[0].Key)
 	}
 	rules := c.HardRules()
-	if len(rules) != 2 || rules[0].ID != "prod-kubectl" || rules[0].Deny || !rules[1].Deny {
+	if len(rules) != 2 || rules[0].ID != "prod-kubectl" || rules[1].ID != "no-npm-publish" {
 		t.Fatalf("rules %+v", rules)
 	}
 }
@@ -102,10 +101,11 @@ func TestInvalidConfigs(t *testing.T) {
 		"rule without id":    "hard:\n  ask:\n    - { key: \"x\" }",
 		"rule bad id":        "hard:\n  ask:\n    - { id: \"Bad ID\", key: x }",
 		"rule builtin id":    "hard:\n  ask:\n    - { id: privilege, key: x }",
-		"rule duplicate id":  "hard:\n  ask:\n    - { id: a, key: x }\n  deny:\n    - { id: a, key: y, message: m }",
+		"rule duplicate id":  "hard:\n  ask:\n    - { id: a, key: x }\n    - { id: a, key: y }",
 		"rule no key match":  "hard:\n  ask:\n    - { id: a }",
 		"rule bad regexp":    "hard:\n  ask:\n    - { id: a, match: \"(\" }",
-		"deny without msg":   "hard:\n  deny:\n    - { id: a, key: x }",
+		"hard deny":          "hard:\n  deny:\n    - { id: a, key: x }",
+		"rule message":       "hard:\n  ask:\n    - { id: a, key: x, message: m }",
 		"rule unknown field": "hard:\n  ask:\n    - { id: a, key: x, regex: y }",
 		"keys unknown field": "keys:\n  x: { depth: 1, sub_depth: 2 }",
 		"mode wrong type":    "mode: 3\njudge: 1",
@@ -128,7 +128,7 @@ func TestInvalidConfigs(t *testing.T) {
 	}
 }
 
-func check(t *testing.T, c *Config, cmd string) []hard.ConfigMatch {
+func check(t *testing.T, c *Config, cmd string) []hard.Match {
 	t.Helper()
 	units, err := (&shell.Parser{Keys: c.KeyTable()}).Parse(cmd, "/w")
 	if err != nil {
@@ -145,29 +145,27 @@ hard:
     - { id: any-terraform, key: "terraform *" }
     - { id: no-curl-post, match: "curl .*-X ?POST" }
     - { id: mcp-github, key: "mcp:github/*" }
-  deny:
-    - { id: no-npm-publish, key: "npm publish", message: "Publishing is done by a human" }
+    - { id: no-npm-publish, key: "npm publish" }
 `))
 	if err != nil {
 		t.Fatal(err)
 	}
 	cases := []struct {
 		cmd  string
-		want string // first matching rule, "" for none
-		deny bool
+		want string // first matching rule in configuration order, "" for none
 	}{
-		{"kubectl --context prod delete pod x", "prod-kubectl", false},
-		{"kubectl --context=prod get pods", "prod-kubectl", false},
-		{"kubectl --context dev get pods", "", false},
-		{"kubectl get pods", "", false},
-		{"terraform apply", "any-terraform", false},
-		{"terraform", "", false},
-		{"npm publish --access public", "no-npm-publish", true},
-		{"npm install", "", false},
-		{"make && npm publish", "no-npm-publish", true},
-		{"curl -s -X POST https://example.com", "no-curl-post", false},
-		{"curl https://example.com", "", false},
-		{"terraform plan && npm publish", "no-npm-publish", true},
+		{"kubectl --context prod delete pod x", "prod-kubectl"},
+		{"kubectl --context=prod get pods", "prod-kubectl"},
+		{"kubectl --context dev get pods", ""},
+		{"kubectl get pods", ""},
+		{"terraform apply", "any-terraform"},
+		{"terraform", ""},
+		{"npm publish --access public", "no-npm-publish"},
+		{"npm install", ""},
+		{"make && npm publish", "no-npm-publish"},
+		{"curl -s -X POST https://example.com", "no-curl-post"},
+		{"curl https://example.com", ""},
+		{"terraform plan && npm publish", "any-terraform"},
 	}
 	for _, tc := range cases {
 		ms := check(t, c, tc.cmd)
@@ -177,14 +175,17 @@ hard:
 		}
 		if got != tc.want {
 			t.Errorf("%q: first match %q, want %q (%+v)", tc.cmd, got, tc.want, ms)
-			continue
-		}
-		if got != "" && (ms[0].Deny != tc.deny || tc.deny && ms[0].Message != "Publishing is done by a human") {
-			t.Errorf("%q: %+v", tc.cmd, ms[0])
 		}
 	}
 	units := []shell.Unit{{Key: "mcp:github/create_issue", Argv: []string{`{"title":"x"}`}}}
 	if ms := hard.CheckConfig(units, `{"title":"x"}`, c.HardRules()); len(ms) != 1 || ms[0].Rule != "mcp-github" {
 		t.Errorf("MCP rule: %+v", ms)
+	}
+}
+
+func TestHardDenyIsRejectedByName(t *testing.T) {
+	_, err := Parse([]byte("hard:\n  deny:\n    - { id: a, key: x }\n"))
+	if err == nil || !strings.Contains(err.Error(), "deny") {
+		t.Fatalf("error = %v, want one naming deny", err)
 	}
 }

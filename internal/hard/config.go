@@ -8,13 +8,11 @@ import (
 	"github.com/kechol/nod/internal/shell"
 )
 
-// ConfigRule is a hard rule added in config.yaml under hard.ask or hard.deny.
+// ConfigRule is a hard rule added in config.yaml under hard.ask.
 type ConfigRule struct {
-	ID      string
-	Key     string // glob over the unit key; * matches any run of characters
-	Match   string // regular expression over the unit's arguments
-	Message string // shown to the agent on deny
-	Deny    bool
+	ID    string
+	Key   string // glob over the unit key; * matches any run of characters
+	Match string // regular expression over the unit's arguments
 
 	key   *regexp.Regexp
 	match *regexp.Regexp
@@ -34,9 +32,6 @@ func (r *ConfigRule) Compile() error {
 	}
 	if r.Key == "" && r.Match == "" {
 		return fmt.Errorf("hard rule %s needs key or match", r.ID)
-	}
-	if r.Deny && strings.TrimSpace(r.Message) == "" {
-		return fmt.Errorf("hard deny rule %s needs a message", r.ID)
 	}
 	if r.Key != "" {
 		r.key = globRegexp(r.Key)
@@ -77,25 +72,12 @@ func (r *ConfigRule) applies(key, text string) bool {
 	return r.match == nil || r.match.MatchString(text)
 }
 
-// ConfigMatch is a configured rule that matched.
-type ConfigMatch struct {
-	Match
-	Deny    bool
-	Message string
-}
-
 // CheckConfig runs the configured rules on every unit. A rule without a key
 // also runs its match over the whole command, so that it sees across units.
-// Deny matches come first.
-func CheckConfig(units []shell.Unit, command string, rules []ConfigRule) []ConfigMatch {
-	var deny, ask []ConfigMatch
+func CheckConfig(units []shell.Unit, command string, rules []ConfigRule) []Match {
+	var matches []Match
 	add := func(r *ConfigRule, unit int, detail string) {
-		m := ConfigMatch{Match: Match{Rule: r.ID, Unit: unit, Detail: detail}, Deny: r.Deny, Message: r.Message}
-		if r.Deny {
-			deny = append(deny, m)
-		} else {
-			ask = append(ask, m)
-		}
+		matches = append(matches, Match{Rule: r.ID, Unit: unit, Detail: detail})
 	}
 	for i := range rules {
 		r := &rules[i]
@@ -114,5 +96,5 @@ func CheckConfig(units []shell.Unit, command string, rules []ConfigRule) []Confi
 			add(r, -1, "whole command")
 		}
 	}
-	return append(deny, ask...)
+	return matches
 }

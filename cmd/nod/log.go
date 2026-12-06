@@ -16,7 +16,7 @@ func runLog(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("log", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	key := fs.String("key", "", "show only requests with a unit of this key")
-	decision := fs.String("decision", "", "show only requests with this decision (allow, deny, fallthrough)")
+	decision := fs.String("decision", "", "show only requests with this decision (allow, fallthrough)")
 	n := fs.Int("n", 20, "number of requests to show")
 	fs.Usage = func() {
 		fmt.Fprintln(stderr, "Usage: nod log [--key K] [--decision D] [-n N]")
@@ -30,9 +30,9 @@ func runLog(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 		return 2
 	}
 	switch *decision {
-	case "", store.DecisionAllow, store.DecisionDeny, store.DecisionFallthrough:
+	case "", store.DecisionAllow, store.DecisionFallthrough:
 	default:
-		fmt.Fprintf(stderr, "nod: unknown decision %q (want allow, deny or fallthrough)\n", *decision)
+		fmt.Fprintf(stderr, "nod: unknown decision %q (want allow or fallthrough)\n", *decision)
 		return 2
 	}
 	dir, err := openDataDir()

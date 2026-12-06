@@ -93,9 +93,4 @@ func TestHardRuleRequestsAreNotAttributed(t *testing.T) {
 			t.Errorf("%s: attributed to %v", reason, got)
 		}
 	}
-	// A configured deny answered in enforce mode is also a hard rule.
-	r := &store.Request{Decision: "deny", Reason: "hard:no-npm-publish", Units: units("npm publish")}
-	if got := AttributedKeys(r); got != nil {
-		t.Errorf("deny: attributed to %v", got)
-	}
 }

@@ -33,7 +33,7 @@ func fixture() *store.Events {
 		req("R4", "2026-11-27T10:00:00.000Z", "default", "fallthrough", "hard:privilege", "sudo ls", "sudo"),
 		req("R5", "2026-11-28T10:00:00.000Z", "default", "fallthrough", "unsupported_syntax", "for f in *; do :; done"),
 		req("R6", "2026-11-29T10:00:00.000Z", "auto", "fallthrough", "trivial", "cd x && echo hi", "cd", "echo"),
-		req("R7", "2026-11-29T11:00:00.000Z", "default", "deny", "hard:no-npm-publish", "npm publish", "npm publish"),
+		req("R7", "2026-11-29T11:00:00.000Z", "default", "fallthrough", "hard:no-npm-publish", "npm publish", "npm publish"),
 	}
 	for _, o := range []*store.Outcome{
 		outcome("R1", "user_allowed"), outcome("R2", "user_allowed"), outcome("R3", "user_denied"),
@@ -63,11 +63,11 @@ func keyCounts(rep *Report, key string) *KeyCounts {
 
 func TestComputeAllTime(t *testing.T) {
 	rep := Compute(fixture(), time.Time{}, renorm)
-	want := Counts{Requests: 7, Deny: 1, Fallthrough: 6, UserAllowed: 3, UserDenied: 1, Unknown: 1, Pending: 2}
+	want := Counts{Requests: 7, Fallthrough: 7, UserAllowed: 3, UserDenied: 1, Unknown: 1, Pending: 2}
 	if rep.Total != want {
 		t.Fatalf("total = %+v, want %+v", rep.Total, want)
 	}
-	wantReasons := map[string]int{"record": 1, "no_card": 2, "hard:privilege": 1, "unsupported_syntax": 1, "trivial": 1}
+	wantReasons := map[string]int{"record": 1, "no_card": 2, "hard:privilege": 1, "hard:no-npm-publish": 1, "unsupported_syntax": 1, "trivial": 1}
 	if len(rep.Reasons) != len(wantReasons) {
 		t.Fatalf("reasons = %v", rep.Reasons)
 	}
@@ -96,7 +96,7 @@ func TestComputeAllTime(t *testing.T) {
 	if nk := keyCounts(rep, NoKey); nk == nil || nk.Requests != 2 || nk.Pending != 1 || nk.UserAllowed != 1 {
 		t.Fatalf("no key = %+v", nk)
 	}
-	if np := keyCounts(rep, "npm publish"); np == nil || np.Deny != 1 || np.Pending != 1 {
+	if np := keyCounts(rep, "npm publish"); np == nil || np.Fallthrough != 1 || np.Pending != 1 {
 		t.Fatalf("npm publish = %+v", np)
 	}
 	if rep.Keys[0].Key != "git push" {

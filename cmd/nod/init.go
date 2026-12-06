@@ -28,7 +28,6 @@ retention_days: 180          # days events are kept; 0 keeps them forever
 keys: {}                     # add to or override the subcommand table, e.g. mytool: { depth: 2, value_flags: ["--profile"] }
 hard:
   ask: []
-  deny: []
 `
 
 // settingsSnippet is the settings.json fragment of spec §4.1 with the

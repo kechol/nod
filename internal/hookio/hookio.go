@@ -65,17 +65,13 @@ type SessionEnd struct {
 	Reason string `json:"reason"`
 }
 
-// Behaviors a PermissionRequest decision can carry.
-const (
-	BehaviorAllow = "allow"
-	BehaviorDeny  = "deny"
-)
+// BehaviorAllow is the only behavior a PermissionRequest decision carries.
+const BehaviorAllow = "allow"
 
 // Decision is what nod returns for a PermissionRequest. A nil *Decision is a
 // fallthrough.
 type Decision struct {
 	Behavior string
-	Message  string
 }
 
 // Handler receives decoded events. Errors are logged and never change the
@@ -168,7 +164,6 @@ func wrap(event string, err error) error {
 
 type outputDecision struct {
 	Behavior string `json:"behavior"`
-	Message  string `json:"message,omitempty"`
 }
 
 type output struct {
@@ -186,19 +181,10 @@ func EncodeDecision(d *Decision) ([]byte, error) {
 	}
 	var o output
 	o.HookSpecificOutput.HookEventName = EventPermissionRequest
-	switch d.Behavior {
-	case BehaviorAllow:
-		if d.Message != "" {
-			return nil, errors.New("an allow decision carries no message")
-		}
-	case BehaviorDeny:
-		if d.Message == "" {
-			return nil, errors.New("a deny decision needs a message")
-		}
-	default:
+	if d.Behavior != BehaviorAllow {
 		return nil, fmt.Errorf("unknown decision behavior %q", d.Behavior)
 	}
-	o.HookSpecificOutput.Decision = outputDecision{Behavior: d.Behavior, Message: d.Message}
+	o.HookSpecificOutput.Decision = outputDecision{Behavior: d.Behavior}
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
