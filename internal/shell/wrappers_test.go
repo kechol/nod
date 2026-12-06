@@ -36,6 +36,8 @@ var wrapperCases = []struct{ name, cmd, want string }{
 	{"zsh modifiers nested", "noglob timeout 5 nocorrect make", "make[make] via=noglob,timeout,nocorrect"},
 	{"zsh equals command", "=git status", "git status[git status] via=="},
 	{"zsh equals inside a wrapper", "timeout 5 =make", "make[make] via=timeout,="},
+	{"builtin with --", "builtin -- eval x", "eval[eval x] via=builtin"},
+	{"zsh equals cd leaves the directory unknown", "=cd /tmp/a && rm -rf ../b", `cd[cd /tmp/a] via== ; rm[rm -rf ../b] cwd=""`},
 	{"zsh equals argument", "rm =python3", "rm[rm =python3] dyn"},
 	{"double equals is literal", "[ a == b ]", "[[[ a == b ]]"},
 
@@ -136,6 +138,7 @@ func TestWrappersUnsupported(t *testing.T) {
 		"env $CMD",
 		"timeout 5 $CMD",
 		"repeat $N make",
+		"builtin -x eval x",
 		"repeat x make",
 		"repeat 3",
 		"=$tool x",

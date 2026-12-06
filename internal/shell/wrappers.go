@@ -65,6 +65,9 @@ func (w *walker) resolve(u Unit, dyn []bool, cwd string, forceDynamic bool) (str
 			u.Argv = append([]string{u.Argv[0][1:]}, u.Argv[1:]...)
 			dyn = append([]bool{false}, dyn[1:]...)
 			u.Via = append(append([]string(nil), u.Via...), "=")
+			// For =cd zsh runs a program, not the builtin, so the shell
+			// stays where it was.
+			wrapped = true
 		}
 		if dyn[0] {
 			return "", unsupported("command name is not a literal")
@@ -78,6 +81,11 @@ func (w *walker) resolve(u Unit, dyn []bool, cwd string, forceDynamic bool) (str
 		case "builtin":
 			// builtin runs the shell's own command of that name, or fails.
 			next = 1
+			if len(u.Argv) > 1 && !dyn[1] && u.Argv[1] == "--" {
+				next = 2
+			} else if len(u.Argv) > 1 && strings.HasPrefix(u.Argv[1], "-") && u.Argv[1] != "-" {
+				return "", unsupported("builtin option %s", u.Argv[1])
+			}
 		case "noglob", "nocorrect", "-":
 			// zsh precommand modifiers; in bash a program by these names
 			// is looked for and normally not found.
