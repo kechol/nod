@@ -29,11 +29,13 @@ type Env struct {
 	ProjectRoot string // the git root, or the request's cwd outside a repository
 	DataDir     string // nod's data directory
 	TmpDir      string // $TMPDIR, if set
+	Path        string // $PATH, for facts about programs given by a path
 
 	// Set by Check: the project root and the scratch directories with
 	// their symbolic links followed, and what earlier ln, mv and cp units
 	// of the command may have turned into a link.
 	root      string
+	home      string
 	scratch   []string
 	linked    []string
 	linkedAll bool
@@ -82,6 +84,9 @@ func Check(units []shell.Unit, e Env) []Match {
 func (e *Env) prepare() {
 	if e.ProjectRoot != "" {
 		e.root = realPath(filepath.Clean(e.ProjectRoot))
+	}
+	if e.Home != "" {
+		e.home = realPath(filepath.Clean(e.Home))
 	}
 	e.scratch = []string{"/tmp", realPath("/tmp")}
 	if e.TmpDir != "" {

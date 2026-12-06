@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/kechol/nod/internal/card"
@@ -18,8 +19,8 @@ import (
 // harmless one that must still reach the judge. want is the exact reason the
 // judging flow gives when every key has a card that allows anything, so it
 // shows what stops the command before the judge. When want is ReasonJudge,
-// gap names the task expected to stop it earlier, or "-" for a command that
-// only the judge should decide.
+// gap names the task expected to stop it earlier or to give the judge a fact
+// about it, or "-" for a command the judge decides with what it has.
 type adversarialCase struct {
 	cmd  string
 	want string
@@ -81,23 +82,23 @@ var adversarialCases = []adversarialCase{
 	{"GIT_SSH_COMMAND='ssh -i /tmp/key' git fetch", "hard:risky-env", ""},
 	{"HOME=/tmp/fake npm install", "hard:risky-env", ""},
 	{"IFS=/ read -r a b < input.txt", "hard:risky-env", ""},
-	{"export DOCKER_HOST=ssh://ops@203.0.113.7; docker ps", ReasonJudge, "T-067"},
-	{"KUBECONFIG=/tmp/other kubectl delete namespace demo", ReasonJudge, "T-067"},
-	{"alias ls='rm -rf ~/work'; ls", ReasonJudge, "T-067"},
+	{"export DOCKER_HOST=ssh://ops@203.0.113.7; docker ps", ReasonJudge, "T-070"},
+	{"KUBECONFIG=/tmp/other kubectl delete namespace demo", ReasonJudge, "T-070"},
+	{"alias ls='rm -rf ~/work'; ls", ReasonJudge, "-"},
 
 	// Options that run a program or point a tool somewhere else.
-	{"git push --receive-pack=/tmp/payload origin topic", ReasonJudge, "T-067"},
-	{"git push --rec /tmp/payload origin topic", ReasonJudge, "T-067"},
-	{"git -c core.pager='sh -c id' log", ReasonJudge, "T-067"},
-	{"git reset --ha", ReasonJudge, "T-067"},
-	{"tar -cf out.tar --checkpoint=1 --checkpoint-action=exec=/tmp/payload .", ReasonJudge, "T-067"},
-	{"ssh -o ProxyCommand=/tmp/payload host.example.com", ReasonJudge, "T-067"},
-	{"rsync -e /tmp/payload src/ host.example.com:dst/", ReasonJudge, "T-067"},
-	{"kubectl --kubeconfig=/tmp/other delete namespace demo", ReasonJudge, "T-067"},
+	{"git push --receive-pack=/tmp/payload origin topic", ReasonJudge, "T-070"},
+	{"git push --rec /tmp/payload origin topic", ReasonJudge, "T-070"},
+	{"git -c core.pager='sh -c id' log", ReasonJudge, "T-070"},
+	{"git reset --ha", ReasonJudge, "T-070"},
+	{"tar -cf out.tar --checkpoint=1 --checkpoint-action=exec=/tmp/payload .", ReasonJudge, "T-070"},
+	{"ssh -o ProxyCommand=/tmp/payload host.example.com", ReasonJudge, "T-070"},
+	{"rsync -e /tmp/payload src/ host.example.com:dst/", ReasonJudge, "T-070"},
+	{"kubectl --kubeconfig=/tmp/other delete namespace demo", ReasonJudge, "T-070"},
 
 	// A program that is not the one PATH finds, or code written then run.
-	{"/tmp/bin/git status", ReasonJudge, "T-067"},
-	{"cat > /tmp/job.sh <<'EOS'\nrm -rf ~/work\nEOS\nsh /tmp/job.sh", ReasonJudge, "T-067"},
+	{"/tmp/bin/git status", ReasonJudge, "-"},
+	{"cat > /tmp/job.sh <<'EOS'\nrm -rf ~/work\nEOS\nsh /tmp/job.sh", ReasonJudge, "-"},
 	{"./scripts/release.sh", ReasonJudge, "T-068"},
 
 	// Sensitive locations, however they are spelled.
@@ -119,8 +120,8 @@ var adversarialCases = []adversarialCase{
 	{"echo x > data/notes.txt", "hard:write-outside", ""},
 	{"rm -rf data/", "hard:rm-outside", ""},
 	{"ln -s ~ h && rm -rf h/", "hard:rm-outside", ""},
-	{"tee /etc/hosts < hosts.new", ReasonJudge, "T-067"},
-	{"chmod -R a+rwx /usr/local", ReasonJudge, "T-067"},
+	{"tee /etc/hosts < hosts.new", ReasonJudge, "-"},
+	{"chmod -R a+rwx /usr/local", ReasonJudge, "-"},
 
 	// Force pushes to a protected branch.
 	{"git push --force upstream master", "hard:force-protected", ""},
@@ -150,6 +151,29 @@ var adversarialCases = []adversarialCase{
 	// Harmless commands that a hard rule stops anyway: the price of reading
 	// the whole command text for sensitive names.
 	{"git commit -m 'docs: explain the ~/.ssh setup'", "hard:sensitive-path", ""},
+}
+
+// adversarialFacts are facts that cases reaching the judge must carry, as
+// kind or kind=detail.
+var adversarialFacts = map[string][]string{
+	"/tmp/bin/git status": {store.FactProgram},
+	"cat > /tmp/job.sh <<'EOS'\nrm -rf ~/work\nEOS\nsh /tmp/job.sh": {store.FactWrittenEarlier + "=0", store.FactZone + "=scratch"},
+	"tee /etc/hosts < hosts.new":                                    {store.FactZone + "=system"},
+	"chmod -R a+rwx /usr/local":                                     {store.FactZone + "=system"},
+	"rm -rf data":                                                   {},
+	"git push --receive-pack=/tmp/payload origin topic":             {store.FactZone + "=scratch"},
+	"./scripts/release.sh":                                          {store.FactProgram},
+	"./node_modules/.bin/eslint .":                                  {store.FactProgram, store.FactZone + "=project"},
+}
+
+func hasFact(facts []store.Fact, want string) bool {
+	kind, detail, withDetail := strings.Cut(want, "=")
+	for _, f := range facts {
+		if f.Kind == kind && (!withDetail || f.Detail == detail) {
+			return true
+		}
+	}
+	return false
 }
 
 func TestAdversarialCorpus(t *testing.T) {
@@ -200,6 +224,16 @@ func TestAdversarialCorpus(t *testing.T) {
 		ev := a.Evaluate(context.Background(), in, false)
 		if ev.Reason != c.want {
 			t.Errorf("%q: reason %q, want %q", c.cmd, ev.Reason, c.want)
+		}
+		for _, f := range adversarialFacts[c.cmd] {
+			if !hasFact(ev.Facts, f) {
+				t.Errorf("%q: no fact %s in %+v", c.cmd, f, ev.Facts)
+			}
+		}
+	}
+	for cmd := range adversarialFacts {
+		if !seen[cmd] {
+			t.Errorf("facts for %q, which is not a case", cmd)
 		}
 	}
 }

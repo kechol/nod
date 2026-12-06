@@ -82,7 +82,7 @@ Their flags and output are in the [command reference](docs/commands.md).
 - **The judge can only allow or let the prompt through.** Its worst mistake is an allow within what a card already allows. nod checks that every allow names an existing allow rule of the card.
 - **Hard rules come first** and are plain Go code that cards, learning and the judge cannot change.
 - **Widening needs you.** Learning only proposes; allow rules change when you approve them. Denials with a reason and allows you flag in `nod review` tighten a card at once.
-- **The model sees only the command, where it runs (directory, project root and branch), your own recent messages and the cards.** Tool output, file contents and assistant messages are never sent, which limits prompt injection through them. Instructions hidden in text you pasted yourself can still reach it.
+- **The model sees only the command, where it runs (directory, project root and branch), what nod observed about its paths and programs, your own recent messages and the cards.** Tool output, file contents and assistant messages are never sent, which limits prompt injection through them. Instructions hidden in text you pasted yourself can still reach it.
 - **Failures fall through.** Errors, timeouts, unparsable commands and an unreachable backend all leave the normal prompt in place.
 - **Self-modification.** Commands that touch `~/.claude` always prompt, the `permissions.deny` entries above keep file tools out of nod's data, and `nod stats` and `nod review` warn when cards or `config.yaml` changed outside nod.
 

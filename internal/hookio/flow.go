@@ -33,6 +33,9 @@ type verdict struct {
 	command  string
 	missing  []string
 	judged   []judge.UnitInput
+	// judgedAt is the index in units of each judged unit.
+	judgedAt []int
+	facts    []store.Fact
 	judge    *store.JudgeRecord
 	errs     []error
 }
@@ -45,6 +48,7 @@ type Evaluation struct {
 	Reason   string
 	Builtin  []hard.Match
 	Config   []hard.Match
+	Facts    []store.Fact
 	Judge    *store.JudgeRecord
 	Errs     []error
 }
@@ -57,6 +61,7 @@ func (a *App) Evaluate(ctx context.Context, in *PermissionRequest, withJudge boo
 	proj := FindProject(in.Cwd)
 	v := a.decide(in, proj)
 	if v.reason == ReasonJudge {
+		a.addFacts(&v, in, proj)
 		switch {
 		case withJudge:
 			if err := a.callJudge(ctx, &v, in, proj, nil); err != nil {
@@ -67,7 +72,7 @@ func (a *App) Evaluate(ctx context.Context, in *PermissionRequest, withJudge boo
 			a.settleJudge(&v)
 		}
 	}
-	return Evaluation{Units: v.units, Decision: decisionName(v.decision), Reason: v.reason, Builtin: v.builtin, Config: v.config, Judge: v.judge, Errs: v.errs}
+	return Evaluation{Units: v.units, Decision: decisionName(v.decision), Reason: v.reason, Builtin: v.builtin, Config: v.config, Facts: v.facts, Judge: v.judge, Errs: v.errs}
 }
 
 // hookVerdict runs the judging flow of spec §6 for in as the hook does:
@@ -78,6 +83,7 @@ func (a *App) hookVerdict(ctx context.Context, in *PermissionRequest, proj Proje
 		return v
 	}
 	if a.Config.Mode != config.ModeRecord {
+		a.addFacts(&v, in, proj)
 		err := a.callJudge(ctx, &v, in, proj, userMessages)
 		switch {
 		case errors.Is(err, backend.ErrNoAPIKey) || errors.Is(err, backend.ErrNoClaude):
@@ -129,7 +135,8 @@ func (a *App) decide(in *PermissionRequest, proj Project) verdict {
 	cards := &card.Store{Root: a.Dir.Root}
 	var judged []judge.UnitInput
 	cardAsk := ""
-	for _, u := range nc.Units {
+	var judgedAt []int
+	for i, u := range nc.Units {
 		if shell.IsTrivial(u) {
 			continue
 		}
@@ -147,6 +154,7 @@ func (a *App) decide(in *PermissionRequest, proj Project) verdict {
 			cardAsk = u.Key
 		}
 		judged = append(judged, judge.UnitInput{Unit: u, Card: c})
+		judgedAt = append(judgedAt, i)
 	}
 	switch {
 	case len(v.missing) > 0:
@@ -160,9 +168,25 @@ func (a *App) decide(in *PermissionRequest, proj Project) verdict {
 		return v
 	}
 
-	v.judged = judged
+	v.judged, v.judgedAt = judged, judgedAt
 	v.reason = ReasonJudge
 	return v
+}
+
+// addFacts computes the facts of a Bash call that goes to the judge and
+// gives each judged unit its own (D-080).
+func (a *App) addFacts(v *verdict, in *PermissionRequest, proj Project) {
+	if in.ToolName != "Bash" {
+		return
+	}
+	v.facts = hard.Facts(v.units, a.hardEnv(in, proj))
+	for j, i := range v.judgedAt {
+		for _, f := range v.facts {
+			if f.Unit == i {
+				v.judged[j].Facts = append(v.judged[j].Facts, f)
+			}
+		}
+	}
 }
 
 // callJudge makes the one judge call for all units of v (step 5) and records
@@ -224,7 +248,7 @@ func (a *App) hardEnv(in *PermissionRequest, proj Project) hard.Env {
 	if root != "" && !filepath.IsAbs(root) {
 		root = ""
 	}
-	return hard.Env{Home: a.Home, ProjectRoot: root, DataDir: a.Dir.Root, TmpDir: a.TmpDir}
+	return hard.Env{Home: a.Home, ProjectRoot: root, DataDir: a.Dir.Root, TmpDir: a.TmpDir, Path: a.Path}
 }
 
 func decisionName(d *Decision) string {

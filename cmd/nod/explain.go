@@ -52,7 +52,7 @@ func runExplain(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "nod: %v\n", err)
 	}
 	home, _ := os.UserHomeDir()
-	app := &hookio.App{Dir: dir, Config: cfg, Now: time.Now, Home: home, TmpDir: os.Getenv("TMPDIR"), CDPATHSet: os.Getenv("CDPATH") != "", NewCaller: newJudgeCaller}
+	app := &hookio.App{Dir: dir, Config: cfg, Now: time.Now, Home: home, TmpDir: os.Getenv("TMPDIR"), Path: os.Getenv("PATH"), CDPATHSet: os.Getenv("CDPATH") != "", NewCaller: newJudgeCaller}
 	input, _ := json.Marshal(map[string]string{"command": command})
 	ev := app.Evaluate(context.Background(), &hookio.PermissionRequest{
 		Common:    hookio.Common{Cwd: *cwd, PermissionMode: "default", HookEventName: hookio.EventPermissionRequest},

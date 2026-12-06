@@ -46,8 +46,30 @@ type Request struct {
 	Mode                  string          `json:"mode"`
 	MissingCards          []string        `json:"missing_cards,omitempty"`
 	Judge                 *JudgeRecord    `json:"judge"`
+	Facts                 []Fact          `json:"facts,omitempty"`
 	UserContext           []string        `json:"user_context"`
 	PermissionSuggestions json.RawMessage `json:"permission_suggestions"`
+}
+
+// Fact kinds (D-080, D-083).
+const (
+	// FactZone gives the zone of a path in Detail.
+	FactZone = "zone"
+	// FactProgram is a program given by a path; Detail is the program PATH
+	// finds under the same name, or empty when it finds none.
+	FactProgram = "program"
+	// FactWrittenEarlier is a path an earlier unit of the call writes;
+	// Detail is that unit's index.
+	FactWrittenEarlier = "written_earlier"
+)
+
+// Fact is a deterministic observation about the unit at index Unit of the
+// request's units. It never decides on its own.
+type Fact struct {
+	Unit   int    `json:"unit"`
+	Kind   string `json:"kind"`
+	Value  string `json:"value"`
+	Detail string `json:"detail,omitempty"`
 }
 
 // JudgeRecord is what the judge answered for a request, after nod's checks.

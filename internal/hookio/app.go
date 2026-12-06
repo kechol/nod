@@ -27,6 +27,7 @@ type App struct {
 	// environment Claude Code runs commands in.
 	Home      string
 	TmpDir    string
+	Path      string
 	CDPATHSet bool
 	// NewCaller returns the judge's model caller for backend, or
 	// backend.ErrNoAPIKey or backend.ErrNoClaude when that backend cannot run.
@@ -68,6 +69,7 @@ func (a *App) PermissionRequest(ctx context.Context, in *PermissionRequest) (*De
 		Reason:                v.reason,
 		MissingCards:          v.missing,
 		Judge:                 v.judge,
+		Facts:                 v.facts,
 		Mode:                  a.Config.Mode,
 		PermissionSuggestions: in.PermissionSuggestions,
 	}

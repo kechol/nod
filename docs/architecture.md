@@ -11,7 +11,7 @@ cmd/nod/                 # subcommand dispatch (standard flag package) and termi
 internal/hookio/         # hook input and output JSON, per-event dispatch, judging flow and settling
 internal/normalize/      # tool call → units and keys for Bash, WebFetch and MCP (spec §5)
 internal/shell/          # Bash AST → Unit, key table, wrapper handling
-internal/hard/           # built-in and configured hard rules (spec §6.1)
+internal/hard/           # built-in and configured hard rules (spec §6.1) and facts for the judge (spec §6.2)
 internal/config/         # config.yaml reading and validation
 internal/card/           # card reading and writing, example limit, locking
 internal/judge/          # judge prompt building and answer checks (spec §6.2)
@@ -31,8 +31,8 @@ External dependencies: `mvdan.cc/sh/v3` (shell parser), `gopkg.in/yaml.v3` and
 Imports point one way, from the commands down to `store` and `shell`; there are no cycles. The main edges:
 
 ```text
-cmd/nod ─▶ hookio ─▶ judge ─▶ backend ─▶ config ─▶ hard ─▶ shell
-   │         │         └──▶ card ─▶ store ─▶ shell
+cmd/nod ─▶ hookio ─▶ judge ─▶ backend ─▶ config ─▶ hard ─▶ store, shell
+   │         │         └──▶ card, store;  card ─▶ store ─▶ shell
    │         ├──▶ normalize ─▶ shell, store
    │         └──▶ transcript            (imports nothing from nod)
    ├─▶ review ─▶ learn ─▶ backend, card, hard, normalize, store
@@ -71,7 +71,9 @@ stdin JSON ─▶ hookio.Run ─▶ App.PermissionRequest ─▶ hookVerdict ─
 
 1. `decide` runs steps 1 to 3 without side effects: the `plan` permission mode, normalization into units, hard rules, and a card
    lookup for every non-trivial unit. It ends with a reason code, or with `judge` and the units to judge.
-2. `callJudge` makes the one model call for all units and keeps the answer, or its error, as a `JudgeRecord`.
+2. `addFacts` computes the facts of a Bash call with `hard.Facts` and gives each judged unit its own; the request
+   event records them. `callJudge` then makes the one model call for all units and keeps the answer, or its error, as
+   a `JudgeRecord`.
 3. `settleJudge` turns the mode and the answer into a decision and reason: only `enforce` turns a judge allow into
    an allow.
 

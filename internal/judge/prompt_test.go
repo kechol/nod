@@ -13,6 +13,7 @@ import (
 	"github.com/kechol/nod/internal/card"
 	"github.com/kechol/nod/internal/normalize"
 	"github.com/kechol/nod/internal/shell"
+	"github.com/kechol/nod/internal/store"
 )
 
 var update = flag.Bool("update", false, "rewrite golden files")
@@ -97,6 +98,11 @@ func TestGoldenMultiUnit(t *testing.T) {
 	makeCard := mustCard(t, "key: make test\nallow:\n  - Run the test target\n")
 	in := bashInput(t, `{"command":"cd sub && timeout 60 make test 2>&1 | tee test.log && git push"}`,
 		map[string]*card.Card{"git push": mustCard(t, gitPushCard), "make test": makeCard, "tee": mustCard(t, "key: tee\nallow:\n  - Write a log file inside the project\n")}, nil)
+	for i := range in.Units {
+		if in.Units[i].Unit.Key == "tee" {
+			in.Units[i].Facts = []store.Fact{{Unit: 3, Kind: store.FactZone, Value: "/tmp/test.log", Detail: "scratch"}}
+		}
+	}
 	p, err := BuildPrompt(in, defaultLimits)
 	if err != nil {
 		t.Fatal(err)
