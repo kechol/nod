@@ -277,8 +277,10 @@ func TestUnfamiliar(t *testing.T) {
 		{"GIT_SSH_COMMAND=x GIT_TRACE=1 git push origin main", earlier, "0:new_env:GIT_SSH_COMMAND"},
 		{"git push -- -f", earlier, ""},
 		{"git push --force origin main", nil, ""},
-		{"ls -la", parse("ls -l -a"), ""},
-		{"ls -lah", parse("ls -l -a"), "0:new_option:-lah"},
+		{"ls -la", parse("ls -la"), ""},
+		{"ls -la", parse("ls -l -a"), "0:new_option:-la"},
+		{"find . -delete", parse("find . -d -e -l -t"), "0:new_option:-delete"},
+		{"head -n5 x", parse("head -n3 x"), ""},
 		{"head -5 x", parse("head x"), ""},
 	} {
 		var got []string

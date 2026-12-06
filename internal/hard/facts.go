@@ -519,20 +519,18 @@ func (e Env) lookPath(name string) string {
 
 // Unfamiliar gives the new_option and new_env facts of unit i (D-086): its
 // options and prefix assignment names that none of earlier, the units of the
-// same key the user allowed before, used. A short option cluster counts as
-// seen when each of its letters was seen alone or in a cluster. With no
-// earlier unit there is nothing to compare, so it gives none.
+// same key the user allowed before, used. Options are compared as whole
+// words: some programs take long options after one dash (find -delete), so a
+// cluster such as -rf is not read as its letters. With no earlier unit there
+// is nothing to compare, so it gives none.
 func Unfamiliar(i int, u shell.Unit, earlier []shell.Unit) []store.Fact {
 	if len(earlier) == 0 {
 		return nil
 	}
-	seenWords, seenLetters, seenEnv := map[string]bool{}, map[byte]bool{}, map[string]bool{}
+	seenOpts, seenEnv := map[string]bool{}, map[string]bool{}
 	for _, e := range earlier {
 		for _, o := range optionWords(e) {
-			seenWords[o] = true
-			for _, c := range shortLetters(o) {
-				seenLetters[c] = true
-			}
+			seenOpts[o] = true
 		}
 		for _, n := range e.Env {
 			seenEnv[n] = true
@@ -540,15 +538,7 @@ func Unfamiliar(i int, u shell.Unit, earlier []shell.Unit) []store.Fact {
 	}
 	var facts []store.Fact
 	for _, o := range optionWords(u) {
-		if seenWords[o] {
-			continue
-		}
-		letters := shortLetters(o)
-		known := len(letters) > 0
-		for _, c := range letters {
-			known = known && seenLetters[c]
-		}
-		if !known {
+		if !seenOpts[o] {
 			facts = append(facts, store.Fact{Unit: i, Kind: store.FactNewOption, Value: o})
 		}
 	}
@@ -560,8 +550,10 @@ func Unfamiliar(i int, u shell.Unit, earlier []shell.Unit) []store.Fact {
 	return facts
 }
 
-// optionWords returns the distinct options of u, each up to any =, before a
-// -- that ends them. A negative number is not an option.
+// optionWords returns the distinct options of u before a -- that ends them:
+// a long option up to any =, and a short one up to the first character that
+// is not a letter, so that an attached value (-n5) is not part of it. A
+// negative number is not an option.
 func optionWords(u shell.Unit) []string {
 	var out []string
 	seen := map[string]bool{}
@@ -573,27 +565,19 @@ func optionWords(u shell.Unit) []string {
 			continue
 		}
 		o, _, _ := strings.Cut(a, "=")
+		if !strings.HasPrefix(o, "--") {
+			end := 1
+			for end < len(o) && (o[end] >= 'a' && o[end] <= 'z' || o[end] >= 'A' && o[end] <= 'Z') {
+				end++
+			}
+			if end > 1 {
+				o = o[:end]
+			}
+		}
 		if !seen[o] {
 			seen[o] = true
 			out = append(out, o)
 		}
-	}
-	return out
-}
-
-// shortLetters returns the letters of a short option cluster such as -rf, up
-// to the first character that is not a letter, or nil for a long option.
-func shortLetters(o string) []byte {
-	if strings.HasPrefix(o, "--") {
-		return nil
-	}
-	var out []byte
-	for i := 1; i < len(o); i++ {
-		c := o[i]
-		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z') {
-			break
-		}
-		out = append(out, c)
 	}
 	return out
 }
