@@ -27,7 +27,7 @@
 | P2 | The LLM judge can return only allow / ask | The worst misjudgment is "an extra ask" or "a wrong allow within the card's range" |
 | P3 | Hard rules are deterministic code and are evaluated before the LLM | Learning, cards and the judge cannot override them |
 | P4 | Loosening changes (adding allow) require human approval. Tightening changes may apply automatically | A single allow is never generalized on its own |
-| P5 | The context given to the LLM is limited to "the command, the user's own messages and cards" | Structurally reduces prompt injection through tool output or file contents |
+| P5 | The context given to the LLM is limited to "the command, where it runs, the user's own messages and cards" | Structurally reduces prompt injection through tool output or file contents |
 | P6 | On failure, fall through silently | Errors, timeouts and unparsable input all return to the normal ask |
 | P7 | Learn from denials only when there is positive evidence | Never infer "could not match = denied" |
 
@@ -163,9 +163,9 @@ Built-in table (initial):
 |---|---|---|
 | Transparent wrappers | `env` `timeout` `nice` `nohup` `time` `command` `exec` | Strip them, make the inner command a unit, and record them in `Via` |
 | Wrappers that make arguments dynamic | `xargs` | Make the inner command a unit with `Dynamic=true` |
-| Shell recursion | `bash -c '...'` `sh -c` `zsh -c` | Re-parse if the argument is literal. Otherwise a hard rule asks |
+| Shell recursion | `bash -c '...'` `sh -c` | Re-parse if the argument is literal. Otherwise a hard rule asks. `zsh -c` is not re-parsed (its grammar differs), so the hard rule `dynamic-exec` asks |
 | Pseudo-subcommands | `find ... -exec/-execdir/-ok/-delete` | The key becomes `find -exec` / `find -delete`. The command inside `-exec` also becomes a unit (`Dynamic=true`) |
-| Trivial builtins | `cd` `echo` `printf` `true` `false` `test` `[` `pwd` `export` `:` | No card needed (redirections and arguments are still checked by hard rules). `cd` updates `EffCwd` of the following units |
+| Trivial builtins | `cd` `echo` `printf` `true` `false` `test` `[` `pwd` `export` `:` | No card needed (redirections and arguments are still checked by hard rules). `cd` updates `EffCwd` of what follows it through `&&` (or as the last statement of a list); after `;`, `\|\|` or a newline, and when the target cannot be known (such as `cd -`, `cd -P`, `~`, a dynamic or extra argument, `builtin`, or a bare relative name while `CDPATH` is set), `EffCwd` becomes unknown |
 | Interpreters | `python` `node` `ruby` `perl` and so on | Keys as usual. Scripts given through `-c` / `-e` or here-documents stay in `Argv` so the judge sees them |
 
 A command made only of trivial builtins is not judged by nod and falls through.
@@ -232,7 +232,7 @@ Built-in rules are checked first, then the configured rules in the order written
 
 - Model: `claude-haiku-5-5` by default (configurable).
 - Backend: `backend` in `config.yaml` chooses how nod reaches the model, for the judge and for learning (§9.1).
-  - `claude` (default): run the user's own `claude -p`, signed in with the user's own Claude plan. nod starts it from an empty temporary directory with the user's CLAUDE.md, output style, plugins and settings, tools, MCP servers, skills and commands, session persistence and hooks turned off (`--safe-mode`, `--setting-sources project`, `--tools ""`, `--strict-mcp-config`, `--disallowedTools "mcp__*"`, `--disable-slash-commands`, `--no-session-persistence`, `--settings '{"disableAllHooks": true}'`), and removes `ANTHROPIC_API_KEY`, `NOD_ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL` and `CLAUDECODE` from its environment so that the call uses the plan. nod itself never reads, stores or sends the plan's OAuth token.
+  - `claude` (default): run the user's own `claude -p`, signed in with the user's own Claude plan. nod starts it from an empty temporary directory with the user's CLAUDE.md, output style, plugins and settings, tools, MCP servers, skills and commands, session persistence and hooks turned off (`--safe-mode`, `--setting-sources project`, `--tools ""`, `--strict-mcp-config`, `--disallowedTools "mcp__*"`, `--disable-slash-commands`, `--no-session-persistence`, `--permission-prompts none`, `--settings '{"disableAllHooks": true}'`), and removes `ANTHROPIC_API_KEY`, `NOD_ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL` and `CLAUDECODE` from its environment so that the call uses the plan. nod itself never reads, stores or sends the plan's OAuth token.
   - `api`: call the Messages API with the API key in `NOD_ANTHROPIC_API_KEY`, or `ANTHROPIC_API_KEY` if that is unset.
   - When the backend cannot run (no `claude` command, or no key for `api`), `shadow` / `enforce` behave like `record`, and nod logs this to `errors.log` once a day.
 - Timeout: 20 seconds by default (a `claude` call includes starting Claude Code). No retries.
@@ -270,7 +270,7 @@ Claude Code has no hook that reports "how the user answered the prompt". nod set
 
 Each fallthrough creates `pending/<session_id>/<hash>.json`.
 `hash = sha256(tool_name + "\n" + normalized JSON of tool_input)` (JSON with sorted keys).
-It holds the request event's ID, time, `agent_id`, units and the fallthrough reason.
+It holds the request event's ID, time, `agent_id`, tool name, units and the fallthrough reason, plus the command, the keys an outcome is attributed to (§7.3) and the latest user message, from which a denial with a reason builds its card example (§7.2).
 When a request with the same hash arrives again in the same session, the old pending is closed as `unknown` and replaced by the new one.
 
 ### 7.2 Settlement paths
@@ -350,7 +350,7 @@ updated_at: 2026-11-22
 // request: one line per PermissionRequest
 {"type":"request","id":"01JD…","ts":"…","session_id":"…","agent_id":null,"cwd":"…","repo":"…","branch":"…",
  "permission_mode":"auto","tool_name":"Bash","tool_input":{…},"units":[{…}],
- "decision":"fallthrough","reason":"no_card:git push","mode":"record",
+ "decision":"fallthrough","reason":"no_card:git push","mode":"record","missing_cards":["git push"],
  "judge":null,"user_context":["…"],"permission_suggestions":[…]}
 
 // outcome: one line once the decision is settled

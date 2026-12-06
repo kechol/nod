@@ -69,7 +69,7 @@ Set `mode` in `~/.claude/nod/config.yaml`:
 Start in `record`, build cards with `nod review`, check the judge in `shadow`, then switch to `enforce`. The
 [user manual](docs/manual.md) walks through each step.
 
-In plan mode nod always lets the prompt through.
+When Claude Code's permission mode is `plan`, nod always lets the prompt through.
 
 ## Commands
 
@@ -82,7 +82,7 @@ Their flags and output are in the [command reference](docs/commands.md).
 - **The judge can only allow or let the prompt through.** Its worst mistake is an allow within what a card already allows. nod checks that every allow names an existing allow rule of the card.
 - **Hard rules come first** and are plain Go code that cards, learning and the judge cannot change.
 - **Widening needs you.** Learning only proposes; allow rules change when you approve them. Denials with a reason and allows you flag in `nod review` tighten a card at once.
-- **The model sees only the command, your own recent messages and the cards.** Tool output, file contents and assistant messages are never sent, which limits prompt injection through them. Instructions hidden in text you pasted yourself can still reach it.
+- **The model sees only the command, where it runs (directory, project root and branch), your own recent messages and the cards.** Tool output, file contents and assistant messages are never sent, which limits prompt injection through them. Instructions hidden in text you pasted yourself can still reach it.
 - **Failures fall through.** Errors, timeouts, unparsable commands and an unreachable backend all leave the normal prompt in place.
 - **Self-modification.** Commands that touch `~/.claude` always prompt, the `permissions.deny` entries above keep file tools out of nod's data, and `nod stats` and `nod review` warn when cards or `config.yaml` changed outside nod.
 
@@ -100,7 +100,7 @@ Everything lives in `~/.claude/nod/`: `config.yaml`, `cards/`, `proposals/`, mon
 
 Events keep full commands and short excerpts of your recent messages. They are kept for `retention_days` (180 by default; `0` keeps them forever) and removed a month at a time by `nod gc` and at the end of a session. `context.user_messages: 0` stops nod from storing and sending your messages.
 
-With `backend: claude`, the judge and learning send the command, the card and your recent messages to Claude through your own plan; with `backend: api`, through the Messages API with your key. That is no more than Claude Code itself already sends.
+With `backend: claude`, the judge and learning send the command, where it runs, the card and your recent messages to Claude through your own plan; with `backend: api`, through the Messages API with your key. That is no more than Claude Code itself already sends.
 
 ## Documentation
 

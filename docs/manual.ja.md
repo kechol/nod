@@ -55,7 +55,7 @@ nod は、1 回の呼び出しを**単位**に分け、単位ごとに**キー**
 
 - Bash のコマンドは構文を解析し、中の単純なコマンド 1 つずつを単位にします。`git add . && git commit -m x` の単位は `git add` と `git commit` です。呼び出しが許可されるのは、すべての単位が許可されたときだけです。
 - キーはコマンド名です。組み込みの表にある CLI では、サブコマンドの語も含めます（`git push`、`gh pr create`、`docker compose up`）。フラグは飛ばします。`env`・`timeout`・`nohup` などの包みのコマンドは外します。
-- `cd`・`echo`・`printf`・`pwd`・`test`・`true`・`false`・`export`・`:` はカードが要りません。これらだけでできた呼び出しは、確認画面に回します。
+- `cd`・`echo`・`printf`・`pwd`・`test`・`[`・`true`・`false`・`export`・`:` はカードが要りません。これらだけでできた呼び出しは、確認画面に回します。
 - WebFetch はホスト名（`WebFetch:example.com`）、MCP ツールはサーバーとツール（`mcp:github/create_issue`）がキーです。ほかのツールは記録するだけです。
 - `if`・`for`・`while`・`case` と関数の定義には対応していません。これらを含む呼び出しは、必ず確認画面を出します。
 

@@ -66,7 +66,7 @@ nod splits each call into **units** and names each unit by a **key**; cards are 
 - The key is the command name, plus subcommand words for the CLIs in the built-in table (`git push`,
   `gh pr create`, `docker compose up`); flags are skipped. Wrappers such as `env`, `timeout` and `nohup` are
   stripped.
-- `cd`, `echo`, `printf`, `pwd`, `test`, `true`, `false`, `export` and `:` need no card. A call made only of them
+- `cd`, `echo`, `printf`, `pwd`, `test`, `[`, `true`, `false`, `export` and `:` need no card. A call made only of them
   falls through.
 - WebFetch is keyed by host (`WebFetch:example.com`), and MCP tools by server and tool
   (`mcp:github/create_issue`). Other tools are recorded only.
