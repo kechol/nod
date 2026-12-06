@@ -31,8 +31,8 @@ Stop at the first check that fails and say which one:
 
 1. **In sync with origin.** After `git fetch origin --tags`, `git rev-list --count HEAD..origin/main` is 0 on `main`.
 2. **`gh` is signed in.** `gh auth status`.
-3. **A release pull request is open.**
-   `gh pr list --state open --search 'chore(release) in:title' --json number,title,headRefName,url`. With none, check
+3. **A release pull request is open.** release-please labels it `autorelease: pending`:
+   `gh pr list --state open --label 'autorelease: pending' --json number,title,headRefName,url`. With none, check
    the last `Release Please` run (`gh run list --workflow 'Release Please' --limit 1`): a failure there is the
    problem to report. With no failure, there is nothing to release since the last tag.
 4. **Its branch is current.** The pull request's base commit is `origin/main`
