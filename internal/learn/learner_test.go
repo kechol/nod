@@ -104,7 +104,7 @@ func writeEvents(t *testing.T, d *store.Dir, evs ...any) {
 }
 
 func newLearner(d *store.Dir, c backend.Caller) *Learner {
-	return &Learner{Dir: d, Caller: c, Limit: 8, MaxChars: 500, Now: func() time.Time { return time.Date(2026, 11, 30, 9, 0, 0, 0, time.Local) },
+	return &Learner{Dir: d, Caller: c, MaxChars: 500, Now: func() time.Time { return time.Date(2026, 11, 30, 9, 0, 0, 0, time.Local) },
 		HardCheck: NewHardChecker(hard.Env{Home: "/home/u", DataDir: d.Root}, nil, nil)}
 }
 

@@ -18,7 +18,6 @@ import (
 type Learner struct {
 	Dir      *store.Dir
 	Caller   backend.Caller
-	Limit    int // examples per card
 	MaxChars int // characters kept of each user message
 	Now      func() time.Time
 	// HardCheck runs the hard rules on an example; allow rules that rest only
@@ -124,9 +123,9 @@ func (l *Learner) propose(ctx context.Context, b Batch) error {
 		next.Examples = append(next.Examples, current.Examples...)
 	}
 	for _, e := range evidence {
-		next.AddExample(card.Example{Cmd: e.Cmd, Context: e.Context, Decision: e.Decision, Reason: e.Reason, By: e.By, At: e.At}, l.Limit)
+		next.AddExample(card.Example{Cmd: e.Cmd, Context: e.Context, Decision: e.Decision, Reason: e.Reason, By: e.By, At: e.At}, card.MaxExamples)
 	}
-	next.TrimExamples(l.Limit)
+	next.TrimExamples(card.MaxExamples)
 	p := &Proposal{Key: b.Key, Summary: strings.TrimSpace(out.Summary), Card: next, Evidence: evidence, Counts: countEvidence(evidence), Dropped: dropped, CreatedAt: l.now().Local().Format(card.DateFormat)}
 	return SaveProposal(l.Dir.Root, p)
 }

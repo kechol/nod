@@ -26,7 +26,6 @@ type Session struct {
 	In     *bufio.Reader
 	Out    io.Writer
 	Edit   Editor
-	Limit  int // examples per card
 	Now    func() time.Time
 	Escape func(string) string // makes untrusted text safe to print
 }
@@ -164,7 +163,7 @@ func (s *Session) apply(p *learn.Proposal, c card.Card) error {
 				}
 			}
 		}
-		next.TrimExamples(s.Limit)
+		next.TrimExamples(card.MaxExamples)
 		return &next, nil
 	})
 	if err != nil {
