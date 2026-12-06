@@ -140,7 +140,7 @@ type Unit struct {
 
 1. Use the base name of the command (`/usr/bin/git` → `git`).
 2. **The default depth is 1** (the command name only).
-3. For CLIs in the subcommand table, join "non-flag words" up to the depth in the table. Global flags that take a value are listed in the table and skipped (`git -C ../x push` → `git push`).
+3. For CLIs in the subcommand table, join "non-option words" up to the depth in the table. Global options that take a value are listed in the table and skipped (`git -C ../x push` → `git push`).
 4. The table is built into the binary and can be extended or overridden with `keys:` in `config.yaml`.
 
 Built-in table (initial):
@@ -211,7 +211,7 @@ Built-in (all ask):
 | `sensitive-path` | An argument or redirection target points to `~/.ssh` `~/.aws` `~/.gnupg` `~/.config/gcloud` `~/.netrc` `~/.claude` `.env*`, or the nod data directory |
 | `write-outside` | A write redirection targets outside the project root (the git root, or cwd if none), or is dynamic. Exceptions: `/dev/null` `/dev/stdout` `/dev/stderr`, fd duplication (`2>&1`), and paths under `/tmp` and `$TMPDIR` |
 | `rm-outside` | The target of a recursive `rm` is outside the project root, `/`, `~`, or dynamic |
-| `force-protected` | `git push` has a force flag and targets `main` `master` `release/*`, or names no branch |
+| `force-protected` | `git push` has a force option and targets `main` `master` `release/*`, or names no branch |
 | `risky-env` | Assignments to `LD_PRELOAD` `DYLD_*` `PATH` `GIT_SSH_COMMAND` `NODE_OPTIONS` and similar (as a prefix, a standalone assignment, or `export`) |
 | `system` | `dd` `mkfs*` `shutdown` `reboot` `launchctl` `systemctl` `crontab` |
 
@@ -417,7 +417,7 @@ An answer, even an empty one, moves the review position past the listed allows. 
 ### 9.4 Other commands
 
 `nod init`, `nod log`, `nod stats`, `nod explain`, `nod gc`, `nod card edit` and `nod version` are described,
-with their flags and output, in [commands.md](commands.md). None of them changes how a call is judged.
+with their options and output, in [commands.md](commands.md). None of them changes how a call is judged.
 
 ## 10. Safety
 

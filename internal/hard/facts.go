@@ -222,12 +222,12 @@ var valueShorts = map[string]string{
 // value is in a itself, or in the next argument when takesNext is set.
 func writerOption(a string, opts []string, shorts string) (value string, takesNext, matched bool) {
 	if strings.HasPrefix(a, "--") {
-		flag, v, hasValue := strings.Cut(a, "=")
-		if len(flag) < 4 {
+		opt, v, hasValue := strings.Cut(a, "=")
+		if len(opt) < 4 {
 			return "", false, false
 		}
 		for _, o := range opts {
-			if strings.HasPrefix(o, "--") && strings.HasPrefix(o, flag) {
+			if strings.HasPrefix(o, "--") && strings.HasPrefix(o, opt) {
 				return v, !hasValue, true
 			}
 		}

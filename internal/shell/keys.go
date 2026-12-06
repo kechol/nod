@@ -9,17 +9,17 @@ import (
 type KeySpec struct {
 	// Depth is the number of subcommand words after the command name.
 	Depth int `yaml:"depth"`
-	// ValueFlags are flags whose value is the next word; that word is never
+	// ValueFlags are options whose value is the next word; that word is never
 	// taken as a subcommand.
 	ValueFlags []string `yaml:"value_flags"`
-	// BoolFlags are flags that take no value. A flag in neither list ends the
+	// BoolFlags are options that take no value. An option in neither list ends the
 	// key (see Key).
 	BoolFlags []string `yaml:"bool_flags"`
 	// SubDepth replaces Depth when the first subcommand word is a key.
 	SubDepth map[string]int `yaml:"-"`
-	// NumericFlags take an optional value that is skipped only when it is a
+	// NumericOptions take an optional value that is skipped only when it is a
 	// number (make -j 4).
-	NumericFlags []string `yaml:"-"`
+	NumericOptions []string `yaml:"-"`
 	// SkipAssignments skips NAME=value words (make VAR=1 target).
 	SkipAssignments bool `yaml:"-"`
 }
@@ -82,7 +82,7 @@ func BuiltinKeys() KeyTable {
 			Depth:           1,
 			ValueFlags:      []string{"-C", "--directory", "-f", "--file", "--makefile", "-I", "--include-dir", "-o", "--old-file", "-W", "--what-if"},
 			BoolFlags:       []string{"-s", "--silent", "-k", "--keep-going", "-B", "--always-make", "-n", "--dry-run", "-i", "-e", "-q", "-r", "-R", "-w", "--no-print-directory"},
-			NumericFlags:    []string{"-j", "--jobs", "-l", "--load-average"},
+			NumericOptions:  []string{"-j", "--jobs", "-l", "--load-average"},
 			SkipAssignments: true,
 		},
 		"mise": depth1([]string{"-C", "--cd", "-E", "--env"}, []string{"-q", "--quiet", "-v", "--verbose", "-y", "--yes"}),
@@ -104,10 +104,11 @@ func (t KeyTable) With(overrides map[string]KeySpec) KeyTable {
 }
 
 // Key returns the key for argv. dynamic[i] reports whether argv[i] came from a
-// dynamic word; a dynamic word never becomes part of a key. A flag before the
-// last subcommand word that is in neither flag list might take the next word
-// as its value, so the key ends with that flag itself (`npm --userconfig`):
-// no card for an ordinary key can then be selected by an unknown flag.
+// dynamic word; a dynamic word never becomes part of a key. An option before
+// the last subcommand word that is in neither option list might take the next
+// word as its value, so the key ends with that option itself (`npm
+// --userconfig`): no card for an ordinary key can then be selected by an
+// unknown option.
 func (t KeyTable) Key(argv []string, dynamic []bool) string {
 	if len(argv) == 0 {
 		return ""
@@ -154,45 +155,45 @@ func (t KeyTable) Key(argv []string, dynamic []bool) string {
 	return strings.Join(words, " ")
 }
 
-func (s KeySpec) takesValue(flag string) bool {
+func (s KeySpec) takesValue(opt string) bool {
 	for _, f := range s.ValueFlags {
-		if flag == f {
+		if opt == f {
 			return true
 		}
 	}
 	return false
 }
 
-func (s KeySpec) isBool(flag string) bool {
-	switch flag {
+func (s KeySpec) isBool(opt string) bool {
+	switch opt {
 	case "-h", "--help", "--version":
 		return true
 	}
 	for _, f := range s.BoolFlags {
-		if flag == f {
+		if opt == f {
 			return true
 		}
 	}
 	return false
 }
 
-// attachedValue reports a value flag written together with its value, as in
+// attachedValue reports a value option written together with its value, as in
 // -C../x, -j4 or -chdir=infra.
-func (s KeySpec) attachedValue(flag string) bool {
-	for _, f := range append(append([]string(nil), s.ValueFlags...), s.NumericFlags...) {
-		if strings.HasPrefix(flag, f+"=") {
+func (s KeySpec) attachedValue(opt string) bool {
+	for _, f := range append(append([]string(nil), s.ValueFlags...), s.NumericOptions...) {
+		if strings.HasPrefix(opt, f+"=") {
 			return true
 		}
-		if !strings.HasPrefix(f, "--") && len(f) == 2 && len(flag) > 2 && strings.HasPrefix(flag, f) {
+		if !strings.HasPrefix(f, "--") && len(f) == 2 && len(opt) > 2 && strings.HasPrefix(opt, f) {
 			return true
 		}
 	}
 	return false
 }
 
-func (s KeySpec) takesNumber(flag string) bool {
-	for _, f := range s.NumericFlags {
-		if flag == f {
+func (s KeySpec) takesNumber(opt string) bool {
+	for _, f := range s.NumericOptions {
+		if opt == f {
 			return true
 		}
 	}

@@ -74,7 +74,7 @@ When Claude Code's permission mode is `plan`, nod always lets the prompt through
 ## Commands
 
 `nod init`, `nod log`, `nod stats`, `nod explain`, `nod review`, `nod card edit`, `nod gc` and `nod version`.
-Their flags and output are in the [command reference](docs/commands.md).
+Their options and output are in the [command reference](docs/commands.md).
 
 ## Safety model and limits
 
@@ -106,7 +106,7 @@ With `backend: claude`, the judge and learning send the command, where it runs, 
 
 - [User manual](docs/manual.md): set-up, modes, cards, review, hard rules, every `config.yaml` setting and
   troubleshooting.
-- [Command reference](docs/commands.md): every command and flag.
+- [Command reference](docs/commands.md): every command and option.
 - [Design spec](docs/spec.md): what nod judges and records, and why.
 - [Internal architecture](docs/architecture.md) and [CONTRIBUTING.md](CONTRIBUTING.md): for changing nod.
 

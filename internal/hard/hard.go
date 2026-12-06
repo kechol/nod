@@ -519,13 +519,13 @@ func forceProtected(u shell.Unit, _ Env) (string, bool) {
 	}
 	force := false
 	var positional []string
-	valueFlags := map[string]bool{"--repo": true, "-o": true, "--push-option": true, "--receive-pack": true, "--exec": true}
+	valueOptions := map[string]bool{"--repo": true, "-o": true, "--push-option": true, "--receive-pack": true, "--exec": true}
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {
 		case a == "-f" || a == "--force" || a == "--mirror" || strings.HasPrefix(a, "--force-with-lease") || a == "--force-if-includes":
 			force = true
-		case valueFlags[a]:
+		case valueOptions[a]:
 			i++
 		case strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.ContainsRune(a, 'f'):
 			force = true

@@ -3,7 +3,7 @@
 [日本語](manual.ja.md)
 
 How to set nod up, grow its cards and keep an eye on it. Installation is in the [README](../README.md); every
-command and flag is in the [command reference](commands.md).
+command and option is in the [command reference](commands.md).
 
 ## Contents
 
@@ -64,7 +64,7 @@ nod splits each call into **units** and names each unit by a **key**; cards are 
 - A Bash command is parsed, and every simple command in it is a unit: `git add . && git commit -m x` has the units
   `git add` and `git commit`. Every unit must be allowed for the call to be allowed.
 - The key is the command name, plus subcommand words for the CLIs in the built-in table (`git push`,
-  `gh pr create`, `docker compose up`); flags are skipped. Wrappers such as `env`, `timeout` and `nohup` are
+  `gh pr create`, `docker compose up`); options are skipped. Wrappers such as `env`, `timeout` and `nohup` are
   stripped.
 - `cd`, `echo`, `printf`, `pwd`, `test`, `[`, `true`, `false`, `export` and `:` need no card. A call made only of them
   falls through.
@@ -110,7 +110,7 @@ updated_at: 2026-11-22
 
 - A key without a card always prompts, and so does a card with an empty `allow`: write one to say "always ask".
 - A card keeps at most 8 examples. The oldest `allow` examples go first; `ask` examples are kept longest.
-- Write allow rules narrowly, in terms of what you can see in the command: the branch, the remote, the flags, the
+- Write allow rules narrowly, in terms of what you can see in the command: the branch, the remote, the options, the
   path. A broad rule leads to broad allows.
 - Edit cards with `nod card edit '<key>'`, which checks the file before saving it. Editing the files directly also
   works, but `nod review` and `nod stats` then warn that a card changed outside nod.
@@ -194,7 +194,7 @@ hard:
 | `learn.model` | `claude-sonnet-5-5` | Any model name the backend accepts |
 | `context.user_messages` | 3 | 0 to 20 of your latest messages, stored with each request and given to the judge. 0 stores and sends none |
 | `retention_days` | 180 | 0 to 3650. Event files are removed a month at a time once older; 0 keeps them |
-| `keys` | none | Per CLI: `depth` (0 to 5 subcommand words), `value_flags` (flags whose value is the next word), `bool_flags` |
+| `keys` | none | Per CLI: `depth` (0 to 5 subcommand words), `value_flags` (options whose value is the next word), `bool_flags` |
 | `hard.ask` | none | Your own hard rules (see [Hard rules](#hard-rules)) |
 
 Unknown keys are errors, so a misspelled setting is not silently ignored. When `config.yaml` does not load, nod

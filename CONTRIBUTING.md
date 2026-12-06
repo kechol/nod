@@ -64,7 +64,7 @@ Update the documents listed with each change in the same commit.
 | A built-in hard rule | `internal/hard/hard.go`, cases in `internal/hookio/adversarial_test.go` | spec §6.1, docs/manual.md and manual.ja.md (Hard rules) |
 | A reason code | `internal/store/reason.go`, or `internal/normalize` for normalization reasons | docs/manual.md and manual.ja.md (Troubleshooting) |
 | A `config.yaml` setting | `internal/config/config.go`, the template in `cmd/nod/init.go` | docs/manual.md and manual.ja.md (Configuration) |
-| A command or flag | `cmd/nod/main.go` (`commands`) and the command's file | docs/commands.md, README.md and README.ja.md |
+| A command or option | `cmd/nod/main.go` (`commands`) and the command's file | docs/commands.md, README.md and README.ja.md |
 | The judge or learning prompt | `internal/judge/prompt.go`, `internal/learn/prompt.go` | Golden files (see Tests) |
 
 A change to behavior, the data layout, a public command or a dependency needs a line in `docs/decisions.md`

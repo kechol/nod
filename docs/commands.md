@@ -48,7 +48,7 @@ Lists the most recent requests, oldest first, with columns `TIME`, `ID`, `KEY`, 
 `OUTCOME`. The outcome is `(pending)` until it is settled; a denial with a reason shows the reason after the
 outcome.
 
-| Flag | Default | Meaning |
+| Option | Default | Meaning |
 |---|---|---|
 | `--key K` | all | Only requests with a unit whose key is `K` |
 | `--decision D` | all | Only requests with decision `allow` or `fallthrough` |
@@ -82,7 +82,7 @@ Shows how nod would handle a Bash command, without recording anything: its units
 redirections and directory; whether each key has a card; the hard rules that match; and, on the `Result` line, the
 decision and reason the hook would return in the configured mode.
 
-| Flag | Meaning |
+| Option | Meaning |
 |---|---|
 | `--cwd DIR` | The directory the command would run in (default: the current directory). It decides the project root and relative paths |
 | `--judge` | Also ask the judge once, in any mode (`record` included) and without your recent messages, and show its answer per unit. This is one model call. A backend that cannot run is shown as an error |

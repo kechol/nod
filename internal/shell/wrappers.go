@@ -252,9 +252,9 @@ func isAssignment(a string) bool {
 // xargsCommand returns the index of the command xargs runs, or 0 when none is
 // given.
 func xargsCommand(argv []string, dyn []bool) (int, error) {
-	valueFlags := map[string]bool{"-I": true, "-L": true, "-n": true, "-P": true, "-s": true, "-E": true, "-d": true, "-a": true,
+	valueOptions := map[string]bool{"-I": true, "-L": true, "-n": true, "-P": true, "-s": true, "-E": true, "-d": true, "-a": true,
 		"--arg-file": true, "--delimiter": true, "--max-args": true, "--max-lines": true, "--max-procs": true, "--max-chars": true, "--eof": true}
-	boolFlags := map[string]bool{"-0": true, "--null": true, "-r": true, "--no-run-if-empty": true, "-t": true, "--verbose": true,
+	boolOptions := map[string]bool{"-0": true, "--null": true, "-r": true, "--no-run-if-empty": true, "-t": true, "--verbose": true,
 		"-p": true, "--interactive": true, "-x": true, "--exit": true, "-o": true, "--open-tty": true}
 	for i := 1; i < len(argv); i++ {
 		if dyn[i] {
@@ -269,12 +269,12 @@ func xargsCommand(argv []string, dyn []bool) (int, error) {
 			return 0, nil
 		case !strings.HasPrefix(a, "-") || a == "-":
 			return i, nil
-		case valueFlags[a]:
+		case valueOptions[a]:
 			i++
-		case boolFlags[a], strings.HasPrefix(a, "--") && strings.Contains(a, "="):
+		case boolOptions[a], strings.HasPrefix(a, "--") && strings.Contains(a, "="):
 		case len(a) > 2 && strings.ContainsAny(a[1:2], "ILnPsEdaile"):
-			// A short value flag with its value attached (-I{}, -n1), or an
-			// optional-value flag (-i, -l, -e) written with its value.
+			// A short value option with its value attached (-I{}, -n1), or an
+			// optional-value option (-i, -l, -e) written with its value.
 		case a == "-i" || a == "-l" || a == "-e":
 		default:
 			return 0, unsupported("xargs option %s", a)
