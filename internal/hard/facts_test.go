@@ -159,6 +159,8 @@ func TestScriptProvenance(t *testing.T) {
 		{`sh "$SCRIPT"`, "unknown"},
 		{"sh scripts/missing.sh", "untracked"},
 		{"bash -eu -o pipefail scripts/tracked.sh", "tracked"},
+		{"bash -oe pipefail scripts/tracked.sh", "tracked"},
+		{"bash -o pipefail -o nounset scripts/tracked.sh", "tracked"},
 		{"bash --rcfile ./rc scripts/tracked.sh", "unknown"},
 		{"node -r ./preload.js scripts/tracked.sh", "unknown"},
 		{"node --require=./preload.js scripts/tracked.sh", "unknown"},
@@ -229,6 +231,10 @@ func TestScriptProvenanceNeverFetches(t *testing.T) {
 	runGit(t, proj, "config", "remote.origin.url", "ssh://git.example.com/repo.git")
 	runGit(t, proj, "config", "remote.origin.promisor", "true")
 	runGit(t, proj, "config", "core.sshCommand", hook)
+	runGit(t, proj, "config", "protocol.ssh.allow", "always")
+	runGit(t, proj, "config", "protocol.file.allow", "always")
+	runGit(t, proj, "config", "remote.origin.uploadpack", hook)
+	runGit(t, proj, "config", "credential.helper", "!"+hook)
 
 	e := Env{Home: home, ProjectRoot: proj}
 	if got := facts(factsFor(t, "./run.sh", proj, e)); !strings.Contains(got, "0:script:./run.sh=unknown") {

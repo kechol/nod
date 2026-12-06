@@ -370,9 +370,8 @@ func scriptOf(u shell.Unit) (script string, unsure, ok bool) {
 			if strings.Trim(letters, "xveuafnhkmpBCHPo") != "" {
 				unsure = true
 			}
-			if strings.HasSuffix(letters, "o") && i+1 < len(args) {
-				i++
-			}
+			// Each o takes one following word, wherever it stands.
+			i = min(i+strings.Count(letters, "o"), len(args))
 		case sh:
 			unsure = true
 			if (a == "--rcfile" || a == "--init-file") && i+1 < len(args) {
@@ -454,7 +453,10 @@ func (e Env) provenance(ctx context.Context, p, cwd string, unsure bool) string 
 func git(ctx context.Context, dir string, args ...string) (string, error) {
 	safe := []string{"--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "protocol.allow=never", "-c", "core.sshCommand=false", "-C", dir}
 	cmd := exec.CommandContext(ctx, "git", append(safe, args...)...)
-	cmd.Env = []string{"GIT_NO_LAZY_FETCH=1", "GIT_TERMINAL_PROMPT=0"}
+	// GIT_ALLOW_PROTOCOL outranks every protocol setting a repository can
+	// make, so no transport, upload-pack or credential helper can start,
+	// including on git older than GIT_NO_LAZY_FETCH (2.44).
+	cmd.Env = []string{"GIT_ALLOW_PROTOCOL=none", "GIT_NO_LAZY_FETCH=1", "GIT_TERMINAL_PROMPT=0"}
 	for _, kv := range os.Environ() {
 		if !strings.HasPrefix(kv, "GIT_") {
 			cmd.Env = append(cmd.Env, kv)
