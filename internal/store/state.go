@@ -50,7 +50,7 @@ func (d *Dir) LoadState() (*State, error) {
 // back through a temporary file and rename. A state.json that does not decode
 // is replaced.
 func (d *Dir) UpdateState(fn func(s *State) error) error {
-	return WithLock(d.Path("cards", ".lock"), func() error { return d.UpdateStateLocked(fn) })
+	return WithLock(CardsLockPath(d.Root), func() error { return d.UpdateStateLocked(fn) })
 }
 
 // UpdateStateLocked is UpdateState for a caller that already holds the cards

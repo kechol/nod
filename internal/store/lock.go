@@ -7,6 +7,10 @@ import (
 	"syscall"
 )
 
+// CardsLockPath is the lock that serializes every write to cards, proposals
+// and state.json under root.
+func CardsLockPath(root string) string { return filepath.Join(root, "cards", ".lock") }
+
 // WithLock runs fn while holding an exclusive flock on path, creating the
 // lock file (0600) and its directory (0700) if needed. flock locks are held per
 // open file, so callers in one process exclude each other as well as other

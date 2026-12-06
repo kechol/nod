@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/kechol/nod/internal/card"
-	"github.com/kechol/nod/internal/learn"
 
 	"github.com/kechol/nod/internal/config"
 	"github.com/kechol/nod/internal/judge"
@@ -101,7 +100,7 @@ func (a *App) createPending(now time.Time, in *PermissionRequest, req *store.Req
 		Units:     req.Units,
 		Reason:    req.Reason,
 		Command:   command,
-		Keys:      learn.AttributedKeys(req),
+		Keys:      req.AttributedKeys(),
 		Context:   lastMessage(req.UserContext),
 		ToolInput: in.ToolInput,
 	})

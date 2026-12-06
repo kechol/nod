@@ -14,9 +14,6 @@ import (
 // NoKey groups requests that have no non-trivial unit.
 const NoKey = "(no key)"
 
-// shadowAllow is the reason recorded when the judge allowed in shadow mode.
-const shadowAllow = "shadow_allow"
-
 // Counts are the figures kept for all requests and for each key.
 type Counts struct {
 	Requests    int
@@ -125,7 +122,7 @@ type Renormalize func(r *store.Request) []shell.Unit
 // ReasonClass groups reasons for counting: no_card:<key> and card_ask:<key>
 // count by their prefix, other reasons (including hard:<rule>) as they are.
 func ReasonClass(reason string) string {
-	for _, p := range []string{"no_card:", "card_ask:"} {
+	for _, p := range []string{store.NoCardPrefix, store.CardAskPrefix} {
 		if strings.HasPrefix(reason, p) {
 			return strings.TrimSuffix(p, ":")
 		}
@@ -150,7 +147,7 @@ func Compute(evs *store.Events, since time.Time, renorm Renormalize) *Report {
 			rep.Judge.Calls++
 			rep.Judge.LatenciesMS = append(rep.Judge.LatenciesMS, r.Judge.LatencyMS)
 		}
-		if r.Reason == shadowAllow {
+		if r.Reason == store.ReasonShadowAllow {
 			rep.Judge.ShadowAllows++
 			switch {
 			case o == nil:

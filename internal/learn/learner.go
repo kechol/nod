@@ -1,3 +1,4 @@
+// Package learn turns settled outcomes into card change proposals (spec §9.1).
 package learn
 
 import (

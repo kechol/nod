@@ -97,3 +97,16 @@ func PostCheck(rules []ProposedRule, current *card.Card, evidence []Example, che
 	}
 	return keep, dropped
 }
+
+func distinct(keys []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, k := range keys {
+		if k == "" || seen[k] {
+			continue
+		}
+		seen[k] = true
+		out = append(out, k)
+	}
+	return out
+}

@@ -457,7 +457,7 @@ internal/shell/          # AST → Unit, key table, wrapper handling
 internal/hard/           # hard rules
 internal/card/           # card reading and writing, example limit, locking
 internal/judge/          # prompt building, API calls, output checks
-internal/store/          # events / pending / state
+internal/store/          # events / pending / state, reason codes, attribution (§7.3), the cards lock
 internal/transcript/     # user message extraction, denial detection
 internal/learn/          # proposal generation
 internal/review/         # interactive review

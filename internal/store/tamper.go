@@ -30,7 +30,7 @@ func (d *Dir) RecordHashLocked(rel string, data []byte) error {
 
 // RecordHash is RecordHashLocked for a caller without the lock.
 func (d *Dir) RecordHash(rel string, data []byte) error {
-	return WithLock(d.Path("cards", ".lock"), func() error { return d.RecordHashLocked(rel, data) })
+	return WithLock(CardsLockPath(d.Root), func() error { return d.RecordHashLocked(rel, data) })
 }
 
 // Change is a card or config.yaml that differs from what nod last wrote.

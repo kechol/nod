@@ -171,7 +171,7 @@ type Store struct {
 	Now  func() time.Time
 }
 
-func (s *Store) lockPath() string { return filepath.Join(s.Root, "cards", ".lock") }
+func (s *Store) lockPath() string { return store.CardsLockPath(s.Root) }
 
 // Load returns the card of key, or nil when there is none. A file whose own
 // key differs (another key with the same slug) is not this key's card.

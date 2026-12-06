@@ -106,7 +106,7 @@ func SaveProposal(root string, p *Proposal) error {
 		return err
 	}
 	path := ProposalPath(root, p.Key)
-	return store.WithLock(filepath.Join(root, "cards", ".lock"), func() error {
+	return store.WithLock(store.CardsLockPath(root), func() error {
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			return err
 		}

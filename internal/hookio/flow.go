@@ -18,30 +18,9 @@ import (
 	"github.com/kechol/nod/internal/store"
 )
 
-// Fallthrough reasons set by the judging flow in addition to the normalize
-// reasons.
-const (
-	ReasonPlanMode    = "plan_mode"
-	ReasonTrivial     = "trivial"
-	ReasonRecord      = "record"
-	ReasonShadowAllow = "shadow_allow"
-	ReasonJudgeAsk    = "judge_ask"
-	ReasonJudgeError  = "judge_error"
-	// ReasonJudge is reported by Evaluate for a call that would go to the
-	// judge; the hook itself never records it.
-	ReasonJudge = "judge"
-	// ReasonJudgeAllow is the reason of an automatic allow in enforce mode.
-	ReasonJudgeAllow = "judge_allow"
-)
-
-// HardReason is the reason recorded for a hard rule match.
-func HardReason(rule string) string { return "hard:" + rule }
-
-// NoCardReason is the reason recorded when a key has no card.
-func NoCardReason(key string) string { return "no_card:" + key }
-
-// CardAskReason is the reason recorded when a card has no allow rule.
-func CardAskReason(key string) string { return "card_ask:" + key }
+// ReasonJudge is reported by Evaluate for a call that would go to the judge;
+// the hook itself never records it.
+const ReasonJudge = "judge"
 
 // verdict is the outcome of the judging flow for one request.
 type verdict struct {
@@ -77,7 +56,7 @@ func (a *App) Evaluate(in *PermissionRequest) Evaluation {
 // stops where the judge would be called.
 func (a *App) decide(ctx context.Context, in *PermissionRequest, proj Project, callJudge bool, userMessages []string) verdict {
 	if in.PermissionMode == "plan" {
-		return verdict{reason: ReasonPlanMode}
+		return verdict{reason: store.ReasonPlanMode}
 	}
 	parser := &shell.Parser{Keys: a.Config.KeyTable(), CDPATHSet: a.CDPATHSet}
 	call, err := normalize.Normalize(in.ToolName, in.ToolInput, in.Cwd, parser)
@@ -98,11 +77,11 @@ func (a *App) decide(ctx context.Context, in *PermissionRequest, proj Project, c
 	configured := hard.CheckConfig(call.Units, call.Command, a.Config.HardRules())
 	v.builtin, v.config = builtin, configured
 	if len(builtin) > 0 {
-		v.reason = HardReason(builtin[0].Rule)
+		v.reason = store.HardReason(builtin[0].Rule)
 		return v
 	}
 	if len(configured) > 0 {
-		v.reason = HardReason(configured[0].Rule)
+		v.reason = store.HardReason(configured[0].Rule)
 		return v
 	}
 
@@ -131,19 +110,19 @@ func (a *App) decide(ctx context.Context, in *PermissionRequest, proj Project, c
 	}
 	switch {
 	case len(v.missing) > 0:
-		v.reason = NoCardReason(v.missing[0])
+		v.reason = store.NoCardReason(v.missing[0])
 		return v
 	case cardAsk != "":
-		v.reason = CardAskReason(cardAsk)
+		v.reason = store.CardAskReason(cardAsk)
 		return v
 	case len(judged) == 0:
-		v.reason = ReasonTrivial
+		v.reason = store.ReasonTrivial
 		return v
 	}
 
 	// Step 4: record mode never calls the judge.
 	if a.Config.Mode == config.ModeRecord {
-		v.reason = ReasonRecord
+		v.reason = store.ReasonRecord
 		return v
 	}
 	if !callJudge {
@@ -154,7 +133,7 @@ func (a *App) decide(ctx context.Context, in *PermissionRequest, proj Project, c
 	// Step 5: one judge call for all units.
 	caller, err := a.newCaller()
 	if err != nil {
-		v.reason = ReasonRecord
+		v.reason = store.ReasonRecord
 		if errors.Is(err, judge.ErrNoAPIKey) || errors.Is(err, judge.ErrNoClaude) {
 			if due, serr := judge.NoKeyNoticeDue(a.Dir, a.Now()); serr != nil || due {
 				v.errs = append(v.errs, fmt.Errorf("%w; %s behaves like record", err, a.Config.Mode))
@@ -172,7 +151,7 @@ func (a *App) decide(ctx context.Context, in *PermissionRequest, proj Project, c
 	v.judge = rec
 	if err != nil {
 		rec.Error = err.Error()
-		v.reason = ReasonJudgeError
+		v.reason = store.ReasonJudgeError
 		return v
 	}
 	rec.Allowed = res.Allowed
@@ -181,12 +160,12 @@ func (a *App) decide(ctx context.Context, in *PermissionRequest, proj Project, c
 	}
 	switch {
 	case !res.Allowed:
-		v.reason = ReasonJudgeAsk
+		v.reason = store.ReasonJudgeAsk
 	case a.Config.Mode == config.ModeEnforce:
-		v.reason = ReasonJudgeAllow
+		v.reason = store.ReasonJudgeAllow
 		v.decision = &Decision{Behavior: BehaviorAllow}
 	default:
-		v.reason = ReasonShadowAllow
+		v.reason = store.ReasonShadowAllow
 	}
 	return v
 }

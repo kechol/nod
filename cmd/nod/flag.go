@@ -50,7 +50,7 @@ func runFlag(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintf(stdout, "Flagged %s.\n", r.ID)
 
-	keys := learn.AttributedKeys(r)
+	keys := r.AttributedKeys()
 	if len(keys) == 0 {
 		fmt.Fprintln(stdout, "The request has no attributed key (hard rule or no units); no card was changed.")
 		return 0

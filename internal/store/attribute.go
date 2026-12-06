@@ -1,20 +1,13 @@
-// Package learn turns settled outcomes into card change proposals (spec §9.1)
-// and decides which keys an outcome belongs to (spec §7.3).
-package learn
+package store
 
-import (
-	"strings"
-
-	"github.com/kechol/nod/internal/shell"
-	"github.com/kechol/nod/internal/store"
-)
+import "github.com/kechol/nod/internal/shell"
 
 // AttributedKeys returns the keys an outcome of r is attributed to (spec
 // §7.3): the keys that had no card; otherwise the keys the judge asked on;
 // otherwise every non-trivial key. A request that fell through because of a
 // hard rule is attributed to nothing, so it never feeds examples or learning.
-func AttributedKeys(r *store.Request) []string {
-	if strings.HasPrefix(r.Reason, "hard:") {
+func (r *Request) AttributedKeys() []string {
+	if IsHardReason(r.Reason) {
 		return nil
 	}
 	if len(r.MissingCards) > 0 {
@@ -23,7 +16,7 @@ func AttributedKeys(r *store.Request) []string {
 	if r.Judge != nil {
 		var asked []string
 		for _, u := range r.Judge.Units {
-			if u.Decision != "allow" {
+			if u.Decision != DecisionAllow {
 				asked = append(asked, u.Key)
 			}
 		}

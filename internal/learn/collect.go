@@ -93,7 +93,7 @@ func Collect(evs *store.Events, position string) (batches []Batch, last string) 
 		if n := len(it.r.UserContext); n > 0 {
 			ex.Context = it.r.UserContext[n-1]
 		}
-		for _, k := range AttributedKeys(it.r) {
+		for _, k := range it.r.AttributedKeys() {
 			b := byKey[k]
 			if b == nil {
 				b = &Batch{Key: k}
