@@ -28,6 +28,12 @@ archives:
 checksum:
   name_template: checksums.txt
 
+# Named here so the release does not depend on how the clone's remote is set.
+release:
+  github:
+    owner: kechol
+    name: nod
+
 changelog:
   use: github
   sort: asc
@@ -43,7 +49,7 @@ homebrew_casks:
     # The binary is not notarized; without this, macOS refuses to run it.
     hooks:
       post:
-        install: |
-          if system_command("/usr/bin/xattr", args: ["-h"]).exit_status == 0
-            system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/nod"]
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/{{ .ProjectName }}"]
           end
