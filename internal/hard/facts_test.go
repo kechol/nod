@@ -83,6 +83,11 @@ func TestFacts(t *testing.T) {
 		{"tar xf a.tar && cat ./docs/x", "1:zone:./docs/x=unknown 1:written_earlier:./docs/x=0"},
 		{"git checkout topic && cat ./docs/x", "1:zone:./docs/x=unknown"},
 		{"git log && cat ./docs/x", "1:zone:./docs/x=project"},
+		{"git bisect good && cat ./docs/x", "1:zone:./docs/x=unknown"},
+		{"gh pr checkout 12 && cat ./docs/x", "1:zone:./docs/x=unknown"},
+		{"curl -sSo ./run.sh https://example.com/run.sh && sh ./run.sh", "0:zone:./run.sh=project 1:zone:./run.sh=project 1:written_earlier:./run.sh=0"},
+		{"curl -sSo./run.sh https://example.com/run.sh && sh ./run.sh", "0:zone:./run.sh=project 1:zone:./run.sh=project 1:written_earlier:./run.sh=0"},
+		{"cp --target=./bin a.sh && cat ./bin/a.sh", "0:zone:./bin=project 1:zone:./bin/a.sh=unknown 1:written_earlier:./bin/a.sh=0"},
 		{"curl -o ./run.sh https://example.com/run.sh && sh ./run.sh", "0:zone:./run.sh=project 1:zone:./run.sh=project 1:written_earlier:./run.sh=0"},
 		{"cp -t ./bin a.sh && ./bin/a.sh", "0:zone:./bin=project 1:program:./bin/a.sh 1:zone:./bin/a.sh=unknown 1:written_earlier:./bin/a.sh=0"},
 	} {

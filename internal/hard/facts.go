@@ -73,20 +73,25 @@ func Facts(units []shell.Unit, e Env) []store.Fact {
 // its destination, so the zones of later paths are no longer known. Unlike
 // ln, mv and cp, these do not affect the hard rules (D-082).
 func mayCreateLinks(u shell.Unit) bool {
+	f := strings.Fields(u.Key)
 	switch name(u) {
-	case "tar", "bsdtar", "gtar", "unzip", "cpio", "pax", "7z", "7za", "ditto", "rsync":
+	case "tar", "bsdtar", "gtar", "unzip", "cpio", "pax", "7z", "7za", "ditto", "rsync", "patch":
 		return true
 	case "git":
-		f := strings.Fields(u.Key)
-		if len(f) < 2 {
-			return true
-		}
-		switch f[1] {
-		case "clone", "checkout", "switch", "restore", "reset", "pull", "merge", "rebase", "stash", "worktree", "am", "apply", "cherry-pick", "revert", "submodule":
-			return true
-		}
+		// Any subcommand but those known to leave the work tree alone.
+		return len(f) < 2 || !gitTreeSafe[f[1]]
+	case "gh":
+		return len(f) >= 3 && f[1] == "pr" && f[2] == "checkout" || len(f) >= 3 && f[1] == "repo" && f[2] == "clone"
 	}
 	return false
+}
+
+var gitTreeSafe = map[string]bool{
+	"status": true, "log": true, "diff": true, "show": true, "blame": true, "grep": true, "ls-files": true, "ls-tree": true,
+	"rev-parse": true, "rev-list": true, "describe": true, "branch": true, "tag": true, "remote": true, "fetch": true,
+	"push": true, "add": true, "commit": true, "shortlog": true, "reflog": true, "cat-file": true, "config": true,
+	"version": true, "help": true, "count-objects": true, "for-each-ref": true, "show-ref": true, "name-rev": true,
+	"merge-base": true, "whatchanged": true, "fsck": true, "notes": true,
 }
 
 type write struct {
@@ -141,9 +146,10 @@ func pathWords(u shell.Unit) []pathWord {
 		if strings.HasPrefix(a, "-") {
 			if _, v, ok := strings.Cut(a, "="); ok {
 				addWord(v, dyn)
-			} else if len(a) > 2 && a[1] != '-' {
-				// A value attached to a short option, as in -o/tmp/out.
-				addWord(a[2:], dyn)
+			} else if i := strings.IndexAny(a, "/.~"); len(a) > 2 && a[1] != '-' && i > 1 {
+				// A value attached to short options, as in -o/tmp/out or
+				// -sSo./out: it starts where a path can start.
+				addWord(a[i:], dyn)
 			}
 			continue
 		}
@@ -175,6 +181,39 @@ var writerOptions = map[string][]string{
 	"tar": {"-C", "--directory"}, "bsdtar": {"-C", "--directory"}, "gtar": {"-C", "--directory"}, "unzip": {"-d"},
 }
 
+// writerOption reports whether the argument a gives one of opts, read as
+// getopt does: a long option or an unambiguous prefix of one (--target or
+// --target=dir), or a cluster of short options (-sSo out or -sSoout). The
+// value is in a itself, or in the next argument when takesNext is set.
+func writerOption(a string, opts []string) (value string, takesNext, matched bool) {
+	if strings.HasPrefix(a, "--") {
+		flag, v, hasValue := strings.Cut(a, "=")
+		if len(flag) < 4 {
+			return "", false, false
+		}
+		for _, o := range opts {
+			if strings.HasPrefix(o, "--") && strings.HasPrefix(o, flag) {
+				return v, !hasValue, true
+			}
+		}
+		return "", false, false
+	}
+	if len(a) < 2 || a[0] != '-' {
+		return "", false, false
+	}
+	for j := 1; j < len(a); j++ {
+		for _, o := range opts {
+			if len(o) == 2 && o[0] == '-' && a[j] == o[1] {
+				if rest := a[j+1:]; rest != "" {
+					return rest, false, true
+				}
+				return "", true, true
+			}
+		}
+	}
+	return "", false, false
+}
+
 // writes returns the paths u writes: its write redirections, the
 // destinations of tee, cp, mv, install, curl, wget and dd, and the
 // directory an archive is extracted into.
@@ -191,20 +230,13 @@ func writes(u shell.Unit) []string {
 	args := u.Argv[min(1, len(u.Argv)):]
 	for i := 0; i < len(args); i++ {
 		a := args[i]
-		matched := false
-		for _, o := range opts {
-			switch {
-			case a == o && i+1 < len(args):
-				dests = append(dests, args[i+1])
-				i++
-				matched = true
-			case strings.HasPrefix(a, o+"=") || len(o) == 2 && len(a) > 2 && strings.HasPrefix(a, o) && !strings.HasPrefix(a, "--"):
-				dests = append(dests, strings.TrimPrefix(strings.TrimPrefix(a, o), "="))
-				matched = true
-			}
-			if matched {
-				break
-			}
+		value, takesNext, matched := writerOption(a, opts)
+		if takesNext && i+1 < len(args) {
+			value = args[i+1]
+			i++
+		}
+		if matched && value != "" {
+			dests = append(dests, value)
 		}
 		switch {
 		case matched:
