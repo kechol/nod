@@ -22,7 +22,6 @@ commits are linked by IDs such as `T-012` and `D-003`.
 | `docs/decisions.md` | Decisions (`D-NNN`) | yes |
 | `docs/glossary.md` | Terms and their names in code | yes |
 | `docs/backlog.md` | Tasks (`T-NNN`) | no, maintainer-local |
-| `CHANGELOG.md` | Release notes, written by release-please in the release pull request (D-078); not edited by hand | yes |
 
 - Keep operational documentation to the files in this table. At the repository root, the only Markdown
   files allowed are `README` (including translations such as `README.<lang>.md`), `AGENTS`, `CLAUDE`,
@@ -92,8 +91,6 @@ Assisted-by: <agent>:<model ID>
 - An agent-assisted commit ends with exactly one `Assisted-by:` trailer, for example
   `Assisted-by: Claude:claude-opus-5-5`. Add no `Co-Authored-By:` trailer and no generated-by notice.
 - A squash merge keeps the body and the trailers in the squashed message.
-- The release pull request that release-please opens (`chore(release): …`) is merged with its own title and
-  notes; it is the one commit without this body.
 
 Look up history with:
 

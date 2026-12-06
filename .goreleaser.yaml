@@ -37,6 +37,21 @@ release:
 changelog:
   use: github
   sort: asc
+  # Conventional Commits; the first matching group wins, and commits of other
+  # types (docs, refactor, test, build, ci, chore) are left out.
+  groups:
+    - title: Breaking changes
+      regexp: '^[a-z]+(\([^)]*\))?!:.+$'
+      order: 0
+    - title: Features
+      regexp: '^feat(\([^)]*\))?:.+$'
+      order: 1
+    - title: Bug fixes
+      regexp: '^fix(\([^)]*\))?:.+$'
+      order: 2
+    - title: Performance
+      regexp: '^perf(\([^)]*\))?:.+$'
+      order: 3
 
 homebrew_casks:
   - repository:

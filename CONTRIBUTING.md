@@ -78,20 +78,18 @@ committing if you have it.
 
 ## Releases
 
-Releases are cut with release-please (D-078). On every push to `main`, `.github/workflows/release-please.yml` keeps
-a release pull request that updates `CHANGELOG.md` and `.release-please-manifest.json` from the Conventional
-Commits since the last release; before 1.0 a breaking change bumps the minor version. To release, merge that pull
-request; the `/release` skill checks it first and follows the release afterwards. To choose a version, push a
-commit whose body has the line `Release-As: X.Y.Z`.
+To release, run the `/release` skill: it checks that `main` is ready, runs the release checks and proposes the next
+version from the Conventional Commits since the last `v*` tag (before 1.0 a breaking change or a feature bumps the
+minor version). Then tag `main` and push the tag: `git tag -a vX.Y.Z -m vX.Y.Z && git push origin vX.Y.Z`. Only
+repository admins can create `v*` tags (ruleset `version-creation`), and the tagged commit must be signed (ruleset
+`version`) (D-079).
 
-Merging it makes release-please tag `vX.Y.Z` and create the GitHub release with the notes. The same job then
-starts `.github/workflows/release.yml` on the tag: the race tests, then GoReleaser, which builds `darwin` and
-`linux` binaries for `amd64` and `arm64`, attaches the archives and `checksums.txt` to that release, and updates the
-Homebrew cask in `kechol/homebrew-tap`. Pushing a `v*` tag by hand runs the same workflow. The version printed by
+Pushing the tag runs `.github/workflows/release.yml`: the race tests, then GoReleaser, which builds `darwin` and
+`linux` binaries for `amd64` and `arm64`, attaches the archives and `checksums.txt` to a GitHub release, and updates
+the Homebrew cask in `kechol/homebrew-tap`. The release notes list the commits since the previous tag under
+Breaking changes, Features, Bug fixes and Performance; other commit types are left out. The version printed by
 `nod version` comes from the tag.
 
-The release job runs in the `release` environment, which admits only `v*` tags. It pushes the cask with a
-short-lived token from a GitHub App installed on `kechol/homebrew-tap` with contents write access: the App's Client
-ID is the environment variable `HOMEBREW_TAP_APP_CLIENT_ID` and its private key the environment secret
-`HOMEBREW_TAP_APP_PRIVATE_KEY`. release-please opens its pull request with `GITHUB_TOKEN`, so CI does not run on it;
-the repository setting "Allow GitHub Actions to create and approve pull requests" must stay on.
+The job runs in the `release` environment, which admits only `v*` tags. It pushes the cask with a short-lived token
+from a GitHub App installed on `kechol/homebrew-tap` with contents write access: the App's Client ID is the
+environment variable `HOMEBREW_TAP_APP_CLIENT_ID` and its private key the environment secret `HOMEBREW_TAP_APP_PRIVATE_KEY`.
