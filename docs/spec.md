@@ -117,7 +117,7 @@ Supported syntax:
 - Command substitution `$(...)` and process substitution (their contents become units recursively)
 - Assignment prefixes (`FOO=1 cmd`) and assignment-only statements
 
-Unsupported (fallthrough): function definitions, `if` / `for` / `while` / `case`, command execution inside arithmetic expressions, command names that are variable expansions or command substitutions, parse errors.
+Unsupported (fallthrough): function definitions, `if` / `for` / `while` / `case`, extended glob patterns such as `!(x)` and `*(...)` (in zsh, the shell Claude Code uses on macOS, `*(e:cmd:)` is a glob qualifier that runs `cmd`), command execution inside arithmetic expressions, command names that are variable expansions or command substitutions, parse errors.
 (Control flow may be supported in the future, but v1 does not handle it.)
 
 Information each unit carries:

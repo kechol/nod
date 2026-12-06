@@ -70,7 +70,8 @@ nod splits each call into **units** and names each unit by a **key**; cards are 
   falls through.
 - WebFetch is keyed by host (`WebFetch:example.com`), and MCP tools by server and tool
   (`mcp:github/create_issue`). Other tools are recorded only.
-- `if`, `for`, `while`, `case` and function definitions are not supported: such a call always prompts.
+- `if`, `for`, `while`, `case`, function definitions and extended glob patterns such as `!(x)` or `*(...)` (a zsh glob
+  qualifier can run a command) are not supported: such a call always prompts.
 
 To see the units and keys of a command, run `nod explain 'the command'`. To change how a CLI is keyed, see `keys`
 under [Configuration](#configuration).

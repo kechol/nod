@@ -48,7 +48,9 @@ func (w *walker) word(word *syntax.Word, sc scope) (string, bool, error) {
 				dyn = true
 			}
 		case *syntax.ExtGlob:
-			dyn = true
+			// In zsh, which runs Claude Code's commands on macOS, *(...)
+			// is a glob qualifier and *(e:cmd:) or *(+cmd) runs cmd.
+			return "", false, unsupported("extended glob %s%s", p.Op, p.Pattern.Value)
 		default:
 			if _, err := w.quotedPart(part, sc); err != nil {
 				return "", false, err

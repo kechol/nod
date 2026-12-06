@@ -81,7 +81,6 @@ var parseCases = []struct {
 	{"glob bracket", `ls [ab].txt`, "ls[ls [ab].txt] dyn"},
 	{"brace list", `echo {a,b}`, "echo[echo {a,b}] dyn"},
 	{"brace sequence", `echo {1..3}`, "echo[echo {1..3}] dyn"},
-	{"extglob", `ls !(x)`, "ls[ls !(x)] dyn"},
 	{"ansi-c quote", `printf $'a\n'`, `printf[printf $'a\n'] dyn`},
 	{"locale quote", `echo $"hi"`, `echo[echo $"hi"] dyn`},
 	{"arithmetic expansion", `echo $((1+2))`, "echo[echo $((1+2))] dyn"},
@@ -191,6 +190,14 @@ func TestParse(t *testing.T) {
 
 var unsupportedCases = []struct{ name, cmd string }{
 	{"function definition", "f() { ls; }"},
+	{"extglob", `ls !(x)`},
+	{"zsh glob qualifier that runs code", `echo *(e:mytool:)`},
+	{"zsh qualifier after a question mark", `echo a.tx?(e:mytool:)`},
+	{"zsh qualifier after a bracket", `echo [a]*(+mytool)`},
+	{"zsh qualifier after a quoted part", `echo "a"*(e:mytool:)`},
+	{"zsh qualifier in a redirection", `echo x > *(e:mytool:)`},
+	{"zsh qualifier in an assignment", `x=*(e:mytool:) ls`},
+	{"zsh qualifier in a substitution", `echo $(ls *(e:mytool:))`},
 	{"function keyword", "function f { ls; }"},
 	{"if", "if true; then ls; fi"},
 	{"if inside chain", "make && if true; then ls; fi"},
