@@ -46,9 +46,10 @@ Claude Code
  └─ SessionEnd ─────────▶ nod hook ─▶ clean up old pending and old event files
 
 Human (at any time)
- ├─ nod learn  ─▶ build card change proposals from unprocessed outcome events (LLM)
- ├─ nod review ─▶ approve / edit / reject proposals and apply them to cards
- └─ nod stats / log / flag ─▶ look back and report wrong allows
+ ├─ nod review ─▶ flag wrong automatic allows, build card change proposals from
+ │                unprocessed outcome and flag events (LLM), then approve / edit /
+ │                reject them and apply them to cards
+ └─ nod stats / log ─▶ look back
 ```
 
 Terms:
@@ -284,7 +285,7 @@ When a request with the same hash arrives again in the same session, the old pen
 
 - A denial is settled only when the transcript holds evidence of it (P7). When the user edits the command in the prompt and runs it, for example, the outcome is `unknown` and is not used for learning.
 - Pending from the main conversation is always closed at Stop so that an old pending never matches a later, unrelated run by mistake.
-- A `user_denied` **with reason text** is appended right away as a `decision: ask` example to the card of the attributed key (§7.3), if that card exists (a tightening change, so automatic; P4). Denials without reason text (Esc and so on) are only recorded and feed `nod learn`.
+- A `user_denied` **with reason text** is appended right away as a `decision: ask` example to the card of the attributed key (§7.3), if that card exists (a tightening change, so automatic; P4). Denials without reason text (Esc and so on) are only recorded and feed learning (§9.1).
 - A denial ends the turn without a Stop. Its pending is settled by the transcript matching at the next Stop of the session; if the session ends first, it is discarded after 24 hours (V5 in §12).
 - The hook receives the main conversation's `transcript_path` even for calls inside a subagent, while the subagent's own tool_use and tool_result are written to a separate transcript (V4 in §12). Calls inside a subagent are therefore settled only by PostToolUse, and `unknown` is acceptable for the rest.
 
@@ -305,10 +306,10 @@ Requests that fell through because of a hard rule count in statistics, but are n
 ```
 config.yaml
 cards/<slug>.yaml          # git-push.yaml, gh-pr-create.yaml, webfetch--example.com.yaml, mcp--github--create_issue.yaml
-proposals/<slug>.yaml      # output of nod learn, waiting for review
+proposals/<slug>.yaml      # output of learning (§9.1), waiting for review
 events/2026-11.jsonl       # monthly append-only log, removed after retention_days
 pending/<session_id>/<hash>.json
-state.json                 # learn's processed position and so on
+state.json                 # learning and review positions and so on
 errors.log
 ```
 
@@ -329,7 +330,7 @@ examples:
   - cmd: git push -u origin feat/login
     context: "Push it so I can open a PR"
     decision: allow
-    by: user            # user | flag (a correction through nod flag)
+    by: user            # user | flag (a correction flagged in nod review)
     at: 2026-11-20
   - cmd: git push origin feat/login --force
     context: "I rebased, so push the update"
@@ -356,7 +357,7 @@ updated_at: 2026-11-22
 {"type":"outcome","id":"01JD…","request_id":"01JD…","ts":"…",
  "outcome":"user_allowed","source":"post_tool_use","deny_reason":null}
 
-// flag: a wrong-allow report through nod flag
+// flag: a wrong-allow report flagged in nod review
 {"type":"flag","id":"01JD…","request_id":"01JD…","ts":"…","note":"…"}
 ```
 
@@ -366,7 +367,10 @@ Events are kept for `retention_days` (default 180; 0 keeps them forever). A mont
 
 ## 9. Learning and review
 
-### 9.1 `nod learn`
+### 9.1 Learning
+
+`nod review` learns before showing proposals (§9.2).
+
 
 1. Read the outcome / flag events after the position in `state.json` and group them by key with the rule in §7.3. `unknown` outcomes and requests the judge had already allowed (`shadow_allow` that the user also allowed) carry no new information and are excluded.
 2. For each key, give the current card (empty if none) and the new examples to the learning model (`claude-sonnet-5-5` by default, through the backend of §6.2) and have it draft a card change.
@@ -381,17 +385,20 @@ Instructions to the learning model (key points):
 
 Every proposal carries the list of examples it is based on and their counts (n allowed, m denied).
 
-### 9.2 `nod review`
+### 9.2 `nod review [--no-learn]`
 
-Show proposals one at a time, with the diff against the current card and the examples behind them, and let the user choose:
+`nod review` runs three steps in order. It uses no TUI library and is implemented with standard input and output only.
 
-- `a` approve (apply to the card) / `e` edit in `$EDITOR`, then apply / `s` hold for later / `r` reject (never proposed again from the same examples)
+1. Flag wrong automatic allows (§9.3).
+2. Learn (§9.1). `--no-learn` skips this step; a backend that cannot run skips it with a message.
+3. Show proposals one at a time, with the diff against the current card and the examples behind them, and let the user choose:
+   - `a` approve (apply to the card) / `e` edit in `$EDITOR`, then apply / `s` hold for later / `r` reject (never proposed again from the same examples)
 
-`nod review` runs `nod learn` first (omit with `--no-learn`). It uses no TUI library and is implemented with standard input and output only.
+### 9.3 Flagging wrong allows
 
-### 9.3 `nod flag <request_id>`
+`nod review` lists the automatic allows (requests with `decision: allow`) recorded after the review position in `state.json`, oldest first and numbered, at most the newest 50 (the count of older ones is shown). The user answers once with the numbers of the wrong ones (such as `2 5`), or an empty line for none; a number out of range asks again. For each number nod asks why, records a flag event with that reason as its note, and immediately appends a `decision: ask` example (`by: flag`) to the existing card of every attributed key (§7.3) (a tightening change, so automatic). Learning in the same review then turns flags into ask rules in proposals.
 
-A human reports that an automatic allow was wrong. nod records a flag event and immediately appends a `decision: ask` example (`by: flag`) to the card of the attributed key (§7.3) (a tightening change, so automatic). The next `nod learn` turns it into an ask rule in a proposal.
+An answer, even an empty one, moves the review position past the listed allows. End of input leaves it, so the same allows are listed again next time.
 
 ### 9.4 Other commands
 
@@ -410,7 +417,7 @@ A human reports that an automatic allow was wrong. nod records a flag event and 
 
 | Failure | Countermeasure | Remaining risk |
 |---|---|---|
-| Wrong allow by the judge | P1, P2, P3, checking `matched_allow`, evaluation in shadow beforehand, `nod flag` | Wrong allows when a card's allow text is too broad |
+| Wrong allow by the judge | P1, P2, P3, checking `matched_allow`, evaluation in shadow beforehand, flagging in `nod review` | Wrong allows when a card's allow text is too broad |
 | Overgeneralization by learning | P4 (human approval), the narrowest-generalization instruction, showing the evidence examples | Approving reviews without reading them |
 | Injection through tool output or files | P5 (never given to the LLM) | Instructions hidden in text the user pasted |
 | Instructions embedded in command strings | Given as delimited data, judging rule 4, allow is possible only within a card's range | Crafted wording that poses as matching an allow rule |

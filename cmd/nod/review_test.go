@@ -154,8 +154,8 @@ func TestReviewRunsLearnFirst(t *testing.T) {
 	if c == nil || c.Allow[0] != "Run the test target" || len(c.Examples) != 1 || c.Examples[0].Cmd != "make test" {
 		t.Fatalf("card = %+v", c)
 	}
-	// nod learn alone has nothing new now.
-	out, _, code = runCLI(t, "", "learn")
+	// A second review has nothing new to learn.
+	out, _, code = runCLI(t, "", "review")
 	if code != 0 || !strings.Contains(out, "Nothing new to learn.") || calls.Load() != 1 {
 		t.Fatalf("code = %d, calls = %d\n%s", code, calls.Load(), out)
 	}
@@ -163,7 +163,7 @@ func TestReviewRunsLearnFirst(t *testing.T) {
 
 func TestReviewUsage(t *testing.T) {
 	isolateHome(t)
-	for _, args := range [][]string{{"review", "x"}, {"review", "--bogus"}, {"learn", "x"}} {
+	for _, args := range [][]string{{"review", "x"}, {"review", "--bogus"}, {"learn"}, {"flag", "R1"}} {
 		if _, _, code := runCLI(t, "", args...); code == 0 {
 			t.Errorf("%v exited 0", args)
 		}
@@ -186,5 +186,116 @@ func TestReviewLearnsThroughClaude(t *testing.T) {
 	args, err := os.ReadFile(argsFile)
 	if err != nil || !strings.Contains(string(args), "claude-sonnet-5-5\n") || !strings.Contains(string(args), "Answer only with the structured output.") {
 		t.Fatalf("claude was not called as the learning model: %q, %v", args, err)
+	}
+}
+
+// allowRequest is an automatic allow of command whose units have keys.
+func allowRequest(id, ts, command string, keys ...string) *store.Request {
+	r := bashRequest(id, ts, command, "judge_allow", keys...)
+	r.Decision = "allow"
+	r.Judge = &store.JudgeRecord{Allowed: true}
+	for _, k := range keys {
+		r.Judge.Units = append(r.Judge.Units, store.JudgeUnit{Key: k, Decision: "allow"})
+	}
+	return r
+}
+
+func reviewPosition(t *testing.T, dataDir string) string {
+	t.Helper()
+	d, err := store.Open(dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := d.LoadState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return st.ReviewPosition
+}
+
+func TestReviewFlagsAutomaticAllows(t *testing.T) {
+	dataDir := isolateHome(t)
+	writeCard(t, dataDir, "git-push", cardGitPush)
+	writeCard(t, dataDir, "make-test", cardMakeTest)
+	r1 := allowRequest("R1", "2026-11-29T10:00:00.000Z", "git push origin main && make test", "git push", "make test")
+	r1.UserContext = []string{"run the tests", "ship it"}
+	appendEvents(t, dataDir, r1, allowRequest("R2", "2026-11-29T11:00:00.000Z", "git push origin feat", "git push"),
+		bashRequest("R3", "2026-11-29T12:00:00.000Z", "make lint", "no_card:make lint", "make lint"))
+
+	out, errOut, code := runCLI(t, "1\nmain is pushed by humans\n", "review", "--no-learn")
+	if code != 0 {
+		t.Fatalf("code = %d, stderr = %q", code, errOut)
+	}
+	for _, want := range []string{"1. ", "git push origin main && make test", "2. ", "git push origin feat", "Flagged R1.", "card of git push", "card of make test", "No proposals to review."} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("stdout lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "make lint") {
+		t.Fatalf("listed a request that was not an automatic allow:\n%s", out)
+	}
+	for _, key := range []string{"git push", "make test"} {
+		c, err := (&card.Store{Root: dataDir}).Load(key)
+		if err != nil || c == nil || len(c.Examples) != 1 {
+			t.Fatalf("%s: %+v %v", key, c, err)
+		}
+		e := c.Examples[0]
+		if e.By != "flag" || e.Decision != "ask" || e.Cmd != "git push origin main && make test" || e.Context != "ship it" || e.Reason != "main is pushed by humans" {
+			t.Fatalf("%s example = %+v", key, e)
+		}
+	}
+	evs := readEvents(t, dataDir)
+	if f := evs[len(evs)-1]; f["type"] != "flag" || f["request_id"] != "R1" || f["note"] != "main is pushed by humans" {
+		t.Fatalf("flag event = %#v", f)
+	}
+	if p := reviewPosition(t, dataDir); p != "R2" {
+		t.Fatalf("review position = %q, want R2", p)
+	}
+	// nod log reads flag lines without counting them as unreadable.
+	if _, errOut, _ := runCLI(t, "", "log"); strings.Contains(errOut, "skipped") {
+		t.Fatalf("log stderr = %q", errOut)
+	}
+	// The next review lists nothing already shown.
+	if out, _, _ := runCLI(t, "", "review", "--no-learn"); strings.Contains(out, "Automatic allows") {
+		t.Fatalf("listed again:\n%s", out)
+	}
+}
+
+func TestReviewAllowsAnswerMovesThePosition(t *testing.T) {
+	dataDir := isolateHome(t)
+	writeCard(t, dataDir, "git-push", cardGitPush)
+	appendEvents(t, dataDir, allowRequest("R1", "2026-11-29T10:00:00.000Z", "git push origin feat", "git push"))
+	// End of input keeps the allows for the next review.
+	if out, _, code := runCLI(t, "", "review", "--no-learn"); code != 0 || !strings.Contains(out, "git push origin feat") {
+		t.Fatalf("code = %d\n%s", code, out)
+	}
+	if p := reviewPosition(t, dataDir); p != "" {
+		t.Fatalf("position moved on end of input: %q", p)
+	}
+	// A number out of range asks again; an empty answer flags nothing.
+	out, _, code := runCLI(t, "9\n\n", "review", "--no-learn")
+	if code != 0 || strings.Count(out, "Numbers of allows that were wrong") != 2 || strings.Contains(out, "Flagged") {
+		t.Fatalf("code = %d\n%s", code, out)
+	}
+	if p := reviewPosition(t, dataDir); p != "R1" {
+		t.Fatalf("review position = %q, want R1", p)
+	}
+	if evs := readEvents(t, dataDir); len(evs) != 1 {
+		t.Fatalf("events = %#v", evs)
+	}
+}
+
+func TestReviewFlagWithoutCard(t *testing.T) {
+	dataDir := isolateHome(t)
+	appendEvents(t, dataDir, allowRequest("R1", "2026-11-29T10:00:00.000Z", "make deploy", "make deploy"))
+	out, _, code := runCLI(t, "1\n\n", "review", "--no-learn")
+	if code != 0 || !strings.Contains(out, "No card for make deploy") {
+		t.Fatalf("code = %d, stdout = %q", code, out)
+	}
+	if c, _ := (&card.Store{Root: dataDir}).Load("make deploy"); c != nil {
+		t.Fatal("flagging created a card")
+	}
+	if evs := readEvents(t, dataDir); evs[len(evs)-1]["type"] != "flag" {
+		t.Fatal("flag not recorded")
 	}
 }

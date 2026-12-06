@@ -1,5 +1,7 @@
-// Package review shows proposals one at a time and applies the user's choice
-// to the cards (spec §9.2). It uses standard input and output only.
+// Package review lists the automatic allows since the last review for the
+// user to flag (spec §9.3), then shows proposals one at a time and applies
+// the user's choice to the cards (spec §9.2). It uses standard input and
+// output only.
 package review
 
 import (

@@ -76,18 +76,16 @@ func TestTamperWarnings(t *testing.T) {
 
 func TestTamperNoWarningAfterNodWrites(t *testing.T) {
 	dataDir := isolateHome(t)
-	// card edit, flag and review all write through nod.
+	// card edit, flagging and approving in review all write through nod.
 	fakeEditor(t, cardGitPush)
 	if _, _, code := runCLI(t, "", "card", "edit", "git push"); code != 0 {
 		t.Fatal("card edit failed")
 	}
-	r := bashRequest("R1", "2026-11-29T10:00:00.000Z", "git push origin main", "record", "git push")
+	r := bashRequest("R1", "2026-11-29T10:00:00.000Z", "git push origin main", "judge_allow", "git push")
+	r.Decision = "allow"
 	appendEvents(t, dataDir, r)
-	if _, _, code := runCLI(t, "", "flag", "R1"); code != 0 {
-		t.Fatal("flag failed")
-	}
 	saveProposal(t, dataDir, "make test", "Run tests", "E1")
-	if _, _, code := runCLI(t, "a\n", "review", "--no-learn"); code != 0 {
+	if _, _, code := runCLI(t, "1\nwrong\na\n", "review", "--no-learn"); code != 0 {
 		t.Fatal("review failed")
 	}
 	if w := warnings(t, "stats"); strings.Contains(w, "warning") {

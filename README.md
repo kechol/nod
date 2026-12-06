@@ -12,8 +12,8 @@ It handles only the prompts that got past `permissions.allow` and Auto Mode. For
 ## How it works
 
 1. **Record.** Every prompt that reaches you is recorded with how you answered it: allowed, denied, or denied with a reason.
-2. **Learn.** `nod learn` turns your answers into proposed changes to the card of each command key (`git push`, `gh pr create`, `WebFetch:example.com`, and so on). Allow rules are kept to the narrowest wording that explains what you allowed.
-3. **Review.** `nod review` shows each proposal with the examples behind it. Nothing that widens an allow takes effect until you approve it.
+2. **Learn.** `nod review` turns your answers into proposed changes to the card of each command key (`git push`, `gh pr create`, `WebFetch:example.com`, and so on). Allow rules are kept to the narrowest wording that explains what you allowed.
+3. **Review.** It then shows each proposal with the examples behind it. Nothing that widens an allow takes effect until you approve it.
 4. **Judge.** When a prompt comes up for a command whose card has allow rules, a small model checks the call against the card, your recent messages and the card's examples, and either allows it or lets the prompt through.
 
 A command with several parts (`git add . && git commit -m … && git push`) is split into units, and every unit must be allowed. Deterministic hard rules (`sudo`, piping into a shell, `eval`, a recursive `rm` outside the project, force pushes to `main`, arguments that touch `~/.ssh` or `~/.claude`, and others) run first and always prompt; cards and the judge cannot override them.
@@ -71,7 +71,7 @@ A suggested path:
 1. Run `record` for a week or two. `nod log` and `nod stats` show which keys prompt most.
 2. Run `nod review` to build cards from your answers, or write one with `nod card edit '<key>'`.
 3. Switch to `shadow`. `nod stats` shows how often the judge agreed with you. A judge allow that you then denied is a sign that a card is too broad.
-4. Switch to `enforce`. When nod allows something it should not have, run `nod flag <request_id>` (the ID is in `nod log`); the card gets an ask example right away.
+4. Switch to `enforce`. `nod review` first lists the automatic allows since the last review; name the wrong ones and their cards get an ask example right away.
 
 In plan mode nod always lets the prompt through.
 
@@ -83,10 +83,8 @@ In plan mode nod always lets the prompt through.
 | `nod log [--key K] [--decision D] [-n N]` | List recent requests with their outcomes |
 | `nod stats [--since 7d]` | Count requests by key and reason; automation rate and shadow agreement |
 | `nod explain '<command>'` | Show how a command splits into units and keys, and which hard rules and cards apply (no model call) |
-| `nod learn` | Turn new outcomes and flags into card proposals |
-| `nod review [--no-learn]` | Approve, edit, keep or reject proposals |
+| `nod review [--no-learn]` | Flag wrong automatic allows, turn new outcomes and flags into card proposals, then approve, edit, keep or reject them |
 | `nod card edit <key>` | Open a card in `$EDITOR` |
-| `nod flag [-m note] <request_id>` | Report that an automatic allow was wrong |
 | `nod gc` | Remove event files older than `retention_days` |
 | `nod version` | Print the version |
 
@@ -95,7 +93,7 @@ In plan mode nod always lets the prompt through.
 - **A key without a card always prompts.** The judge never allows a command on general knowledge.
 - **The judge can only allow or let the prompt through.** Its worst mistake is an allow within what a card already allows. nod checks that every allow names an existing allow rule of the card.
 - **Hard rules come first** and are plain Go code that cards, learning and the judge cannot change.
-- **Widening needs you.** Learning only proposes; allow rules change when you approve them. Denials with a reason and `nod flag` tighten a card at once.
+- **Widening needs you.** Learning only proposes; allow rules change when you approve them. Denials with a reason and allows you flag in `nod review` tighten a card at once.
 - **The model sees only the command, your own recent messages and the cards.** Tool output, file contents and assistant messages are never sent, which limits prompt injection through them. Instructions hidden in text you pasted yourself can still reach it.
 - **Failures fall through.** Errors, timeouts, unparsable commands and an unreachable backend all leave the normal prompt in place.
 - **Self-modification.** Commands that touch `~/.claude` always prompt, the `permissions.deny` entries above keep file tools out of nod's data, and `nod stats` and `nod review` warn when cards or `config.yaml` changed outside nod.

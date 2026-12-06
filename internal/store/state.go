@@ -16,9 +16,12 @@ type State struct {
 	// NoKeyNoticeOn is the local date (YYYY-MM-DD) on which a backend that
 	// cannot run (no API key, no claude command) was last logged to errors.log.
 	NoKeyNoticeOn string `json:"no_key_notice_on,omitempty"`
-	// LearnPosition is the ID of the last outcome or flag event that nod
-	// learn has turned into proposals. Event IDs sort by time.
+	// LearnPosition is the ID of the last outcome or flag event that learning
+	// has turned into proposals. Event IDs sort by time.
 	LearnPosition string `json:"learn_position,omitempty"`
+	// ReviewPosition is the ID of the newest automatic allow that nod review
+	// has listed for flagging.
+	ReviewPosition string `json:"review_position,omitempty"`
 	// RetentionOn is the local date (YYYY-MM-DD) on which the SessionEnd hook
 	// last removed old event files.
 	RetentionOn string `json:"retention_on,omitempty"`
