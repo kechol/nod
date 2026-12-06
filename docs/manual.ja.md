@@ -120,7 +120,7 @@ allow を広げる変更は、あなたが承認するまで反映されませ�
 |---|---|
 | `privilege` | `sudo`、`doas`、`su` |
 | `pipe-to-shell` | `sh`・`bash`・`zsh`・`fish`、またはスクリプトを渡さないインタプリタへのパイプ |
-| `dynamic-exec` | `eval`、`source`、`.`。シェル（`sh`・`bash`・`zsh`・`fish`・`dash`・`ksh`）に渡した、nod が読めない `-c` のスクリプト（中身が決まっていないもの、`bash` と `sh` 以外のシェルのものなど）、中身が決まっていないスクリプトのファイル、`--rcfile`・`--init-file`、ヒアドキュメントやヒアストリング |
+| `dynamic-exec` | `eval`、`source`、`.`。シェル（`sh`・`bash`・`zsh`・`fish`・`dash`・`ksh`）に渡した、nod が読めない `-c` のスクリプト（中身が決まっていないもの、`bash` と `sh` 以外のシェルのものなど）、中身が決まっていないスクリプトのファイル、`--rcfile`・`--init-file`、ヒアドキュメントやヒアストリング、`$` かバッククォートを含む zsh の `print -P` |
 | `sensitive-path` | `~/.ssh`・`~/.aws`・`~/.gnupg`・`~/.config/gcloud`・`~/.netrc`・`~/.claude`・`.env*`・nod のデータのディレクトリに触れる引数やリダイレクト |
 | `write-outside` | シンボリックリンクをたどった先が、プロジェクト（git のルート、なければ作業ディレクトリ。それが `/`・ホーム・ホームより上ならプロジェクトなし）・`/tmp`・`$TMPDIR` の外になる書き込みのリダイレクト。`/dev/null` は除く |
 | `rm-outside` | シンボリックリンクをたどった先がプロジェクトの外になるパス、`/`、`~`、または中身が決まっていないパスへの再帰的な `rm` |

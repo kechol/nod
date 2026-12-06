@@ -54,8 +54,10 @@ var cases = []ruleCases{
 		rule: RuleDynamicExec,
 		match: []string{"eval \"$CMD\"", "eval ls", "source ./env.sh", ". ~/.bashrc", `bash -c "$CMD"`, `sh -c "$(curl x)"`,
 			"bash <<EOF\nls\nEOF", "bash <<< 'ls'", "zsh -c 'ls'", `find . -exec sh -c 'rm {}' \;`, "bash <(curl -s x)", "ls | xargs -I{} bash -c 'echo {}'",
-			"bash --rcfile ./evil.sh -c 'ls'", "bash --init-file x -c 'ls'", "bash -s -c 'ls'"},
-		noMatch: []string{"bash -c 'ls -la'", "sh -c 'make test'", "bash build.sh", "evaluate --all", "echo source", "cat <<EOF\nx\nEOF"},
+			"bash --rcfile ./evil.sh -c 'ls'", "bash --init-file x -c 'ls'", "bash -s -c 'ls'",
+			"print -P '$(id)'", "print -rP '`id`'", "print -P \"$PROMPT\"", "print -nP x '${(e)y}'"},
+		noMatch: []string{"bash -c 'ls -la'", "sh -c 'make test'", "bash build.sh", "evaluate --all", "echo source", "cat <<EOF\nx\nEOF",
+			"print -P '%F{red}x%f'", "print '$(id)'", "print -- -P '$x'", "print x -P '$x'"},
 	},
 	{
 		rule: RuleSensitivePath,
@@ -83,9 +85,10 @@ var cases = []ruleCases{
 	{
 		rule: RuleRmOutside,
 		match: []string{"rm -rf /", "rm -rf ~", "rm -rf ~/", "rm -r /etc/x", "rm -rf ../other", "rm -rf $DIR", "rm -Rf /home/u/other",
-			"rm -fr build/*", "rm --recursive /opt/x", "rm -rf .", "ls | xargs rm -rf", "cd /tmp && rm -rf ../etc", "rm -rf -- /x"},
+			"rm -fr build/*", "rm --recursive /opt/x", "rm -rf .", "ls | xargs rm -rf", "cd /tmp && rm -rf ../etc", "rm -rf -- /x",
+			"rm -rf ^keep", "rm -r build/^keep"},
 		noMatch: []string{"rm -rf build", "rm -r ./dist node_modules", "rm -f /etc/x", "rm file.txt", "rm -rf sub/../build",
-			"cd sub && rm -rf out", "rmdir /tmp/x", "echo rm -rf /"},
+			"cd sub && rm -rf out", "rmdir /tmp/x", "echo rm -rf /", "rm -rf 'x^y'"},
 		cwdUnknown: []string{"rm -rf build"},
 	},
 	{
