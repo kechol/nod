@@ -21,15 +21,10 @@ import (
 // learnTimeout bounds one learning call.
 const learnTimeout = 2 * time.Minute
 
-// newLearnCaller returns the learning model's caller for cfg.Backend.
-func newLearnCaller(cfg *config.Config) (backend.Caller, error) {
-	return backend.New(cfg.Backend, cfg.Learn.Model, learnTimeout, learn.ProposeToolSpec(), true)
-}
-
 // learnOnce turns new outcomes and flags into proposals and reports which
 // keys got one.
 func learnOnce(dir *store.Dir, cfg *config.Config, stdout, stderr io.Writer) error {
-	caller, err := newLearnCaller(cfg)
+	caller, err := backend.New(cfg.Backend, cfg.Learn.Model, learnTimeout, learn.ProposeToolSpec(), true)
 	if err != nil {
 		return err
 	}

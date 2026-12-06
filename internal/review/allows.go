@@ -12,37 +12,37 @@ import (
 	"github.com/kechol/nod/internal/store"
 )
 
-// MaxAllowsShown bounds the automatic allows listed in one review; older ones
+// maxAllowsShown bounds the automatic allows listed in one review; older ones
 // are counted and passed over.
-const MaxAllowsShown = 50
+const maxAllowsShown = 50
 
-// AutoAllows returns the automatic allows recorded after the request ID
-// after, oldest first: at most MaxAllowsShown of the newest, and how many
+// autoAllows returns the automatic allows recorded after the request ID
+// after, oldest first: at most maxAllowsShown of the newest, and how many
 // older ones were passed over. after is "" before the first review.
-func AutoAllows(evs *store.Events, after string) (allows []*store.Request, older int) {
+func autoAllows(evs *store.Events, after string) (allows []*store.Request, older int) {
 	for _, r := range evs.Requests {
 		if r.Decision == store.DecisionAllow && r.ID > after {
 			allows = append(allows, r)
 		}
 	}
-	if n := len(allows) - MaxAllowsShown; n > 0 {
+	if n := len(allows) - maxAllowsShown; n > 0 {
 		return allows[n:], n
 	}
 	return allows, 0
 }
 
-// FlagResult tells which attributed keys got an ask example and which had no
+// flagResult tells which attributed keys got an ask example and which had no
 // card; learning still reads the flag event for those.
-type FlagResult struct {
+type flagResult struct {
 	Added, Without []string
 }
 
-// Flag records that the automatic allow r was wrong (spec §9.3): a flag event
+// flagAllow records that the automatic allow r was wrong (spec §9.3): a flag event
 // with note, and an ask example on the existing card of every attributed key.
 // A card that cannot be written does not stop the others; its error is
 // returned with theirs.
-func Flag(dir *store.Dir, r *store.Request, note string, now time.Time) (FlagResult, error) {
-	var res FlagResult
+func flagAllow(dir *store.Dir, r *store.Request, note string, now time.Time) (flagResult, error) {
+	var res flagResult
 	if err := dir.AppendEvent(now, &store.Flag{Type: store.TypeFlag, ID: store.NewID(now), RequestID: r.ID, TS: store.FormatTime(now), Note: note}); err != nil {
 		return res, err
 	}
@@ -79,7 +79,7 @@ func (s *Session) ReviewAllows(evs *store.Events) error {
 	if err != nil {
 		return err
 	}
-	allows, older := AutoAllows(evs, st.ReviewPosition)
+	allows, older := autoAllows(evs, st.ReviewPosition)
 	if len(allows) == 0 {
 		return nil
 	}
@@ -110,7 +110,7 @@ func (s *Session) ReviewAllows(evs *store.Events) error {
 		r := allows[n-1]
 		fmt.Fprintf(s.Out, "Why was %d wrong? ", n)
 		note, _ := s.In.ReadString('\n')
-		res, err := Flag(s.Dir, r, strings.TrimSpace(note), s.Now())
+		res, err := flagAllow(s.Dir, r, strings.TrimSpace(note), s.Now())
 		if err != nil {
 			return err
 		}
