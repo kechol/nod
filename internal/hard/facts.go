@@ -62,8 +62,31 @@ func Facts(units []shell.Unit, e Env) []store.Fact {
 			}
 		}
 		e.noteLinks(u)
+		if mayCreateLinks(u) {
+			e.linkedAll = true
+		}
 	}
 	return out
+}
+
+// mayCreateLinks reports a unit that can create symbolic links anywhere under
+// its destination, so the zones of later paths are no longer known. Unlike
+// ln, mv and cp, these do not affect the hard rules (D-082).
+func mayCreateLinks(u shell.Unit) bool {
+	switch name(u) {
+	case "tar", "bsdtar", "gtar", "unzip", "cpio", "pax", "7z", "7za", "ditto", "rsync":
+		return true
+	case "git":
+		f := strings.Fields(u.Key)
+		if len(f) < 2 {
+			return true
+		}
+		switch f[1] {
+		case "clone", "checkout", "switch", "restore", "reset", "pull", "merge", "rebase", "stash", "worktree", "am", "apply", "cherry-pick", "revert", "submodule":
+			return true
+		}
+	}
+	return false
 }
 
 type write struct {
@@ -118,6 +141,9 @@ func pathWords(u shell.Unit) []pathWord {
 		if strings.HasPrefix(a, "-") {
 			if _, v, ok := strings.Cut(a, "="); ok {
 				addWord(v, dyn)
+			} else if len(a) > 2 && a[1] != '-' {
+				// A value attached to a short option, as in -o/tmp/out.
+				addWord(a[2:], dyn)
 			}
 			continue
 		}
@@ -142,8 +168,16 @@ func pathLike(s string) bool {
 	return strings.Contains(s, "/") || strings.HasPrefix(s, "~") || strings.HasPrefix(s, ".")
 }
 
-// writes returns the paths u writes: its write redirections and the
-// destinations of tee, cp, mv and install.
+// writerOptions are, per program, the options that name where it writes.
+var writerOptions = map[string][]string{
+	"cp": {"-t", "--target-directory"}, "mv": {"-t", "--target-directory"}, "install": {"-t", "--target-directory"},
+	"curl": {"-o", "--output"}, "wget": {"-O", "--output-document", "-P", "--directory-prefix"},
+	"tar": {"-C", "--directory"}, "bsdtar": {"-C", "--directory"}, "gtar": {"-C", "--directory"}, "unzip": {"-d"},
+}
+
+// writes returns the paths u writes: its write redirections, the
+// destinations of tee, cp, mv, install, curl, wget and dd, and the
+// directory an archive is extracted into.
 func writes(u shell.Unit) []string {
 	var out []string
 	for _, r := range u.Redirects {
@@ -151,18 +185,46 @@ func writes(u shell.Unit) []string {
 			out = append(out, r.Target)
 		}
 	}
-	var operands []string
-	for _, a := range u.Argv[min(1, len(u.Argv)):] {
-		if !strings.HasPrefix(a, "-") {
+	n := name(u)
+	opts := writerOptions[n]
+	var operands, dests []string
+	args := u.Argv[min(1, len(u.Argv)):]
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		matched := false
+		for _, o := range opts {
+			switch {
+			case a == o && i+1 < len(args):
+				dests = append(dests, args[i+1])
+				i++
+				matched = true
+			case strings.HasPrefix(a, o+"=") || len(o) == 2 && len(a) > 2 && strings.HasPrefix(a, o) && !strings.HasPrefix(a, "--"):
+				dests = append(dests, strings.TrimPrefix(strings.TrimPrefix(a, o), "="))
+				matched = true
+			}
+			if matched {
+				break
+			}
+		}
+		switch {
+		case matched:
+		case n == "dd" && strings.HasPrefix(a, "of="):
+			dests = append(dests, strings.TrimPrefix(a, "of="))
+		case !strings.HasPrefix(a, "-"):
 			operands = append(operands, a)
 		}
 	}
-	switch name(u) {
+	out = append(out, dests...)
+	switch n {
 	case "tee":
 		out = append(out, operands...)
 	case "cp", "mv", "install":
-		if len(operands) > 1 {
+		if len(dests) == 0 && len(operands) > 1 {
 			out = append(out, operands[len(operands)-1])
+		}
+	case "tar", "bsdtar", "gtar", "unzip":
+		if len(dests) == 0 {
+			out = append(out, ".")
 		}
 	}
 	return out
@@ -176,7 +238,9 @@ func (e Env) zone(p, cwd, loc string) string {
 	switch {
 	case e.inScratch(loc):
 		return ZoneScratch
-	case e.root != "" && within(loc, e.root):
+	case e.root != "" && e.root != "/" && !(e.home != "" && within(e.home, e.root)) && within(loc, e.root):
+		// A root at or above the home directory, such as a session started
+		// in ~ outside a repository, is no project for zones.
 		return ZoneProject
 	case e.home != "" && within(loc, e.home):
 		return ZoneHome

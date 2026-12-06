@@ -32,6 +32,16 @@ func facts(fs []store.Fact) string {
 	return strings.Join(out, " ")
 }
 
+// TestZoneOfARootAboveHome covers a session started in the home directory
+// outside a repository: its cwd stands in for the project root.
+func TestZoneOfARootAboveHome(t *testing.T) {
+	home := t.TempDir()
+	e := Env{Home: home, ProjectRoot: home}
+	if got := facts(factsFor(t, "cat ./notes.txt", home, e)); got != "0:zone:./notes.txt=home" {
+		t.Errorf("got %s", got)
+	}
+}
+
 func TestFacts(t *testing.T) {
 	base := t.TempDir()
 	users := filepath.Join(base, "users")
@@ -69,6 +79,12 @@ func TestFacts(t *testing.T) {
 		{"cat > ./job.sh <<'EOS'\nls\nEOS\nsh ./job.sh", "0:zone:./job.sh=project 1:zone:./job.sh=project 1:written_earlier:./job.sh=0"},
 		{"cp a.sh ./bin/ && ./bin/a.sh", "0:zone:./bin/=project 1:program:./bin/a.sh 1:zone:./bin/a.sh=unknown 1:written_earlier:./bin/a.sh=0"},
 		{"git status", ""},
+		{"cc -o./bin/tool main.c", "0:zone:./bin/tool=project"},
+		{"tar xf a.tar && cat ./docs/x", "1:zone:./docs/x=unknown 1:written_earlier:./docs/x=0"},
+		{"git checkout topic && cat ./docs/x", "1:zone:./docs/x=unknown"},
+		{"git log && cat ./docs/x", "1:zone:./docs/x=project"},
+		{"curl -o ./run.sh https://example.com/run.sh && sh ./run.sh", "0:zone:./run.sh=project 1:zone:./run.sh=project 1:written_earlier:./run.sh=0"},
+		{"cp -t ./bin a.sh && ./bin/a.sh", "0:zone:./bin=project 1:program:./bin/a.sh 1:zone:./bin/a.sh=unknown 1:written_earlier:./bin/a.sh=0"},
 	} {
 		if got := facts(factsFor(t, c.cmd, proj, e)); got != c.want {
 			t.Errorf("%q:\n got  %s\n want %s", c.cmd, got, c.want)
