@@ -1,0 +1,157 @@
+# Command reference
+
+Every `nod` command, its arguments and what it prints. For how to use them together, see the
+[user manual](manual.md); for why nod behaves as it does, see the [design spec](spec.md).
+
+`nod help` (also `-h`, `-help`, `--help`) prints the list of commands.
+
+## Exit status
+
+| Status | Meaning |
+|---|---|
+| 0 | Done |
+| 1 | An error, such as an unreadable data directory or a card that could not be written |
+| 2 | Wrong arguments; the usage line is printed to standard error |
+
+`nod hook` is the exception: it always exits 0, so that a failure in nod never changes what Claude Code does.
+
+## Data directory
+
+Every command except `nod version` works on `~/.claude/nod/` and creates it (permissions 0700) when it is missing.
+`nod explain`, `nod review`, `nod stats`, `nod gc` and `nod hook` read `config.yaml`. One that does not load is
+reported on standard error and the command runs with the default settings, except `nod gc`, which stops instead of
+removing anything.
+
+`nod review` and `nod stats` also warn when a card or `config.yaml` was added, changed or removed by something
+other than nod (spec §10.2).
+
+## Commands for people
+
+### `nod init`
+
+```text
+nod init
+```
+
+Creates the data directory and a `config.yaml` in `record` mode, unless one already exists (an existing file is
+kept as it is). Then prints the snippet to merge into `~/.claude/settings.json`: the five hook entries that run
+`nod hook`, and the `permissions.deny` entries that keep the agent from reading or editing `~/.claude/nod/`. nod
+never edits `settings.json` itself.
+
+### `nod log`
+
+```text
+nod log [--key K] [--decision D] [-n N]
+```
+
+Lists the most recent requests, oldest first, with columns `TIME`, `ID`, `KEY`, `DECISION`, `REASON` and
+`OUTCOME`. The outcome is `(pending)` until it is settled; a denial with a reason shows the reason after the
+outcome.
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--key K` | all | Only requests with a unit whose key is `K` |
+| `--decision D` | all | Only requests with decision `allow` or `fallthrough` |
+| `-n N` | 20 | Show at most `N` requests (at least 1) |
+
+### `nod stats`
+
+```text
+nod stats [--since WINDOW]
+```
+
+Counts requests and their outcomes:
+
+- totals of decisions (allow, fallthrough) and outcomes (user allowed, user denied, unknown, pending);
+- the automation rate (automatic allows / requests);
+- judge calls, latency p50 and p95, shadow allows and the shadow agreement rate (shadow allows the user then
+  allowed, out of the settled ones);
+- fallthroughs by reason code and requests by Claude Code permission mode;
+- a table per key.
+
+`--since` takes a window such as `12h`, `7d` or `2w`, or a date such as `2026-11-01`. Without it, all retained
+events are counted.
+
+### `nod explain`
+
+```text
+nod explain [--cwd DIR] [--judge] '<command>'
+```
+
+Shows how nod would handle a Bash command, without recording anything: its units with their keys, argv, flags,
+redirections and directory; whether each key has a card; the hard rules that match; and, on the `Result` line, the
+decision and reason the hook would return in the configured mode.
+
+| Flag | Meaning |
+|---|---|
+| `--cwd DIR` | The directory the command would run in (default: the current directory). It decides the project root and relative paths |
+| `--judge` | Also ask the judge once, in any mode (`record` included) and without your recent messages, and show its answer per unit. This is one model call. A backend that cannot run is shown as an error |
+
+### `nod review`
+
+```text
+nod review [--no-learn]
+```
+
+Runs three steps in order:
+
+1. Lists the automatic allows recorded since the last review that are not flagged yet (the newest 50, numbered)
+   and asks once for the numbers of the wrong ones, such as `2 5`; Enter means none. For each number it asks why,
+   records a flag, and adds an ask example to the card of every key the allow was attributed to. Any answer moves
+   the review position past the listed allows; end of input (Ctrl-D) keeps them for next time.
+2. Learns: turns new outcomes and flags into card proposals with the learning model. `--no-learn` skips this step.
+   When the backend cannot run, learning is skipped with a message and review goes on.
+3. Shows each proposal with a diff against the current card and the examples behind it, and asks for one of:
+   `a` approve, `e` edit in `$EDITOR` and then apply, `s` keep for later, `r` reject (never proposed again from the
+   same examples). End of input keeps the remaining proposals.
+
+It ends with the counts of approved, edited, kept and rejected proposals.
+
+### `nod card edit`
+
+```text
+nod card edit '<key>'
+```
+
+Opens the card of `key` in `$VISUAL`, `$EDITOR` or `vi`. A key without a card starts from a commented template.
+An edit that does not parse, or that changes `key`, can be edited again; the card is saved only when it is valid,
+and only if it did not change on disk while you were editing it. Saving without changes writes nothing.
+
+### `nod gc`
+
+```text
+nod gc
+```
+
+Removes the monthly event files whose month ended more than `retention_days` ago and prints each one removed.
+With `retention_days: 0` it removes nothing. A `config.yaml` that does not load stops it, since a removal cannot be
+undone.
+
+### `nod version`
+
+```text
+nod version
+```
+
+Prints the version of the binary.
+
+## Command for Claude Code
+
+### `nod hook`
+
+```text
+nod hook
+```
+
+Reads one hook event as JSON on standard input. Claude Code runs it for the events registered by `nod init`:
+
+| Event | What nod does |
+|---|---|
+| `PermissionRequest` | Judges the call; prints an allow decision, or nothing to let the prompt through; records the request and, on fallthrough, a pending |
+| `PostToolUse`, `PostToolUseFailure` | Settles the matching pending as allowed by the user |
+| `Stop` | Settles the session's remaining pending from the transcript |
+| `SessionEnd` | Discards old pending and, at most once a day, event files older than `retention_days` |
+
+It takes no arguments and always exits 0; errors go to standard error and to `errors.log` in the data directory.
+With `NOD_DEBUG_DUMP=1` in its environment it also writes what it received to `debug/` in the data directory, for
+checking Claude Code's behavior (spec §12).

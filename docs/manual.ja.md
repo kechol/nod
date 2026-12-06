@@ -1,0 +1,218 @@
+# 利用者の手引き
+
+[English](manual.md)
+
+nod の設定、カードの育て方、日々の見張り方をまとめます。インストールは [README](../README.ja.md) に、すべてのコマンドと引数は[コマンドリファレンス](commands.md)（英語）にあります。
+
+## 目次
+
+1. [設定する](#設定する)
+2. [3 つのモードで段階的に使う](#3-つのモードで段階的に使う)
+3. [キーと単位](#キーと単位)
+4. [カード](#カード)
+5. [レビュー](#レビュー)
+6. [ハードルール](#ハードルール)
+7. [設定ファイル](#設定ファイル)
+8. [困ったとき](#困ったとき)
+
+## 設定する
+
+1. `nod init` を実行します。`~/.claude/nod/` を作り、`record` モードの `config.yaml` を置いて、設定の断片を表示します。
+2. 表示された断片を、自分で `~/.claude/settings.json` に足します。nod がこのファイルを書き換えることはありません。
+   - `hooks`：PermissionRequest・PostToolUse・PostToolUseFailure・Stop・SessionEnd の 5 つに、`nod hook` を動かす設定。
+   - `permissions.deny`：`Edit(~/.claude/nod/**)`、`Write(~/.claude/nod/**)`、`Read(~/.claude/nod/**)`。必ず足してください。ないと、nod が判定する相手のエージェントが、自分のカードを書き換えられてしまいます。
+3. Claude Code のセッションを新しく始めます。hook は、設定を変えた後に始めたセッションからしか効きません。
+
+判定役と学習を使うには、`config.yaml` で backend を選びます。
+
+- `backend: claude`（既定）：あなた自身のプランでログインした `claude -p` を使います。ツール・MCP サーバー・設定・CLAUDE.md・hook は切った状態で動かします。
+- `backend: api`：Claude Code が hook を動かす環境の `NOD_ANTHROPIC_API_KEY`（ないときは `ANTHROPIC_API_KEY`）の API キーを使います。
+
+`record` モードはモデルを呼ばないので、どちらも要りません。
+
+## 3 つのモードで段階的に使う
+
+`~/.claude/nod/config.yaml` の `mode` を変えます。次の hook の実行から効くので、再起動は要りません。
+
+| mode | nod がすること |
+|---|---|
+| `record` | 確認とあなたの答えを記録するだけ。確認に答えず、モデルも呼ばない |
+| `shadow` | 判定役にも聞いて、判定役ならどうしたかを記録する。確認画面はすべてそのまま出す |
+| `enforce` | 判定役が許可したものを許可する。それ以外はいつもどおり確認画面を出す |
+
+おすすめの進め方：
+
+1. **record で 1〜2 週間。** いつもどおり作業します。`nod stats` と `nod log` で、どのキーの確認が多いかが分かります。
+2. **カードを作る。** `nod review` で答えからカードの変更案を作り、納得できるものを承認します。`nod card edit '<key>'` で自分で書いてもかまいません。
+3. **shadow。** `nod stats` の shadow での一致率で、判定役が許可したはずのものを、あなたがどれだけ許可したかが分かります。判定役が許可したのにあなたが拒否したものがあれば、カードが広すぎるしるしです。先に進む前に狭めてください。
+4. **enforce。** ときどき `nod review` を実行します。最初に、前回のレビュー以降の自動の許可を一覧にします。誤りだったものを答えると、そのカードに ask の例がすぐ足されます。
+
+Claude Code の permission mode が `plan` のときは、nod は必ず確認画面を出します。
+
+## キーと単位
+
+nod は、1 回の呼び出しを**単位**に分け、単位ごとに**キー**で名前を付けます。カードはキーごとにあります。
+
+- Bash のコマンドは構文を解析し、中の単純なコマンド 1 つずつを単位にします。`git add . && git commit -m x` の単位は `git add` と `git commit` です。呼び出しが許可されるのは、すべての単位が許可されたときだけです。
+- キーはコマンド名です。組み込みの表にある CLI では、サブコマンドの語も含めます（`git push`、`gh pr create`、`docker compose up`）。フラグは飛ばします。`env`・`timeout`・`nohup` などの包みのコマンドは外します。
+- `cd`・`echo`・`printf`・`pwd`・`test`・`true`・`false`・`export`・`:` はカードが要りません。これらだけでできた呼び出しは、確認画面に回します。
+- WebFetch はホスト名（`WebFetch:example.com`）、MCP ツールはサーバーとツール（`mcp:github/create_issue`）がキーです。ほかのツールは記録するだけです。
+- `if`・`for`・`while`・`case` と関数の定義には対応していません。これらを含む呼び出しは、必ず確認画面を出します。
+
+コマンドの単位とキーは、`nod explain 'コマンド'` で確かめられます。CLI のキーの作り方を変えるには、[設定ファイル](#設定ファイル)の `keys` を使います。
+
+## カード
+
+カードは、キー 1 つにつき `~/.claude/nod/cards/<slug>.yaml` が 1 つです。
+
+```yaml
+key: git push
+allow:
+  - Push a work branch other than main/master to origin
+ask:
+  - Anything with --force / --force-with-lease
+  - Pushing to a remote other than origin
+notes: Release branches are pushed by humans
+examples:
+  - cmd: git push -u origin feat/login
+    context: "Push it so I can open a PR"
+    decision: allow
+    by: user
+    at: 2026-11-20
+  - cmd: git push origin feat/login --force
+    decision: ask
+    reason: "No force push; use a new branch instead"
+    by: user
+    at: 2026-11-22
+updated_at: 2026-11-22
+```
+
+| 項目 | 意味 |
+|---|---|
+| `allow` | 自動で許可してよいもの。判定役は、どれかの規則を名指しできる単位だけを許可する |
+| `ask` | 必ず確認画面を出すもの。`allow` より優先する |
+| `notes` | 判定役に伝えたいそのほかのこと |
+| `examples` | 過去の判断。`decision` は `allow` か `ask`、`by` は `user` か `flag`（`nod review` で付けたもの） |
+
+- カードのないキーは必ず確認画面を出します。`allow` が空のカードも同じです。「必ず確認する」と書き残したいときは、空のカードを作ります。
+- 例は 1 枚のカードに 8 つまでです。古い `allow` の例から消え、`ask` の例はいちばん長く残ります。
+- allow の規則は、コマンドから見て分かること（ブランチ・リモート・フラグ・パス）で、狭く書きます。広い規則は、広い許可につながります。
+- カードは `nod card edit '<key>'` で編集します。保存の前にファイルを確かめます。ファイルを直接編集しても動きますが、`nod review` と `nod stats` が「nod の外で変わった」と警告します。
+- 理由をつけて拒否すると（「いいえ、なぜなら…」）、その場でカードに ask の例として足されます。
+
+`~/.claude/nod/cards/` を git で管理すると、カードの変化を追えます。nod 自身は git を動かしません。
+
+## レビュー
+
+振り返りと学習は、`nod review` 1 つで行います。数日おきに実行してください。
+
+1. **誤った許可。** 前回のレビュー以降の自動の許可を、番号つきで一覧にします。許可すべきでなかったものの番号を入力するか（`2 5`）、なければ Enter を押します。番号ごとに短い理由を聞き、それがカードの ask の例になります。Ctrl-D で止めると、次回も同じ一覧が出ます。
+2. **学習。** 新しい答えと flag から、学習のモデルでカードの変更案を作ります。allow の規則は、あなたが許可したものを説明できる、いちばん狭い言い方にとどめます。`--no-learn` を付けると、この段階を飛ばします。
+3. **変更案。** 変更案ごとに、今のカードとの差分と、根拠の例を見せます。`a` で承認、`e` で編集してから承認、`s` で保留、`r` で却下します。却下した案は、同じ例からは二度と作りません。
+
+allow を広げる変更は、あなたが承認するまで反映されません。
+
+## ハードルール
+
+ハードルールは、カードと判定役より前に動き、当てはまれば必ず確認画面を出します。カードで覆すことはできません。組み込みのものは次を捕まえます。
+
+| 規則 | 捕まえるもの |
+|---|---|
+| `privilege` | `sudo`、`doas`、`su` |
+| `pipe-to-shell` | `sh`・`bash`・`zsh`・`fish`、またはスクリプトを渡さないインタプリタへのパイプ |
+| `dynamic-exec` | `eval`、`source`、`.`、中身が決まっていない `bash -c`、`bash` へのヒアドキュメント |
+| `sensitive-path` | `~/.ssh`・`~/.aws`・`~/.gnupg`・`~/.config/gcloud`・`~/.netrc`・`~/.claude`・`.env*`・nod のデータのディレクトリに触れる引数やリダイレクト |
+| `write-outside` | プロジェクト（git のルート、なければ作業ディレクトリ）の外へ書くリダイレクト。`/dev/null`・`/tmp`・`$TMPDIR` は除く |
+| `rm-outside` | プロジェクトの外、`/`、`~`、または中身が決まっていないパスへの再帰的な `rm` |
+| `force-protected` | `main`・`master`・`release/*` への force push、またはブランチを名指ししない force push |
+| `risky-env` | `LD_PRELOAD`・`DYLD_*`・`PATH`・`GIT_SSH_COMMAND`・`NODE_OPTIONS` などの設定 |
+| `system` | `dd`、`mkfs*`、`shutdown`、`reboot`、`launchctl`、`systemctl`、`crontab` |
+
+自分の規則は、`config.yaml` の `hard.ask` に足します。`key` は単位のキーに当てる glob（`*` は何にでも合う）、`match` はその単位の語を空白でつないだものに当てる正規表現です。どちらか 1 つは必要です。`match` だけの規則は、コマンド全体にも当てます。`id` は英小文字・数字・ハイフンで書き、組み込みの規則の名前は使えません。
+
+```yaml
+hard:
+  ask:
+    - { id: prod-kubectl, key: "kubectl *", match: "--context[= ]prod" }
+    - { id: no-npm-publish, key: "npm publish" }
+```
+
+ハードルールは、呼び出しをいつもの確認画面に回すだけです。操作をはっきり禁じたいときは、Claude Code の `permissions.deny` に書きます。
+
+## 設定ファイル
+
+すべての項目を既定値にした `~/.claude/nod/config.yaml`：
+
+```yaml
+mode: record                 # record | shadow | enforce
+backend: claude              # claude (your own claude -p) | api (API key)
+judge:
+  model: claude-haiku-5-5
+  timeout_ms: 20000
+learn:
+  model: claude-sonnet-5-5
+context:
+  user_messages: 3           # 0 disables
+retention_days: 180          # days events are kept; 0 keeps them forever
+keys: {}                     # add to or override the subcommand table
+hard:
+  ask: []
+```
+
+| 項目 | 既定値 | とれる値 |
+|---|---|---|
+| `mode` | `record` | `record`、`shadow`、`enforce` |
+| `backend` | `claude` | `claude`、`api` |
+| `judge.model` | `claude-haiku-5-5` | backend が受け付けるモデル名 |
+| `judge.timeout_ms` | 20000 | 100〜120000。これより遅い答えは確認画面に回す |
+| `learn.model` | `claude-sonnet-5-5` | backend が受け付けるモデル名 |
+| `context.user_messages` | 3 | 0〜20。あなたの最近の発言をいくつ、リクエストと一緒に保存し、判定役に渡すか。0 なら保存も送信もしない |
+| `retention_days` | 180 | 0〜3650。これより古いイベントのファイルを月単位で消す。0 なら消さない |
+| `keys` | なし | CLI ごとに `depth`（サブコマンドの語の数、0〜5）、`value_flags`（次の語を値にとるフラグ）、`bool_flags` |
+| `hard.ask` | なし | 自分のハードルール（[ハードルール](#ハードルール)を参照） |
+
+知らない項目はエラーになります。綴りを誤った設定が、黙って無視されることはありません。`config.yaml` が読めないとき、nod はエラーを記録し、既定値で動きます。つまり `record` モードで、組み込みのハードルールだけが効きます。`keys` の例：
+
+```yaml
+keys:
+  mytool: { depth: 2, value_flags: ["--profile"] }
+```
+
+## 困ったとき
+
+### なぜ確認画面が出たのか
+
+`nod log` にはリクエストごとの理由が、`nod explain 'コマンド'` には今そのコマンドをどう扱うかが出ます。理由のコード：
+
+| 理由 | 意味 |
+|---|---|
+| `judge_allow` | 判定役が許可した（enforce モード） |
+| `shadow_allow` | 判定役なら許可した（shadow モード） |
+| `judge_ask` | 判定役が、許可しない単位があると答えた |
+| `judge_error` | 判定役が失敗した、または時間切れになった |
+| `record` | `record` モード、または backend が動かない |
+| `no_card:<key>` | このキーのカードがない |
+| `card_ask:<key>` | カードに allow の規則がない |
+| `hard:<rule>` | ハードルールに当てはまった |
+| `trivial` | カードの要らないコマンドだけだった |
+| `plan_mode` | Claude Code の permission mode が `plan` だった |
+| `unsupported_syntax` | `if` や `for` など、nod が扱わないシェルの構文 |
+| `invalid_url` | WebFetch の URL を読めなかった |
+| `input_too_large` | MCP の入力が 2 KB を超えた |
+| `no_key` | nod が判定しないツール |
+| `invalid_input` | ツールの入力を読めなかった |
+
+### nod が何もしていないように見える
+
+- `~/.claude/nod/errors.log` を見てください。hook のエラーはここに出ます。そのときの呼び出しは、必ず確認画面に回ります。
+- `config.yaml` が読めないと、nod は `record` モードのままです。`nod stats` など、設定を読むコマンドがエラーを表示します。
+- `shadow` や `enforce` なのに backend が使えない（API キーがない、`PATH` に `claude` がない）と、nod は `record` と同じに動き、1 日 1 回それを記録します。`nod explain --judge '<command>'` なら、その場でエラーが分かります。
+- `settings.json` に足した hook は、その後に始めたセッションにしか効きません。
+
+### 「nod の外で変わった」という警告
+
+`nod review` と `nod stats` は、カードや `config.yaml` が、nod が最後に書いた中身と違うと警告します。自分で編集したのなら、nod が次にそのファイルを書けば警告は消えます。心当たりがなければ、何が変わったかを確かめてください。エージェントが書き換えたのかもしれません。
+
+### Claude Code が何を送ってくるかを確かめる
+
+Claude Code が hook を動かす環境で `NOD_DEBUG_DUMP=1` にすると、`nod hook` は受け取ったものを `~/.claude/nod/debug/` に書き出します。API キーの変数は、設定されているかどうかだけを記録し、値は残しません。書き出しにはコマンドがそのまま入るので、確かめ終わったら元に戻してください。

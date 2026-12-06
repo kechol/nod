@@ -66,27 +66,13 @@ hook は、設定を変えた後に始めた Claude Code のセッションか�
 | `shadow` | 判定役にも聞いて、どう答えたはずかを記録する。確認画面はすべてそのまま出す |
 | `enforce` | 判定役が許可した呼び出しを許可する。それ以外はいつもどおり確認画面を出す |
 
-進め方の例：
-
-1. 1〜2 週間 `record` で使う。どのキーで確認が多いかは、`nod log` と `nod stats` で分かる。
-2. `nod review` で答えからカードを作る。`nod card edit '<key>'` で自分で書いてもよい。
-3. `shadow` に切り替える。判定役があなたとどれだけ一致したかは `nod stats` で分かる。判定役が許可したのにあなたが拒否したものがあれば、カードが広すぎるしるし。
-4. `enforce` に切り替える。`nod review` は、まず前回のレビュー以降の自動の許可を一覧にする。誤りだったものの番号を答えると、そのカードに ask の例がすぐ足される。
+`record` で始め、`nod review` でカードを作り、`shadow` で判定役を確かめてから `enforce` に切り替えます。各段階の進め方は[利用者の手引き](docs/manual.ja.md)にあります。
 
 plan モードのときは、nod は必ず確認画面を出します。
 
 ## コマンド
 
-| コマンド | すること |
-|---|---|
-| `nod init` | データのディレクトリと `config.yaml` を作り、設定の断片を表示する |
-| `nod log [--key K] [--decision D] [-n N]` | 最近のリクエストと結果を一覧する |
-| `nod stats [--since 7d]` | キーと理由ごとの件数、自動化率、shadow での一致率を出す |
-| `nod explain [--judge] '<command>'` | コマンドの単位とキー、当てはまるハードルールとカードを表示する。`--judge` を付けると、`record` でも判定役に聞く |
-| `nod review [--no-learn]` | 誤った自動の許可に flag を付け、新しい結果と flag からカードの変更案を作り、承認・編集・保留・却下する |
-| `nod card edit <key>` | カードを `$EDITOR` で開く |
-| `nod gc` | `retention_days` より古いイベントのファイルを消す |
-| `nod version` | 版を表示する |
+`nod init`、`nod log`、`nod stats`、`nod explain`、`nod review`、`nod card edit`、`nod gc`、`nod version` があります。引数と出力は[コマンドリファレンス](docs/commands.md)（英語）にあります。
 
 ## 安全の考え方と限界
 
@@ -114,25 +100,12 @@ plan モードのときは、nod は必ず確認画面を出します。
 
 `backend: claude` では、判定と学習のために、コマンド・カード・最近の発言を、あなた自身のプランを通して Claude に送ります。`backend: api` では、あなたのキーで Messages API に送ります。どちらも、Claude Code 自身がすでに送っている以上のものは送りません。
 
-## 設定ファイル
+## ドキュメント
 
-```yaml
-mode: record                 # record | shadow | enforce
-backend: claude              # claude (your own claude -p) | api (API key)
-judge:
-  model: claude-haiku-5-5
-  timeout_ms: 20000
-learn:
-  model: claude-sonnet-5-5
-context:
-  user_messages: 3           # 0 disables
-retention_days: 180          # 0 keeps events forever
-keys: {}                     # add to or override the subcommand table
-hard:
-  ask: []
-```
-
-設計は [docs/spec.md](docs/spec.md)（英語）にあります。
+- [利用者の手引き](docs/manual.ja.md)：設定、モード、カード、レビュー、ハードルール、`config.yaml` のすべての項目、困ったとき。
+- [コマンドリファレンス](docs/commands.md)（英語）：すべてのコマンドと引数。
+- [設計仕様](docs/spec.md)（英語）：nod が何を判定し、何を記録するか、その理由。
+- [内部アーキテクチャ](docs/architecture.md)と [CONTRIBUTING.md](CONTRIBUTING.md)（英語）：nod に手を入れる人向け。
 
 ## ライセンス
 

@@ -66,27 +66,15 @@ Set `mode` in `~/.claude/nod/config.yaml`:
 | `shadow` | Also asks the judge, records what it would have done, and still lets every prompt through |
 | `enforce` | Allows the calls the judge allows; everything else prompts as usual |
 
-A suggested path:
-
-1. Run `record` for a week or two. `nod log` and `nod stats` show which keys prompt most.
-2. Run `nod review` to build cards from your answers, or write one with `nod card edit '<key>'`.
-3. Switch to `shadow`. `nod stats` shows how often the judge agreed with you. A judge allow that you then denied is a sign that a card is too broad.
-4. Switch to `enforce`. `nod review` first lists the automatic allows since the last review; name the wrong ones and their cards get an ask example right away.
+Start in `record`, build cards with `nod review`, check the judge in `shadow`, then switch to `enforce`. The
+[user manual](docs/manual.md) walks through each step.
 
 In plan mode nod always lets the prompt through.
 
 ## Commands
 
-| Command | What it does |
-|---|---|
-| `nod init` | Create the data directory and `config.yaml`, and print the settings snippet |
-| `nod log [--key K] [--decision D] [-n N]` | List recent requests with their outcomes |
-| `nod stats [--since 7d]` | Count requests by key and reason; automation rate and shadow agreement |
-| `nod explain [--judge] '<command>'` | Show how a command splits into units and keys, and which hard rules and cards apply; `--judge` also asks the judge, even in `record` |
-| `nod review [--no-learn]` | Flag wrong automatic allows, turn new outcomes and flags into card proposals, then approve, edit, keep or reject them |
-| `nod card edit <key>` | Open a card in `$EDITOR` |
-| `nod gc` | Remove event files older than `retention_days` |
-| `nod version` | Print the version |
+`nod init`, `nod log`, `nod stats`, `nod explain`, `nod review`, `nod card edit`, `nod gc` and `nod version`.
+Their flags and output are in the [command reference](docs/commands.md).
 
 ## Safety model and limits
 
@@ -114,25 +102,13 @@ Events keep full commands and short excerpts of your recent messages. They are k
 
 With `backend: claude`, the judge and learning send the command, the card and your recent messages to Claude through your own plan; with `backend: api`, through the Messages API with your key. That is no more than Claude Code itself already sends.
 
-## Configuration
+## Documentation
 
-```yaml
-mode: record                 # record | shadow | enforce
-backend: claude              # claude (your own claude -p) | api (API key)
-judge:
-  model: claude-haiku-5-5
-  timeout_ms: 20000
-learn:
-  model: claude-sonnet-5-5
-context:
-  user_messages: 3           # 0 disables
-retention_days: 180          # 0 keeps events forever
-keys: {}                     # add to or override the subcommand table
-hard:
-  ask: []
-```
-
-The design is described in [docs/spec.md](docs/spec.md).
+- [User manual](docs/manual.md): set-up, modes, cards, review, hard rules, every `config.yaml` setting and
+  troubleshooting.
+- [Command reference](docs/commands.md): every command and flag.
+- [Design spec](docs/spec.md): what nod judges and records, and why.
+- [Internal architecture](docs/architecture.md) and [CONTRIBUTING.md](CONTRIBUTING.md): for changing nod.
 
 ## License
 

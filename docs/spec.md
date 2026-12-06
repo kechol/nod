@@ -402,14 +402,8 @@ An answer, even an empty one, moves the review position past the listed allows. 
 
 ### 9.4 Other commands
 
-| Command | Contents |
-|---|---|
-| `nod init` | Create the data directory and `config.yaml`, and print the settings.json snippet and the recommended `permissions.deny` |
-| `nod log [--key K] [--decision D] [-n N]` | List recent requests and outcomes |
-| `nod stats [--since 7d]` | Counts per key (automatic allow / fallthrough by reason / user allowed / denied), automation rate, shadow agreement rate (the share of judge allows that the user also allowed) |
-| `nod explain [--cwd DIR] [--judge] '<command>'` | Normalize the command and show its units, keys, matching hard rules, card presence and the result the hook would return. No LLM call by default; `--judge` also calls the judge once, in any mode (record included) and without user messages, and shows its answer per unit. Nothing is recorded |
-| `nod gc` | Remove the event files older than `retention_days` (§8.3) |
-| `nod card edit <key>` | Open the card in `$EDITOR` (creating a template if there is none) |
+`nod init`, `nod log`, `nod stats`, `nod explain`, `nod gc`, `nod card edit` and `nod version` are described,
+with their flags and output, in [commands.md](commands.md). None of them changes how a call is judged.
 
 ## 10. Safety
 
@@ -457,42 +451,11 @@ The Claude Code documentation does not settle the points below. They were verifi
 
 ## 13. Implementation layout
 
-```
-cmd/nod/main.go          # subcommand dispatch (standard flag package)
-internal/hookio/         # input and output JSON types, per-event dispatch, judging flow and settling
-internal/normalize/      # tool call → units and keys for Bash, WebFetch and MCP (§5)
-internal/shell/          # AST → Unit, key table, wrapper handling
-internal/hard/           # hard rules
-internal/config/         # config.yaml reading and validation
-internal/card/           # card reading and writing, example limit, locking
-internal/judge/          # judge prompt building and output checks
-internal/backend/        # model calls through claude -p or the Messages API, for the judge and learning
-internal/store/          # events / pending / state, reason codes, attribution (§7.3), the cards lock
-internal/transcript/     # user message extraction, denial detection
-internal/learn/          # proposal generation
-internal/review/         # interactive review
-internal/stats/          # counts for nod stats
-```
+The packages, their dependencies and how a hook event moves through them are described in
+[architecture.md](architecture.md).
 
-Dependencies: `mvdan.cc/sh/v3`, `gopkg.in/yaml.v3`, `github.com/anthropics/anthropic-sdk-go/v2`. Everything else is the standard library.
+## 14. Configuration file
 
-Testing approach: `internal/shell` and `internal/hard` get thorough table-driven tests (judging safety is decided here). `judge` and `learn` swap the API behind an interface, and their prompts are fixed with golden files. The hook as a whole gets integration tests that check "stdin JSON → stdout and file state".
-
-## 14. Configuration file (overview)
-
-```yaml
-mode: record                 # record | shadow | enforce
-backend: claude              # claude (your own claude -p) | api (API key)
-judge:
-  model: claude-haiku-5-5
-  timeout_ms: 20000
-learn:
-  model: claude-sonnet-5-5
-context:
-  user_messages: 3           # 0 disables
-retention_days: 180          # 0 keeps events forever
-keys:                        # add to or override the subcommand table
-  mytool: { depth: 2, value_flags: ["--profile"] }
-hard:
-  ask: []
-```
+`~/.claude/nod/config.yaml` holds `mode`, `backend`, `judge`, `learn`, `context`, `retention_days`, `keys` and
+`hard`. Every setting with its default and allowed values is listed in the user manual
+([manual.md](manual.md#configuration)); unknown settings are errors.
