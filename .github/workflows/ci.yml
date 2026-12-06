@@ -31,3 +31,4 @@ jobs:
         run: go test -race ./...
         env:
           NOD_BASH_DIFF: ${{ matrix.os == 'ubuntu-latest' && '1' || '' }}
+          NOD_ZSH_DIFF: ${{ matrix.os == 'macos-latest' && '/bin/zsh' || '' }}

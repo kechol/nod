@@ -21,7 +21,8 @@ gofmt -l internal cmd       # prints nothing when everything is formatted
 ```
 
 CI runs the same build, vet, staticcheck and race tests on Ubuntu and macOS for every push to `main` and every pull
-request (`.github/workflows/ci.yml`). On Ubuntu it also runs the bash differential test (see Tests).
+request (`.github/workflows/ci.yml`). It also runs the shell differential test (see Tests): with bash on Ubuntu and
+with `/bin/zsh` on macOS.
 
 ## Tests
 
@@ -36,17 +37,20 @@ request (`.github/workflows/ci.yml`). On Ubuntu it also runs the bash differenti
   git diff internal/judge/testdata internal/learn/testdata
   ```
 
-- The bash differential test (`internal/hookio/bashdiff_test.go`) runs each command of the adversarial corpus and
-  its own list in a real bash with an empty `PATH` and checks that every command bash runs is one of nod's units.
-  It runs only when `NOD_BASH_DIFF` names a bash, or is `1` for the `bash` on `PATH`:
+- The shell differential test (`internal/hookio/shelldiff_test.go`) runs each command of the adversarial corpus and
+  its own list in a real shell whose `PATH` holds only a stub, and checks that every command the shell runs is one of
+  nod's units. zsh, which Claude Code uses on macOS, runs the command the way Claude Code does (`source`, then
+  `eval`), once with its default options and once with options common in shell snapshots. A shell runs only when its
+  variable names it, or is `1` for the one on `PATH`:
 
   ```sh
-  NOD_BASH_DIFF=1 go test ./internal/hookio -run TestBashDifferential -v
+  NOD_BASH_DIFF=1 NOD_ZSH_DIFF=1 go test ./internal/hookio -run TestShellDifferential -v
   ```
 
-  It skips commands that name a program by a path or write outside its temporary directory, and first runs each
-  command in a restricted bash, which refuses any program given by a path. Add an accepted difference to
-  `bashDiffKnown` with its reason.
+  It skips commands that name a program by a path, change `PATH` or a loader variable, or write outside its
+  temporary directory, and first runs each command in a restricted shell, which refuses a program given by a path
+  and any write. Add an accepted difference to `shellDiffKnown` with its reason or the task that removes it; a listed
+  case that no longer differs fails the test.
 - `internal/transcript/testdata/session.jsonl` is a made-up transcript in Claude Code's format. Keep fixtures
   fictional: no real commands, paths, messages or keys (see "OSS and information handling" in AGENTS.md).
 

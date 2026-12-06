@@ -429,7 +429,7 @@ with their options and output, in [commands.md](commands.md). None of them chang
 | Overgeneralization by learning | P4 (human approval), the narrowest-generalization instruction, showing the evidence examples | Approving reviews without reading them |
 | Injection through tool output or files | P5 (never given to the LLM) | Instructions hidden in text the user pasted |
 | Instructions embedded in command strings | Given as delimited data, judging rule 4, allow is possible only within a card's range | Crafted wording that poses as matching an allow rule |
-| Gaps between the parser and the real shell | Allowlist walking, dynamic elements flagged explicitly, ask when unknown | Differences between mvdan/sh and the real shell |
+| Gaps between the parser and the real shell | Allowlist walking, dynamic elements flagged explicitly, ask when unknown, a differential test against bash and zsh | Differences between mvdan/sh and the real shell; zsh (Claude Code's shell on macOS) reads some words differently, and the aliases, functions and options in the user's shell snapshot change what a command runs |
 | The agent rewrites nod's configuration or cards | §10.2 | Environments without `permissions.deny` |
 
 ### 10.2 Protection against self-modification
