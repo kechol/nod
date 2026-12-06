@@ -323,11 +323,9 @@ func (e Env) zone(p, cwd, loc string) string {
 	return ZoneSystem
 }
 
-// inProject reports a resolved path inside the project root. A root at or
-// above the home directory, such as a session started in ~ outside a
-// repository, is no project for facts.
+// inProject reports a resolved path inside the project root.
 func (e Env) inProject(loc string) bool {
-	return e.root != "" && e.root != "/" && !(e.home != "" && within(e.home, e.root)) && within(loc, e.root)
+	return e.root != "" && within(loc, e.root)
 }
 
 // scriptOf returns the script u runs: a program given by a path, or the

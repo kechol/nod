@@ -88,6 +88,11 @@ func (e *Env) prepare() {
 	if e.Home != "" {
 		e.home = realPath(filepath.Clean(e.Home))
 	}
+	// A root at or above the home directory, such as a session started in ~,
+	// would make the whole home directory the project (D-085).
+	if e.root == "/" || e.root != "" && e.home != "" && within(e.home, e.root) {
+		e.root = ""
+	}
 	e.scratch = []string{"/tmp", realPath("/tmp")}
 	if e.TmpDir != "" {
 		e.scratch = append(e.scratch, filepath.Clean(e.TmpDir), realPath(e.TmpDir))

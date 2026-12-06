@@ -209,7 +209,7 @@ Built-in (all ask):
 | `pipe-to-shell` | Downstream of a pipe there is `sh` `bash` `zsh` `fish`, or an interpreter without a script argument |
 | `dynamic-exec` | `eval`, `source` / `.`. A shell (`sh` `bash` `zsh` `fish` `dash` `ksh`) given a `-c` script nod did not re-parse (non-literal, run through `xargs` / `find -exec`, or a shell other than `bash` / `sh`), a non-literal script file, a startup file (`--rcfile`, `--init-file`), or a here-document or here-string |
 | `sensitive-path` | An argument or redirection target points to `~/.ssh` `~/.aws` `~/.gnupg` `~/.config/gcloud` `~/.netrc` `~/.claude` `.env*`, or the nod data directory |
-| `write-outside` | A write redirection targets outside the project root (the git root, or cwd if none), or is dynamic. Exceptions: `/dev/null` `/dev/stdout` `/dev/stderr`, fd duplication (`2>&1`), and paths under `/tmp` and `$TMPDIR` |
+| `write-outside` | A write redirection targets outside the project root (the git root, or cwd if none; a root that is `/`, the home directory or above it counts as none, D-085), or is dynamic. Exceptions: `/dev/null` `/dev/stdout` `/dev/stderr`, fd duplication (`2>&1`), and paths under `/tmp` and `$TMPDIR` |
 | `rm-outside` | The target of a recursive `rm` is outside the project root, `/`, `~`, or dynamic |
 | `force-protected` | `git push` has a force option and targets `main` `master` `release/*`, or names no branch |
 | `risky-env` | Assignments to `LD_PRELOAD` `DYLD_*` `PATH` `GIT_SSH_COMMAND` `NODE_OPTIONS` and similar (as a prefix, a standalone assignment, or `export`) |

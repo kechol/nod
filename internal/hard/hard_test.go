@@ -150,6 +150,22 @@ func TestNoProjectRootTreatsWritesAsOutside(t *testing.T) {
 	}
 }
 
+func TestRootAtOrAboveHomeIsNoProject(t *testing.T) {
+	for _, root := range []string{"/home/u", "/home", "/"} {
+		e := testEnv
+		e.ProjectRoot = root
+		if got := rulesFor(t, "echo x > notes.txt", "/home/u", e); !got[RuleWriteOutside] {
+			t.Errorf("root %s: write in ~ did not match", root)
+		}
+		if got := rulesFor(t, "rm -rf Documents", "/home/u", e); !got[RuleRmOutside] {
+			t.Errorf("root %s: rm in ~ did not match", root)
+		}
+		if got := rulesFor(t, "echo x > /tmp/x", "/home/u", e); got[RuleWriteOutside] {
+			t.Errorf("root %s: write to /tmp matched", root)
+		}
+	}
+}
+
 func TestDataDirOutsideClaude(t *testing.T) {
 	e := testEnv
 	e.DataDir = "/srv/nod-data"
