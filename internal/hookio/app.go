@@ -46,7 +46,7 @@ func (a *App) PermissionRequest(ctx context.Context, in *PermissionRequest) (*De
 	if err != nil {
 		a.logError(fmt.Errorf("read user messages: %w", err))
 	}
-	v := a.decide(ctx, in, proj, true, msgs)
+	v := a.decide(ctx, in, proj, judgeByMode, msgs)
 	for _, err := range v.errs {
 		a.logError(err)
 	}

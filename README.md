@@ -82,7 +82,7 @@ In plan mode nod always lets the prompt through.
 | `nod init` | Create the data directory and `config.yaml`, and print the settings snippet |
 | `nod log [--key K] [--decision D] [-n N]` | List recent requests with their outcomes |
 | `nod stats [--since 7d]` | Count requests by key and reason; automation rate and shadow agreement |
-| `nod explain '<command>'` | Show how a command splits into units and keys, and which hard rules and cards apply (no model call) |
+| `nod explain [--judge] '<command>'` | Show how a command splits into units and keys, and which hard rules and cards apply; `--judge` also asks the judge, even in `record` |
 | `nod review [--no-learn]` | Flag wrong automatic allows, turn new outcomes and flags into card proposals, then approve, edit, keep or reject them |
 | `nod card edit <key>` | Open a card in `$EDITOR` |
 | `nod gc` | Remove event files older than `retention_days` |

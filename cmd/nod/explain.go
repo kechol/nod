@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -13,14 +14,16 @@ import (
 	"github.com/kechol/nod/internal/config"
 	"github.com/kechol/nod/internal/hookio"
 	"github.com/kechol/nod/internal/shell"
+	"github.com/kechol/nod/internal/store"
 )
 
 func runExplain(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("explain", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	cwd := fs.String("cwd", "", "directory the command would run in (default: the current directory)")
+	withJudge := fs.Bool("judge", false, "also ask the judge, in any mode, without your recent messages (one model call)")
 	fs.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: nod explain [--cwd DIR] '<command>'")
+		fmt.Fprintln(stderr, "Usage: nod explain [--cwd DIR] [--judge] '<command>'")
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -49,13 +52,13 @@ func runExplain(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "nod: %v\n", err)
 	}
 	home, _ := os.UserHomeDir()
-	app := &hookio.App{Dir: dir, Config: cfg, Now: time.Now, Home: home, TmpDir: os.Getenv("TMPDIR"), CDPATHSet: os.Getenv("CDPATH") != ""}
+	app := &hookio.App{Dir: dir, Config: cfg, Now: time.Now, Home: home, TmpDir: os.Getenv("TMPDIR"), CDPATHSet: os.Getenv("CDPATH") != "", NewCaller: newJudgeCaller}
 	input, _ := json.Marshal(map[string]string{"command": command})
-	ev := app.Evaluate(&hookio.PermissionRequest{
+	ev := app.Evaluate(context.Background(), &hookio.PermissionRequest{
 		Common:    hookio.Common{Cwd: *cwd, PermissionMode: "default", HookEventName: hookio.EventPermissionRequest},
 		ToolName:  "Bash",
 		ToolInput: input,
-	})
+	}, *withJudge)
 
 	p := func(format string, a ...any) {
 		fmt.Fprintln(stdout, printable(fmt.Sprintf(format, a...)))
@@ -102,9 +105,51 @@ func runExplain(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 			p("  %s (configured, %s): %s", m.Rule, where, m.Detail)
 		}
 	}
+	if *withJudge {
+		fmt.Fprintln(stdout)
+		printJudge(p, ev.Judge, cfg.Mode)
+	}
+	for _, err := range ev.Errs {
+		p("Error: %v", err)
+	}
 	fmt.Fprintln(stdout)
 	p("Result: %s (%s)", ev.Decision, ev.Reason)
 	return 0
+}
+
+// printJudge shows the judge's answer for explain --judge; rec is nil when
+// the flow ended before the judge.
+func printJudge(p func(string, ...any), rec *store.JudgeRecord, mode string) {
+	if rec == nil {
+		p("Judge: not called")
+		return
+	}
+	head := fmt.Sprintf("Judge (%s, %d ms)", rec.Model, rec.LatencyMS)
+	switch {
+	case rec.Error != "":
+		p("%s: error: %s", head, rec.Error)
+		return
+	case rec.Allowed:
+		p("%s: allow", head)
+	default:
+		p("%s: ask", head)
+	}
+	for _, u := range rec.Units {
+		line := fmt.Sprintf("  %s: %s", u.Key, u.Decision)
+		if u.MatchedAllow != nil {
+			line += fmt.Sprintf(", allow rule %d", *u.MatchedAllow)
+		}
+		if u.Reason != "" {
+			line += ": " + u.Reason
+		}
+		if u.Problem != "" {
+			line += " (nod: " + u.Problem + ")"
+		}
+		p("%s", line)
+	}
+	if mode == config.ModeRecord {
+		p("  The hook does not call the judge in record mode.")
+	}
 }
 
 func cardState(root string, u shell.Unit) string {

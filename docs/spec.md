@@ -407,7 +407,7 @@ An answer, even an empty one, moves the review position past the listed allows. 
 | `nod init` | Create the data directory and `config.yaml`, and print the settings.json snippet and the recommended `permissions.deny` |
 | `nod log [--key K] [--decision D] [-n N]` | List recent requests and outcomes |
 | `nod stats [--since 7d]` | Counts per key (automatic allow / fallthrough by reason / user allowed / denied), automation rate, shadow agreement rate (the share of judge allows that the user also allowed) |
-| `nod explain '<command>'` | Normalize the command and show its units, keys, matching hard rules and card presence (no LLM call) |
+| `nod explain [--cwd DIR] [--judge] '<command>'` | Normalize the command and show its units, keys, matching hard rules, card presence and the result the hook would return. No LLM call by default; `--judge` also calls the judge once, in any mode (record included) and without user messages, and shows its answer per unit. Nothing is recorded |
 | `nod gc` | Remove the event files older than `retention_days` (§8.3) |
 | `nod card edit <key>` | Open the card in `$EDITOR` (creating a template if there is none) |
 

@@ -36,31 +36,52 @@ type verdict struct {
 	errs     []error
 }
 
+// judgeCall says whether decide calls the judge.
+type judgeCall int
+
+const (
+	// judgeSkip stops where the judge would be called.
+	judgeSkip judgeCall = iota
+	// judgeByMode calls it unless the mode is record, as the hook does.
+	judgeByMode
+	// judgeAlways calls it in every mode and reports a backend that cannot
+	// run as an error, without the daily notice in state.json.
+	judgeAlways
+)
+
 // Evaluation is what the judging flow decides for a call, with every hard
-// rule that matched.
+// rule that matched and, when the judge was called, its answer.
 type Evaluation struct {
 	Units    []shell.Unit
 	Decision string
 	Reason   string
 	Builtin  []hard.Match
 	Config   []hard.Match
+	Judge    *store.JudgeRecord
+	Errs     []error
 }
 
-// Evaluate runs the judging flow without recording anything and without
-// calling the judge: a call that would reach it reports ReasonJudge.
-func (a *App) Evaluate(in *PermissionRequest) Evaluation {
-	v := a.decide(context.Background(), in, FindProject(in.Cwd), false, nil)
-	return Evaluation{Units: v.units, Decision: decisionName(v.decision), Reason: v.reason, Builtin: v.builtin, Config: v.config}
+// Evaluate runs the judging flow without recording anything. Without
+// withJudge a call that would reach the judge reports ReasonJudge; with it
+// the judge is called in every mode, with no user messages, and Decision and
+// Reason are still what the hook would return in the configured mode.
+func (a *App) Evaluate(ctx context.Context, in *PermissionRequest, withJudge bool) Evaluation {
+	call := judgeSkip
+	if withJudge {
+		call = judgeAlways
+	}
+	v := a.decide(ctx, in, FindProject(in.Cwd), call, nil)
+	return Evaluation{Units: v.units, Decision: decisionName(v.decision), Reason: v.reason, Builtin: v.builtin, Config: v.config, Judge: v.judge, Errs: v.errs}
 }
 
-// decide runs the judging flow of spec §6 for in. With callJudge false it
-// stops where the judge would be called.
-func (a *App) decide(ctx context.Context, in *PermissionRequest, proj Project, callJudge bool, userMessages []string) verdict {
+// decide runs the judging flow of spec §6 for in; call says whether it
+// reaches the judge.
+func (a *App) decide(ctx context.Context, in *PermissionRequest, proj Project, call judgeCall, userMessages []string) verdict {
 	if in.PermissionMode == "plan" {
 		return verdict{reason: store.ReasonPlanMode}
 	}
 	parser := &shell.Parser{Keys: a.Config.KeyTable(), CDPATHSet: a.CDPATHSet}
-	call, err := normalize.Normalize(in.ToolName, in.ToolInput, in.Cwd, parser)
+	nc, err := normalize.Normalize(in.ToolName, in.ToolInput, in.Cwd, parser)
 	if err != nil {
 		var f *normalize.Fallthrough
 		if errors.As(err, &f) {
@@ -68,14 +89,14 @@ func (a *App) decide(ctx context.Context, in *PermissionRequest, proj Project, c
 		}
 		return verdict{reason: normalize.ReasonInvalidInput}
 	}
-	v := verdict{units: call.Units, command: call.Command}
+	v := verdict{units: nc.Units, command: nc.Command}
 
 	var builtin []hard.Match
 	if in.ToolName == "Bash" {
 		env := a.hardEnv(in, proj)
-		builtin = append(hard.Check(call.Units, env), hard.CheckCommand(call.Command, env)...)
+		builtin = append(hard.Check(nc.Units, env), hard.CheckCommand(nc.Command, env)...)
 	}
-	configured := hard.CheckConfig(call.Units, call.Command, a.Config.HardRules())
+	configured := hard.CheckConfig(nc.Units, nc.Command, a.Config.HardRules())
 	v.builtin, v.config = builtin, configured
 	if len(builtin) > 0 {
 		v.reason = store.HardReason(builtin[0].Rule)
@@ -90,7 +111,7 @@ func (a *App) decide(ctx context.Context, in *PermissionRequest, proj Project, c
 	cards := &card.Store{Root: a.Dir.Root}
 	var judged []judge.UnitInput
 	cardAsk := ""
-	for _, u := range call.Units {
+	for _, u := range nc.Units {
 		if shell.IsTrivial(u) {
 			continue
 		}
@@ -121,12 +142,13 @@ func (a *App) decide(ctx context.Context, in *PermissionRequest, proj Project, c
 		return v
 	}
 
-	// Step 4: record mode never calls the judge.
-	if a.Config.Mode == config.ModeRecord {
+	// Step 4: record mode never calls the judge, except for judgeAlways.
+	record := a.Config.Mode == config.ModeRecord
+	if record && call != judgeAlways {
 		v.reason = store.ReasonRecord
 		return v
 	}
-	if !callJudge {
+	if call == judgeSkip {
 		v.reason = ReasonJudge
 		return v
 	}
@@ -135,7 +157,7 @@ func (a *App) decide(ctx context.Context, in *PermissionRequest, proj Project, c
 	caller, err := a.newCaller()
 	if err != nil {
 		v.reason = store.ReasonRecord
-		if errors.Is(err, backend.ErrNoAPIKey) || errors.Is(err, backend.ErrNoClaude) {
+		if call != judgeAlways && (errors.Is(err, backend.ErrNoAPIKey) || errors.Is(err, backend.ErrNoClaude)) {
 			if due, serr := backend.NoKeyNoticeDue(a.Dir, a.Now()); serr != nil || due {
 				v.errs = append(v.errs, fmt.Errorf("%w; %s behaves like record", err, a.Config.Mode))
 			}
@@ -145,7 +167,7 @@ func (a *App) decide(ctx context.Context, in *PermissionRequest, proj Project, c
 		return v
 	}
 	j := &judge.Judge{Caller: caller, Limits: judge.Limits{Messages: a.Config.Context.UserMessages, MaxChars: judge.MaxMessageChars}}
-	input := judge.Input{ToolName: in.ToolName, Command: call.Command, Units: judged, Cwd: in.Cwd, ProjectRoot: a.hardEnv(in, proj).ProjectRoot, Branch: proj.Branch, UserMessages: userMessages}
+	input := judge.Input{ToolName: in.ToolName, Command: nc.Command, Units: judged, Cwd: in.Cwd, ProjectRoot: a.hardEnv(in, proj).ProjectRoot, Branch: proj.Branch, UserMessages: userMessages}
 	start := a.Now()
 	res, err := j.Decide(ctx, input)
 	rec := &store.JudgeRecord{Model: a.Config.Judge.Model, LatencyMS: a.Now().Sub(start).Milliseconds()}
@@ -160,6 +182,8 @@ func (a *App) decide(ctx context.Context, in *PermissionRequest, proj Project, c
 		rec.Units = append(rec.Units, store.JudgeUnit{Key: judged[i].Unit.Key, Decision: ur.Decision, MatchedAllow: ur.MatchedAllow, Reason: ur.Reason, Problem: ur.Problem})
 	}
 	switch {
+	case record:
+		v.reason = store.ReasonRecord
 	case !res.Allowed:
 		v.reason = store.ReasonJudgeAsk
 	case a.Config.Mode == config.ModeEnforce:

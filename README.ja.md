@@ -82,7 +82,7 @@ plan モードのときは、nod は必ず確認画面を出します。
 | `nod init` | データのディレクトリと `config.yaml` を作り、設定の断片を表示する |
 | `nod log [--key K] [--decision D] [-n N]` | 最近のリクエストと結果を一覧する |
 | `nod stats [--since 7d]` | キーと理由ごとの件数、自動化率、shadow での一致率を出す |
-| `nod explain '<command>'` | コマンドの単位とキー、当てはまるハードルールとカードを表示する（モデルは呼ばない） |
+| `nod explain [--judge] '<command>'` | コマンドの単位とキー、当てはまるハードルールとカードを表示する。`--judge` を付けると、`record` でも判定役に聞く |
 | `nod review [--no-learn]` | 誤った自動の許可に flag を付け、新しい結果と flag からカードの変更案を作り、承認・編集・保留・却下する |
 | `nod card edit <key>` | カードを `$EDITOR` で開く |
 | `nod gc` | `retention_days` より古いイベントのファイルを消す |

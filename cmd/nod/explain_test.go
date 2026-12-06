@@ -166,3 +166,58 @@ func TestExplainUsage(t *testing.T) {
 		}
 	}
 }
+
+func TestExplainJudge(t *testing.T) {
+	cases := []struct {
+		name, mode, answer string
+		want               []string
+	}{
+		{"enforce allow", "enforce", `[{"index":0,"decision":"allow","matched_allow":1,"reason":"work branch"}]`,
+			[]string{"Judge (claude-haiku-5-5, ", "ms): allow", "  git push: allow, allow rule 1: work branch", "Result: allow (judge_allow)"}},
+		{"record still asks the judge", "record", `[{"index":0,"decision":"ask","matched_allow":null,"reason":"main branch"}]`,
+			[]string{"ms): ask", "  git push: ask: main branch", "The hook does not call the judge in record mode.", "Result: fallthrough (record)"}},
+		{"bad answer", "shadow", `[{"index":0,"decision":"allow","matched_allow":null,"reason":"ok"}]`,
+			[]string{"ms): ask", "  git push: ask: ok (nod: allow without matched_allow)", "Result: fallthrough (judge_ask)"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dataDir := isolateHome(t)
+			writeConfig(t, dataDir, "mode: "+c.mode+"\nbackend: api\njudge:\n  model: claude-haiku-5-5\n")
+			writeCard(t, dataDir, "git-push", cardGitPush)
+			calls := judgeServer(t, 200, toolAnswer(c.answer), 0)
+			out, errOut, code := runCLI(t, "", "explain", "--judge", "--cwd", "/work/app", "git push origin feat")
+			if code != 0 || calls.Load() != 1 {
+				t.Fatalf("code = %d, calls = %d, stderr = %q", code, calls.Load(), errOut)
+			}
+			for _, want := range c.want {
+				if !strings.Contains(out, want) {
+					t.Errorf("output lacks %q:\n%s", want, out)
+				}
+			}
+			if evs := readEvents(t, dataDir); len(evs) != 0 {
+				t.Fatalf("explain recorded events: %#v", evs)
+			}
+		})
+	}
+}
+
+func TestExplainJudgeNotReached(t *testing.T) {
+	dataDir := isolateHome(t)
+	writeConfig(t, dataDir, "mode: enforce\nbackend: api\n")
+	writeCard(t, dataDir, "git-push", cardGitPush)
+	calls := judgeServer(t, 200, toolAnswer(`[]`), 0)
+	out, _, code := runCLI(t, "", "explain", "--judge", "--cwd", "/work/app", "sudo ls")
+	if code != 0 || calls.Load() != 0 || !strings.Contains(out, "Judge: not called") {
+		t.Fatalf("code = %d, calls = %d\n%s", code, calls.Load(), out)
+	}
+	// Without a key the backend cannot run; explain says so and records nothing.
+	t.Setenv("NOD_ANTHROPIC_API_KEY", "")
+	t.Setenv("ANTHROPIC_API_KEY", "")
+	out, _, code = runCLI(t, "", "explain", "--judge", "--cwd", "/work/app", "git push origin feat")
+	if code != 0 || !strings.Contains(out, "Judge: not called") || !strings.Contains(out, "Error: no API key") {
+		t.Fatalf("code = %d\n%s", code, out)
+	}
+	if _, err := os.Stat(filepath.Join(dataDir, "state.json")); err == nil {
+		t.Fatal("explain wrote state.json")
+	}
+}
