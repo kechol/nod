@@ -82,3 +82,7 @@ Pushing a tag `vX.Y.Z` runs `.github/workflows/release.yml`: the race tests, the
 `darwin` and `linux` binaries for `amd64` and `arm64`, attaches the archives and `checksums.txt` to a GitHub
 release, and updates the Homebrew cask in `kechol/homebrew-tap`. The version printed by `nod version` comes from
 the tag.
+
+The job runs in the `release` environment, which admits only `v*` tags. It pushes the cask with a short-lived token
+from a GitHub App installed on `kechol/homebrew-tap` with contents write access: the App ID is the environment
+variable `HOMEBREW_TAP_APP_ID` and its private key the environment secret `HOMEBREW_TAP_APP_PRIVATE_KEY`.
