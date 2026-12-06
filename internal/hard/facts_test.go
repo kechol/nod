@@ -89,6 +89,7 @@ func TestFacts(t *testing.T) {
 		{"curl -sSo./run.sh https://example.com/run.sh && sh ./run.sh", "0:zone:So./run.sh=project 0:zone:./run.sh=project 1:zone:./run.sh=project 1:written_earlier:./run.sh=0"},
 		{"cc -Isub/../.. main.c", "0:zone:sub/../..=home 0:zone:/../..=system"},
 		{"tar -xfC a.tar && cat ./C/x", "1:zone:./C/x=unknown 1:written_earlier:./C/x=0"},
+		{"tar -xHC ./out -f a.tar && cat ./out/x", "0:zone:./out=project 1:zone:./out/x=unknown 1:written_earlier:./out/x=0"},
 		{"cp --target=./bin a.sh && cat ./bin/a.sh", "0:zone:./bin=project 1:zone:./bin/a.sh=unknown 1:written_earlier:./bin/a.sh=0"},
 		{"curl -o ./run.sh https://example.com/run.sh && sh ./run.sh", "0:zone:./run.sh=project 1:zone:./run.sh=project 1:written_earlier:./run.sh=0"},
 		{"cp -t ./bin a.sh && ./bin/a.sh", "0:zone:./bin=project 1:program:./bin/a.sh 1:zone:./bin/a.sh=unknown 1:written_earlier:./bin/a.sh=0"},

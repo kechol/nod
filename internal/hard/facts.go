@@ -185,11 +185,13 @@ var writerOptions = map[string][]string{
 }
 
 // valueShorts are, per program, the short options that take a value: in a
-// cluster such as -fC, getopt gives the rest of the word to the first one.
+// cluster such as -fC, getopt gives the rest of the word to the first one. A
+// letter that takes a value in only some versions of a program (GNU against
+// BSD tar) is left out, so a writer option after it is still seen.
 var valueShorts = map[string]string{
-	"cp": "tS", "mv": "tS", "install": "tSmogb",
+	"cp": "tS", "mv": "tS", "install": "tSmog",
 	"curl": "oHduAexXbcKTwFrmEUYyz", "wget": "OPoaeiUtTwQlADIXRT",
-	"tar": "CfTXbLNgVH", "bsdtar": "CfTXbLNgVH", "gtar": "CfTXbLNgVH", "unzip": "dx",
+	"tar": "CfTXb", "bsdtar": "CfTXb", "gtar": "CfTXb", "unzip": "dx",
 }
 
 // writerOption reports whether the argument a gives one of opts, read as
