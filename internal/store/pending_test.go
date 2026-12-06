@@ -2,6 +2,7 @@ package store
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -117,5 +118,34 @@ func TestPendingRejectsUnsafeNames(t *testing.T) {
 		if _, err := d.TakePending("s", h); err == nil {
 			t.Errorf("hash %q accepted", h)
 		}
+	}
+}
+
+func TestUnreadablePending(t *testing.T) {
+	d, err := Open(filepath.Join(t.TempDir(), "nod"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash, _ := InputHash("Bash", json.RawMessage(`{"command":"ls"}`))
+	path := d.Path("pending", "sess-1", hash+".json")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("{broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	entries, err := d.ListPending("sess-1")
+	if err != nil || len(entries) != 1 || entries[0].Pending != nil || entries[0].ModTime.IsZero() || entries[0].Hash != hash {
+		t.Fatalf("ListPending = %+v, %v", entries, err)
+	}
+
+	old, err := d.PutPending("sess-1", hash, &Pending{RequestID: "R2", ToolName: "Bash"})
+	if !errors.Is(err, ErrUnreadablePending) || old != nil {
+		t.Fatalf("PutPending over an unreadable file = %+v, %v", old, err)
+	}
+	got, err := d.TakePending("sess-1", hash)
+	if err != nil || got == nil || got.RequestID != "R2" {
+		t.Fatalf("the new pending was not stored: %+v, %v", got, err)
 	}
 }

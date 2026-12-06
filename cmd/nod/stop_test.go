@@ -237,6 +237,63 @@ func TestOldPendingExpires(t *testing.T) {
 	}
 }
 
+func TestUnreadablePending(t *testing.T) {
+	dataDir := isolateHome(t)
+	// A request leaves a pending; breaking its file must not stop the next
+	// request with the same input from leaving a new one.
+	runHookOK(t, hookEvent(t, "PermissionRequest", "s1", "", "git push origin feat", ""))
+	files := pendingFiles(t, dataDir)
+	if len(files) != 1 {
+		t.Fatalf("pending files = %v", files)
+	}
+	if err := os.WriteFile(files[0], []byte("{broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runHookOK(t, hookEvent(t, "Stop", "s1", "", "", ""))
+	if got := pendingFiles(t, dataDir); len(got) != 1 {
+		t.Fatalf("Stop changed an unreadable pending: %v", got)
+	}
+	if out, errOut, code := runCLI(t, hookEvent(t, "PermissionRequest", "s1", "", "git push origin feat", ""), "hook"); code != 0 || out != "" || !strings.Contains(errOut, "unreadable pending") {
+		t.Fatalf("second request: code = %d, stdout = %q, stderr = %q", code, out, errOut)
+	}
+	d, _ := store.Open(dataDir)
+	entries, err := d.ListPending("s1")
+	if err != nil || len(entries) != 1 || entries[0].Pending == nil || entries[0].Pending.RequestID != lastRequest(t, dataDir)["id"] {
+		t.Fatalf("pending after the second request = %+v, %v", entries, err)
+	}
+	if lines := errorLines(t, dataDir); len(lines) != 1 || !strings.Contains(lines[0], "unreadable pending") {
+		t.Fatalf("errors.log = %q", lines)
+	}
+
+	// An unreadable file expires by its modification time.
+	oldFile := filepath.Join(dataDir, "pending", "s2", strings.Repeat("a", 64)+".json")
+	freshFile := filepath.Join(dataDir, "pending", "s2", strings.Repeat("b", 64)+".json")
+	if err := os.MkdirAll(filepath.Dir(oldFile), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{oldFile, freshFile} {
+		if err := os.WriteFile(f, []byte("{broken"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := time.Now().Add(-25 * time.Hour)
+	if err := os.Chtimes(oldFile, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, code := runCLI(t, `{"session_id":"other","hook_event_name":"SessionEnd","reason":"exit"}`, "hook"); code != 0 {
+		t.Fatalf("SessionEnd exit %d", code)
+	}
+	if _, err := os.Stat(oldFile); !os.IsNotExist(err) {
+		t.Fatalf("old unreadable pending kept: %v", err)
+	}
+	if _, err := os.Stat(freshFile); err != nil {
+		t.Fatalf("fresh unreadable pending removed: %v", err)
+	}
+	if lines := errorLines(t, dataDir); len(lines) != 2 || !strings.Contains(lines[1], "unreadable pending s2/"+strings.Repeat("a", 64)) {
+		t.Fatalf("errors.log = %q", lines)
+	}
+}
+
 func TestUserContextIsStoredAndSentToTheJudge(t *testing.T) {
 	dataDir := isolateHome(t)
 	writeConfig(t, dataDir, "mode: shadow\nbackend: api\ncontext:\n  user_messages: 2\n")

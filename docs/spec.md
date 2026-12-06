@@ -288,6 +288,7 @@ When a request with the same hash arrives again in the same session, the old pen
 - A `user_denied` **with reason text** is appended right away as a `decision: ask` example to the card of the attributed key (§7.3), if that card exists (a tightening change, so automatic; P4). Denials without reason text (Esc and so on) are only recorded and feed learning (§9.1).
 - A denial ends the turn without a Stop. Its pending is settled by the transcript matching at the next Stop of the session; if the session ends first, it is discarded after 24 hours (V5 in §12).
 - The hook receives the main conversation's `transcript_path` even for calls inside a subagent, while the subagent's own tool_use and tool_result are written to a separate transcript (V4 in §12). For a pending with `agent_id`, Stop reads `<transcript_path without .jsonl>/subagents/agent-<agent_id>.jsonl`; an `agent_id` with characters other than letters, digits, `-` and `_` is never used in a path, and its pending waits for PostToolUse or the 24-hour discard.
+- A pending file that does not decode is skipped at Stop. It is removed once its modification time is more than 24 hours old, or when a new request with the same hash replaces it; either way nod logs it to `errors.log` and writes no outcome, since the request it belonged to cannot be read (D-075).
 
 ### 7.3 Which keys an outcome is attributed to
 

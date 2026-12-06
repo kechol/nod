@@ -193,6 +193,9 @@ func (a *App) Stop(ctx context.Context, in *Stop) error {
 	var errs []error
 	for _, e := range entries {
 		p := e.Pending
+		if p == nil {
+			continue // left to expire
+		}
 		path := in.TranscriptPath
 		if p.AgentID != nil {
 			path = transcript.SubagentPath(path, *p.AgentID)
@@ -279,8 +282,12 @@ func (a *App) expire(now time.Time) {
 		return
 	}
 	for _, e := range entries {
-		ts, err := time.Parse(time.RFC3339Nano, e.Pending.TS)
-		if err == nil && now.Sub(ts) < pendingTTL {
+		ts := e.ModTime
+		if e.Pending != nil {
+			// An unparsable time is the zero time, which expires at once.
+			ts, _ = time.Parse(time.RFC3339Nano, e.Pending.TS)
+		}
+		if now.Sub(ts) < pendingTTL {
 			continue
 		}
 		taken, err := a.Dir.TakePending(e.SessionID, e.Hash)

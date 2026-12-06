@@ -12,11 +12,15 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/kechol/nod/internal/shell"
 )
 
 const pendingDir = "pending"
+
+// ErrUnreadablePending marks a pending file that does not decode.
+var ErrUnreadablePending = errors.New("unreadable pending")
 
 // Pending is kept for a request that fell through until its outcome is
 // settled (spec §7.1).
@@ -38,15 +42,18 @@ type Pending struct {
 	ToolInput json.RawMessage `json:"tool_input,omitempty"`
 }
 
-// PendingEntry is one stored pending with where it lives.
+// PendingEntry is one stored pending with where it lives. Pending is nil
+// when the file does not decode; ModTime then dates it.
 type PendingEntry struct {
 	SessionID string
 	Hash      string
 	Pending   *Pending
+	ModTime   time.Time
 }
 
 // ListPending returns the pending of one session, or of every session when
-// sessionID is empty. Files that do not decode are skipped.
+// sessionID is empty. A file that does not decode is listed with a nil
+// Pending, so that it can still expire (D-075).
 func (d *Dir) ListPending(sessionID string) ([]PendingEntry, error) {
 	pattern := d.Path(pendingDir, "*", "*.json")
 	if sessionID != "" {
@@ -61,15 +68,21 @@ func (d *Dir) ListPending(sessionID string) ([]PendingEntry, error) {
 	}
 	var out []PendingEntry
 	for _, f := range files {
+		// A file that is gone was taken by another hook meanwhile.
+		info, err := os.Stat(f)
+		if err != nil {
+			continue
+		}
 		b, err := os.ReadFile(f)
 		if err != nil {
 			continue
 		}
+		e := PendingEntry{SessionID: filepath.Base(filepath.Dir(f)), Hash: strings.TrimSuffix(filepath.Base(f), ".json"), ModTime: info.ModTime()}
 		var p Pending
-		if json.Unmarshal(b, &p) != nil {
-			continue
+		if json.Unmarshal(b, &p) == nil {
+			e.Pending = &p
 		}
-		out = append(out, PendingEntry{SessionID: filepath.Base(filepath.Dir(f)), Hash: strings.TrimSuffix(filepath.Base(f), ".json"), Pending: &p})
+		out = append(out, e)
 	}
 	return out, nil
 }
@@ -136,24 +149,30 @@ func (d *Dir) pendingPath(sessionID, hash string) (string, error) {
 }
 
 // PutPending stores p under the session and hash. A pending already stored
-// there is taken out and returned so that the caller can close it.
+// there is taken out and returned so that the caller can close it. One that
+// does not decode is discarded and p is still stored; the returned error
+// then reports the discarded file (D-075).
 func (d *Dir) PutPending(sessionID, hash string, p *Pending) (replaced *Pending, err error) {
 	path, err := d.pendingPath(sessionID, hash)
 	if err != nil {
 		return nil, err
 	}
 	replaced, err = d.TakePending(sessionID, hash)
+	var discarded error
+	if errors.Is(err, ErrUnreadablePending) {
+		discarded, err = err, nil
+	}
 	if err != nil {
 		return nil, err
 	}
 	b, err := json.Marshal(p)
 	if err != nil {
-		return replaced, err
+		return replaced, errors.Join(discarded, err)
 	}
 	if err := os.MkdirAll(filepath.Dir(path), dirPerm); err != nil {
-		return replaced, err
+		return replaced, errors.Join(discarded, err)
 	}
-	return replaced, WriteFileAtomic(path, b)
+	return replaced, errors.Join(discarded, WriteFileAtomic(path, b))
 }
 
 // TakePending removes and returns the pending under the session and hash, or
@@ -178,7 +197,7 @@ func (d *Dir) TakePending(sessionID, hash string) (*Pending, error) {
 	}
 	var p Pending
 	if err := json.Unmarshal(b, &p); err != nil {
-		return nil, fmt.Errorf("decode pending %s: %w", filepath.Base(path), err)
+		return nil, fmt.Errorf("%w %s/%s discarded: %v", ErrUnreadablePending, sessionID, filepath.Base(path), err)
 	}
 	return &p, nil
 }
