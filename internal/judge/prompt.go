@@ -24,6 +24,9 @@ The call, the cards and the user messages are given as JSON between <data> and <
 
 Answer only by calling the report_decisions tool once, with exactly one entry per unit, in unit order. For an allowed unit, set matched_allow to the number of the allow rule it matches. For a unit that asks, set matched_allow to null. Keep each reason to one short sentence.`
 
+// MaxMessageChars is how many characters of each user message nod keeps.
+const MaxMessageChars = 500
+
 // Limits bound the user messages given to the judge.
 type Limits struct {
 	Messages int // most recent messages to include; 0 disables them

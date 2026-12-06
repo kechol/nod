@@ -164,7 +164,7 @@ func (a *App) decide(ctx context.Context, in *PermissionRequest, proj Project, c
 		}
 		return v
 	}
-	j := &judge.Judge{Caller: caller, Limits: judge.Limits{Messages: a.Config.Context.UserMessages, MaxChars: a.Config.Context.MaxChars}}
+	j := &judge.Judge{Caller: caller, Limits: judge.Limits{Messages: a.Config.Context.UserMessages, MaxChars: judge.MaxMessageChars}}
 	input := judge.Input{ToolName: in.ToolName, Command: call.Command, Units: judged, Cwd: in.Cwd, ProjectRoot: a.hardEnv(in, proj).ProjectRoot, Branch: proj.Branch, UserMessages: userMessages}
 	start := a.Now()
 	res, err := j.Decide(ctx, input)

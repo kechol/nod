@@ -9,6 +9,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/kechol/nod/internal/card"
 	"github.com/kechol/nod/internal/config"
 	"github.com/kechol/nod/internal/hard"
 	"github.com/kechol/nod/internal/judge"
@@ -65,8 +66,8 @@ func learnOnce(dir *store.Dir, cfg *config.Config, stdout, stderr io.Writer) err
 	l := &learn.Learner{
 		Dir:       dir,
 		Caller:    caller,
-		Limit:     cfg.ExamplesPerCard,
-		MaxChars:  cfg.Context.MaxChars,
+		Limit:     card.MaxExamples,
+		MaxChars:  judge.MaxMessageChars,
 		Now:       time.Now,
 		HardCheck: learn.NewHardChecker(hard.Env{Home: home, DataDir: dir.Root, TmpDir: os.Getenv("TMPDIR")}, cfg.KeyTable(), cfg.HardRules()),
 	}
@@ -132,7 +133,7 @@ func runReview(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		In:     bufio.NewReader(stdin),
 		Out:    stdout,
 		Edit:   func(path string) error { return runEditor(path, stderr) },
-		Limit:  cfg.ExamplesPerCard,
+		Limit:  card.MaxExamples,
 		Now:    time.Now,
 		Escape: printable,
 	}

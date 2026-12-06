@@ -30,6 +30,9 @@ const DateFormat = "2006-01-02"
 // maxCardSize bounds a card file, so that a huge card cannot reach the judge.
 const maxCardSize = 64 << 10
 
+// MaxExamples is how many examples a card keeps.
+const MaxExamples = 8
+
 // Example is a past command with its context and decision.
 type Example struct {
 	Cmd      string `yaml:"cmd"`

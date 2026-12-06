@@ -479,9 +479,6 @@ learn:
   model: claude-sonnet-5-5
 context:
   user_messages: 3           # 0 disables
-  max_chars: 500
-examples_per_card: 8
-pending_ttl_hours: 24
 retention_days: 180          # 0 keeps events forever
 keys:                        # add to or override the subcommand table
   mytool: { depth: 2, value_flags: ["--profile"] }

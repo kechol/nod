@@ -83,7 +83,7 @@ const (
 	// SourceStop closes a main-conversation pending that the transcript did
 	// not settle at Stop.
 	SourceStop = "stop"
-	// SourceExpired discards a pending older than pending_ttl_hours.
+	// SourceExpired discards a pending older than 24 hours.
 	SourceExpired = "expired"
 )
 

@@ -148,7 +148,7 @@ func TestInitTemplateIsValidConfig(t *testing.T) {
 	}
 	d := config.Default()
 	if c.Mode != d.Mode || c.Judge != d.Judge || c.Learn != d.Learn || c.Context != d.Context ||
-		c.ExamplesPerCard != d.ExamplesPerCard || c.PendingTTLHours != d.PendingTTLHours || c.RetentionDays != d.RetentionDays || len(c.Keys) != 0 || len(c.HardRules()) != 0 {
+		c.RetentionDays != d.RetentionDays || len(c.Keys) != 0 || len(c.HardRules()) != 0 {
 		t.Fatalf("template differs from defaults: %+v", c)
 	}
 }

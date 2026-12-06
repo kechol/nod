@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/kechol/nod/internal/card"
-	"github.com/kechol/nod/internal/config"
 	"github.com/kechol/nod/internal/learn"
 	"github.com/kechol/nod/internal/store"
 )
@@ -33,10 +32,6 @@ func runFlag(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	if err != nil {
 		fmt.Fprintf(stderr, "nod: %v\n", err)
 		return 1
-	}
-	cfg, err := config.Load(dir.Path("config.yaml"))
-	if err != nil {
-		fmt.Fprintf(stderr, "nod: %v\n", err)
 	}
 	evs, err := dir.LoadEvents()
 	if err != nil {
@@ -65,7 +60,7 @@ func runFlag(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	code := 0
 	var without []string
 	for _, k := range keys {
-		added, err := cards.AppendExample(k, ex, cfg.ExamplesPerCard)
+		added, err := cards.AppendExample(k, ex, card.MaxExamples)
 		switch {
 		case err != nil:
 			fmt.Fprintf(stderr, "nod: card of %s: %v\n", printable(k), err)

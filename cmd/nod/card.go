@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/kechol/nod/internal/card"
-	"github.com/kechol/nod/internal/config"
 )
 
 func runCard(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
@@ -40,10 +39,6 @@ func cardEdit(key string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if err != nil {
 		fmt.Fprintf(stderr, "nod: %v\n", err)
 		return 1
-	}
-	cfg, err := config.Load(dir.Path("config.yaml"))
-	if err != nil {
-		fmt.Fprintf(stderr, "nod: %v\n", err)
 	}
 	store := &card.Store{Root: dir.Root, Now: time.Now}
 	path := card.Path(dir.Root, key)
@@ -101,7 +96,7 @@ func cardEdit(key string, stdin io.Reader, stdout, stderr io.Writer) int {
 			perr = fmt.Errorf("key must stay %q", key)
 		}
 		if perr == nil {
-			c.TrimExamples(cfg.ExamplesPerCard)
+			c.TrimExamples(card.MaxExamples)
 			if err := store.ReplaceIf(c, original); err != nil {
 				if errors.Is(err, card.ErrChanged) {
 					err = errors.New("the card changed while you were editing it; run nod card edit again")

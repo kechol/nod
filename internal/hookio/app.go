@@ -42,7 +42,7 @@ func (a *App) PermissionRequest(ctx context.Context, in *PermissionRequest) (*De
 	now := a.Now()
 	a.expire(now)
 	proj := FindProject(in.Cwd)
-	msgs, err := transcript.UserMessages(in.TranscriptPath, a.Config.Context.UserMessages, a.Config.Context.MaxChars)
+	msgs, err := transcript.UserMessages(in.TranscriptPath, a.Config.Context.UserMessages, judge.MaxMessageChars)
 	if err != nil {
 		a.logError(fmt.Errorf("read user messages: %w", err))
 	}
@@ -146,7 +146,7 @@ func (a *App) SettleOutcome(now time.Time, p *store.Pending, outcome, source, de
 	}
 	var errs []error
 	for _, key := range p.Keys {
-		if _, err := cards.AppendExample(key, ex, a.Config.ExamplesPerCard); err != nil {
+		if _, err := cards.AppendExample(key, ex, card.MaxExamples); err != nil {
 			errs = append(errs, fmt.Errorf("add the denial to the card of %s: %w", key, err))
 		}
 	}
@@ -256,7 +256,10 @@ func (a *App) removeOldEvents(now time.Time) {
 	}
 }
 
-// expire discards every pending older than pending_ttl_hours as unknown
+// pendingTTL is how long a pending waits for its outcome.
+const pendingTTL = 24 * time.Hour
+
+// expire discards every pending older than pendingTTL as unknown
 // (spec §7.2). It runs at SessionEnd and on every later hook run; failures
 // are logged and never stop the hook.
 func (a *App) expire(now time.Time) {
@@ -265,10 +268,9 @@ func (a *App) expire(now time.Time) {
 		a.logError(err)
 		return
 	}
-	ttl := time.Duration(a.Config.PendingTTLHours) * time.Hour
 	for _, e := range entries {
 		ts, err := time.Parse(time.RFC3339Nano, e.Pending.TS)
-		if err == nil && now.Sub(ts) < ttl {
+		if err == nil && now.Sub(ts) < pendingTTL {
 			continue
 		}
 		taken, err := a.Dir.TakePending(e.SessionID, e.Hash)

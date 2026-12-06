@@ -174,28 +174,36 @@ func TestOldPendingExpires(t *testing.T) {
 	if o := outcomeFor(t, dataDir, "Rb"); o != nil {
 		t.Fatalf("fresh pending expired: %#v", o)
 	}
-	// A later hook run of any kind also expires; the TTL comes from config.
-	writeConfig(t, dataDir, "pending_ttl_hours: 1\n")
-	runHookOK(t, hookEvent(t, "PostToolUse", "zzz", "", "unrelated", ""))
-	if o := outcomeFor(t, dataDir, "Rb"); o == nil || o["source"] != "expired" {
-		t.Fatalf("pending older than the configured TTL kept: %#v", o)
+	// A later hook run of any kind also expires.
+	ti, _ := json.Marshal(map[string]string{"command": "cmdc"})
+	hash, _ := store.InputHash("Bash", ti)
+	if _, err := d.PutPending("sc", hash, &store.Pending{RequestID: "Rc", TS: store.FormatTime(old), ToolName: "Bash", ToolInput: ti}); err != nil {
+		t.Fatal(err)
 	}
-	if n := len(pendingFiles(t, dataDir)); n != 0 {
-		t.Fatalf("%d pending files left", n)
+	runHookOK(t, hookEvent(t, "PostToolUse", "zzz", "", "unrelated", ""))
+	if o := outcomeFor(t, dataDir, "Rc"); o == nil || o["source"] != "expired" {
+		t.Fatalf("old pending kept by a later hook run: %#v", o)
+	}
+	if o := outcomeFor(t, dataDir, "Rb"); o != nil {
+		t.Fatalf("fresh pending expired: %#v", o)
+	}
+	if n := len(pendingFiles(t, dataDir)); n != 1 {
+		t.Fatalf("%d pending files left, want the fresh one", n)
 	}
 }
 
 func TestUserContextIsStoredAndSentToTheJudge(t *testing.T) {
 	dataDir := isolateHome(t)
-	writeConfig(t, dataDir, "mode: shadow\nbackend: api\ncontext:\n  user_messages: 2\n  max_chars: 20\n")
+	writeConfig(t, dataDir, "mode: shadow\nbackend: api\ncontext:\n  user_messages: 2\n")
 	writeCard(t, dataDir, "git-push", cardGitPush)
-	tr := transcriptFile(t, userText("first message"), toolResult("x", "tool output text", false), userText("second message"), userText("Please push the feature branch now"))
+	long := "Please push the feature branch now " + strings.Repeat("x", 500)
+	tr := transcriptFile(t, userText("first message"), toolResult("x", "tool output text", false), userText("second message"), userText(long))
 	var got string
 	calls := judgeServerFunc(t, func(body string) { got = body }, toolAnswer(`[{"index":0,"decision":"allow","matched_allow":1,"reason":"ok"}]`))
 	runHookOK(t, hookEvent(t, "PermissionRequest", "s1", tr, "git push origin feat", ""))
 	req := lastRequest(t, dataDir)
 	uc, _ := req["user_context"].([]any)
-	if len(uc) != 2 || uc[0] != "second message" || uc[1] != "Please push the feat…" {
+	if len(uc) != 2 || uc[0] != "second message" || uc[1] != long[:500]+"…" {
 		t.Fatalf("user_context = %#v", req["user_context"])
 	}
 	if calls.Load() != 1 || !strings.Contains(got, "second message") || strings.Contains(got, "tool output text") || strings.Contains(got, "first message") {
