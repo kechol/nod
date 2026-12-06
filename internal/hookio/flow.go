@@ -32,22 +32,10 @@ type verdict struct {
 	config   []hard.Match
 	command  string
 	missing  []string
+	judged   []judge.UnitInput
 	judge    *store.JudgeRecord
 	errs     []error
 }
-
-// judgeCall says whether decide calls the judge.
-type judgeCall int
-
-const (
-	// judgeSkip stops where the judge would be called.
-	judgeSkip judgeCall = iota
-	// judgeByMode calls it unless the mode is record, as the hook does.
-	judgeByMode
-	// judgeAlways calls it in every mode and reports a backend that cannot
-	// run as an error, without the daily notice in state.json.
-	judgeAlways
-)
 
 // Evaluation is what the judging flow decides for a call, with every hard
 // rule that matched and, when the judge was called, its answer.
@@ -66,17 +54,47 @@ type Evaluation struct {
 // the judge is called in every mode, with no user messages, and Decision and
 // Reason are still what the hook would return in the configured mode.
 func (a *App) Evaluate(ctx context.Context, in *PermissionRequest, withJudge bool) Evaluation {
-	call := judgeSkip
-	if withJudge {
-		call = judgeAlways
+	proj := FindProject(in.Cwd)
+	v := a.decide(in, proj)
+	if v.reason == ReasonJudge {
+		switch {
+		case withJudge:
+			if err := a.callJudge(ctx, &v, in, proj, nil); err != nil {
+				v.errs = append(v.errs, err)
+			}
+			a.settleJudge(&v)
+		case a.Config.Mode == config.ModeRecord:
+			a.settleJudge(&v)
+		}
 	}
-	v := a.decide(ctx, in, FindProject(in.Cwd), call, nil)
 	return Evaluation{Units: v.units, Decision: decisionName(v.decision), Reason: v.reason, Builtin: v.builtin, Config: v.config, Judge: v.judge, Errs: v.errs}
 }
 
-// decide runs the judging flow of spec §6 for in; call says whether it
-// reaches the judge.
-func (a *App) decide(ctx context.Context, in *PermissionRequest, proj Project, call judgeCall, userMessages []string) verdict {
+// hookVerdict runs the judging flow of spec §6 for in as the hook does:
+// record mode never calls the judge.
+func (a *App) hookVerdict(ctx context.Context, in *PermissionRequest, proj Project, userMessages []string) verdict {
+	v := a.decide(in, proj)
+	if v.reason != ReasonJudge {
+		return v
+	}
+	if a.Config.Mode != config.ModeRecord {
+		err := a.callJudge(ctx, &v, in, proj, userMessages)
+		switch {
+		case errors.Is(err, backend.ErrNoAPIKey) || errors.Is(err, backend.ErrNoClaude):
+			if due, serr := backend.NoKeyNoticeDue(a.Dir, a.Now()); serr != nil || due {
+				v.errs = append(v.errs, fmt.Errorf("%w; %s behaves like record", err, a.Config.Mode))
+			}
+		case err != nil:
+			v.errs = append(v.errs, err)
+		}
+	}
+	a.settleJudge(&v)
+	return v
+}
+
+// decide runs steps 1 to 3 of the judging flow for in. A call that needs the
+// judge comes back with ReasonJudge and the units to judge.
+func (a *App) decide(in *PermissionRequest, proj Project) verdict {
 	if in.PermissionMode == "plan" {
 		return verdict{reason: store.ReasonPlanMode}
 	}
@@ -142,49 +160,46 @@ func (a *App) decide(ctx context.Context, in *PermissionRequest, proj Project, c
 		return v
 	}
 
-	// Step 4: record mode never calls the judge, except for judgeAlways.
-	record := a.Config.Mode == config.ModeRecord
-	if record && call != judgeAlways {
-		v.reason = store.ReasonRecord
-		return v
-	}
-	if call == judgeSkip {
-		v.reason = ReasonJudge
-		return v
-	}
+	v.judged = judged
+	v.reason = ReasonJudge
+	return v
+}
 
-	// Step 5: one judge call for all units.
+// callJudge makes the one judge call for all units of v (step 5) and records
+// its answer, or its failure, in v.judge. An error means the backend could
+// not run and v.judge stays nil.
+func (a *App) callJudge(ctx context.Context, v *verdict, in *PermissionRequest, proj Project, userMessages []string) error {
 	caller, err := a.newCaller()
 	if err != nil {
-		v.reason = store.ReasonRecord
-		if call != judgeAlways && (errors.Is(err, backend.ErrNoAPIKey) || errors.Is(err, backend.ErrNoClaude)) {
-			if due, serr := backend.NoKeyNoticeDue(a.Dir, a.Now()); serr != nil || due {
-				v.errs = append(v.errs, fmt.Errorf("%w; %s behaves like record", err, a.Config.Mode))
-			}
-		} else {
-			v.errs = append(v.errs, err)
-		}
-		return v
+		return err
 	}
 	j := &judge.Judge{Caller: caller, Limits: judge.Limits{Messages: a.Config.Context.UserMessages, MaxChars: judge.MaxMessageChars}}
-	input := judge.Input{ToolName: in.ToolName, Command: nc.Command, Units: judged, Cwd: in.Cwd, ProjectRoot: a.hardEnv(in, proj).ProjectRoot, Branch: proj.Branch, UserMessages: userMessages}
+	input := judge.Input{ToolName: in.ToolName, Command: v.command, Units: v.judged, Cwd: in.Cwd, ProjectRoot: a.hardEnv(in, proj).ProjectRoot, Branch: proj.Branch, UserMessages: userMessages}
 	start := a.Now()
 	res, err := j.Decide(ctx, input)
 	rec := &store.JudgeRecord{Model: a.Config.Judge.Model, LatencyMS: a.Now().Sub(start).Milliseconds()}
 	v.judge = rec
 	if err != nil {
 		rec.Error = err.Error()
-		v.reason = store.ReasonJudgeError
-		return v
+		return nil
 	}
 	rec.Allowed = res.Allowed
 	for i, ur := range res.Units {
-		rec.Units = append(rec.Units, store.JudgeUnit{Key: judged[i].Unit.Key, Decision: ur.Decision, MatchedAllow: ur.MatchedAllow, Reason: ur.Reason, Problem: ur.Problem})
+		rec.Units = append(rec.Units, store.JudgeUnit{Key: v.judged[i].Unit.Key, Decision: ur.Decision, MatchedAllow: ur.MatchedAllow, Reason: ur.Reason, Problem: ur.Problem})
 	}
+	return nil
+}
+
+// settleJudge sets the result of a call that reached the judge from the mode
+// and the judge's answer: record mode, or no answer because the backend could
+// not run, behaves like record, and only enforce turns an allow into one.
+func (a *App) settleJudge(v *verdict) {
 	switch {
-	case record:
+	case a.Config.Mode == config.ModeRecord || v.judge == nil:
 		v.reason = store.ReasonRecord
-	case !res.Allowed:
+	case v.judge.Error != "":
+		v.reason = store.ReasonJudgeError
+	case !v.judge.Allowed:
 		v.reason = store.ReasonJudgeAsk
 	case a.Config.Mode == config.ModeEnforce:
 		v.reason = store.ReasonJudgeAllow
@@ -192,7 +207,6 @@ func (a *App) decide(ctx context.Context, in *PermissionRequest, proj Project, c
 	default:
 		v.reason = store.ReasonShadowAllow
 	}
-	return v
 }
 
 func (a *App) newCaller() (backend.Caller, error) {
