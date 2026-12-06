@@ -9,6 +9,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/kechol/nod/internal/backend"
 	"github.com/kechol/nod/internal/card"
 	"github.com/kechol/nod/internal/config"
 	"github.com/kechol/nod/internal/hard"
@@ -42,18 +43,9 @@ func runLearn(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// newLearnCaller returns the learning model's caller for cfg.Backend: the
-// user's own claude -p, or the Messages API with the key from the
-// environment.
-func newLearnCaller(cfg *config.Config) (judge.Caller, error) {
-	if cfg.Backend == config.BackendAPI {
-		key, err := judge.ResolveAPIKey(os.Getenv)
-		if err != nil {
-			return nil, err
-		}
-		return judge.NewToolCaller(key, cfg.Learn.Model, learnTimeout, learn.ProposeToolSpec(), true), nil
-	}
-	return judge.NewCLICaller(cfg.Learn.Model, learnTimeout, learn.ProposeToolSpec(), os.Environ())
+// newLearnCaller returns the learning model's caller for cfg.Backend.
+func newLearnCaller(cfg *config.Config) (backend.Caller, error) {
+	return backend.New(cfg.Backend, cfg.Learn.Model, learnTimeout, learn.ProposeToolSpec(), true)
 }
 
 // learnOnce runs nod learn and reports which keys got a proposal.

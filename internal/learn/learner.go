@@ -9,15 +9,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kechol/nod/internal/backend"
 	"github.com/kechol/nod/internal/card"
-	"github.com/kechol/nod/internal/judge"
 	"github.com/kechol/nod/internal/store"
 )
 
 // Learner turns new outcomes and flags into proposals (spec §9.1).
 type Learner struct {
 	Dir      *store.Dir
-	Caller   judge.Caller
+	Caller   backend.Caller
 	Limit    int // examples per card
 	MaxChars int // characters kept of each user message
 	Now      func() time.Time

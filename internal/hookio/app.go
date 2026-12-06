@@ -10,6 +10,7 @@ import (
 
 	"github.com/kechol/nod/internal/card"
 
+	"github.com/kechol/nod/internal/backend"
 	"github.com/kechol/nod/internal/config"
 	"github.com/kechol/nod/internal/judge"
 	"github.com/kechol/nod/internal/store"
@@ -27,9 +28,9 @@ type App struct {
 	TmpDir    string
 	CDPATHSet bool
 	// NewCaller returns the judge's model caller for backend, or
-	// judge.ErrNoAPIKey or judge.ErrNoClaude when that backend cannot run.
+	// backend.ErrNoAPIKey or backend.ErrNoClaude when that backend cannot run.
 	// nil behaves like a missing key.
-	NewCaller func(backend, model string, timeout time.Duration) (judge.Caller, error)
+	NewCaller func(backend, model string, timeout time.Duration) (backend.Caller, error)
 	// LogError receives errors that do not stop the request, such as an
 	// unreadable card.
 	LogError func(error)

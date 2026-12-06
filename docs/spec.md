@@ -452,18 +452,22 @@ The Claude Code documentation does not settle the points below. They were verifi
 
 ```
 cmd/nod/main.go          # subcommand dispatch (standard flag package)
-internal/hookio/         # input and output JSON types, per-event dispatch
+internal/hookio/         # input and output JSON types, per-event dispatch, judging flow and settling
+internal/normalize/      # tool call → units and keys for Bash, WebFetch and MCP (§5)
 internal/shell/          # AST → Unit, key table, wrapper handling
 internal/hard/           # hard rules
+internal/config/         # config.yaml reading and validation
 internal/card/           # card reading and writing, example limit, locking
-internal/judge/          # prompt building, API calls, output checks
+internal/judge/          # judge prompt building and output checks
+internal/backend/        # model calls through claude -p or the Messages API, for the judge and learning
 internal/store/          # events / pending / state, reason codes, attribution (§7.3), the cards lock
 internal/transcript/     # user message extraction, denial detection
 internal/learn/          # proposal generation
 internal/review/         # interactive review
+internal/stats/          # counts for nod stats
 ```
 
-Dependencies: `mvdan.cc/sh/v3`, `gopkg.in/yaml.v3`, `github.com/anthropics/anthropic-sdk-go`. Everything else is the standard library.
+Dependencies: `mvdan.cc/sh/v3`, `gopkg.in/yaml.v3`, `github.com/anthropics/anthropic-sdk-go/v2`. Everything else is the standard library.
 
 Testing approach: `internal/shell` and `internal/hard` get thorough table-driven tests (judging safety is decided here). `judge` and `learn` swap the API behind an interface, and their prompts are fixed with golden files. The hook as a whole gets integration tests that check "stdin JSON → stdout and file state".
 

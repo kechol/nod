@@ -1,4 +1,4 @@
-package judge
+package backend_test
 
 import (
 	"context"
@@ -14,6 +14,8 @@ import (
 
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
 
+	"github.com/kechol/nod/internal/backend"
+	"github.com/kechol/nod/internal/judge"
 	"github.com/kechol/nod/internal/store"
 )
 
@@ -47,11 +49,11 @@ func toolUseResponse(w http.ResponseWriter, input string) {
 "stop_reason":"tool_use","stop_sequence":null,"usage":{"input_tokens":10,"output_tokens":5}}`)
 }
 
-func caller(srv *httptest.Server, timeout time.Duration) *AnthropicCaller {
-	return NewAnthropicCaller("test-key", "claude-haiku-5-5", timeout, option.WithBaseURL(srv.URL))
+func caller(srv *httptest.Server, timeout time.Duration) *backend.AnthropicCaller {
+	return backend.NewAnthropicCaller("test-key", "claude-haiku-5-5", timeout, judge.JudgeTool(), false, option.WithBaseURL(srv.URL))
 }
 
-var testPrompt = Prompt{System: "sys", User: "user"}
+var testPrompt = backend.Prompt{System: "sys", User: "user"}
 
 func TestCallForcesTheTool(t *testing.T) {
 	var got map[string]any
@@ -63,7 +65,7 @@ func TestCallForcesTheTool(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var out Output
+	var out judge.Output
 	if err := json.Unmarshal(raw, &out); err != nil || len(out.Units) != 1 || *out.Units[0].MatchedAllow != 1 {
 		t.Fatalf("output %s: %v", raw, err)
 	}
@@ -74,14 +76,14 @@ func TestCallForcesTheTool(t *testing.T) {
 		t.Errorf("model = %v", got["model"])
 	}
 	choice, _ := got["tool_choice"].(map[string]any)
-	if choice["type"] != "tool" || choice["name"] != ToolName {
+	if choice["type"] != "tool" || choice["name"] != judge.ToolName {
 		t.Errorf("tool_choice = %v", got["tool_choice"])
 	}
 	if th, _ := got["thinking"].(map[string]any); th["type"] != "disabled" {
 		t.Errorf("thinking = %v", got["thinking"])
 	}
 	tools, _ := got["tools"].([]any)
-	if len(tools) != 1 || tools[0].(map[string]any)["name"] != ToolName || tools[0].(map[string]any)["strict"] != true {
+	if len(tools) != 1 || tools[0].(map[string]any)["name"] != judge.ToolName || tools[0].(map[string]any)["strict"] != true {
 		t.Errorf("tools = %v", got["tools"])
 	}
 	sys, _ := got["system"].([]any)
@@ -140,37 +142,15 @@ func TestCallWithoutToolUse(t *testing.T) {
 	}
 }
 
-func TestJudgeDecideEndToEnd(t *testing.T) {
-	var userText string
-	srv, _ := fakeAPI(t, func(w http.ResponseWriter, body map[string]any) {
-		msgs := body["messages"].([]any)
-		content := msgs[0].(map[string]any)["content"].([]any)
-		userText = content[0].(map[string]any)["text"].(string)
-		toolUseResponse(w, `{"units":[{"index":0,"decision":"ask","matched_allow":null,"reason":"force push"}]}`)
-	})
-	j := &Judge{Caller: caller(srv, time.Second), Limits: Limits{Messages: 3, MaxChars: 500}}
-	in := bashInput(t, `{"command":"git push --force"}`, nil, nil)
-	res, err := j.Decide(context.Background(), in)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(res.Units) != 1 || res.Units[0].Decision != "ask" || res.Units[0].MatchedAllow != nil || res.Units[0].Reason != "force push" || res.Allowed {
-		t.Fatalf("%+v", res)
-	}
-	if !strings.Contains(userText, `"command": "git push --force"`) {
-		t.Fatalf("prompt not sent: %s", userText)
-	}
-}
-
 func TestResolveAPIKey(t *testing.T) {
 	env := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
-	if k, err := ResolveAPIKey(env(map[string]string{"NOD_ANTHROPIC_API_KEY": "a", "ANTHROPIC_API_KEY": "b"})); k != "a" || err != nil {
+	if k, err := backend.ResolveAPIKey(env(map[string]string{"NOD_ANTHROPIC_API_KEY": "a", "ANTHROPIC_API_KEY": "b"})); k != "a" || err != nil {
 		t.Fatalf("%q %v", k, err)
 	}
-	if k, err := ResolveAPIKey(env(map[string]string{"NOD_ANTHROPIC_API_KEY": "", "ANTHROPIC_API_KEY": "b"})); k != "b" || err != nil {
+	if k, err := backend.ResolveAPIKey(env(map[string]string{"NOD_ANTHROPIC_API_KEY": "", "ANTHROPIC_API_KEY": "b"})); k != "b" || err != nil {
 		t.Fatalf("%q %v", k, err)
 	}
-	if _, err := ResolveAPIKey(env(nil)); err != ErrNoAPIKey {
+	if _, err := backend.ResolveAPIKey(env(nil)); err != backend.ErrNoAPIKey {
 		t.Fatalf("%v", err)
 	}
 }
@@ -182,12 +162,12 @@ func TestNoKeyNoticeOncePerDay(t *testing.T) {
 	}
 	day1 := time.Date(2026, 11, 30, 9, 0, 0, 0, time.Local)
 	for i, want := range []bool{true, false, false} {
-		due, err := NoKeyNoticeDue(d, day1.Add(time.Duration(i)*time.Hour))
+		due, err := backend.NoKeyNoticeDue(d, day1.Add(time.Duration(i)*time.Hour))
 		if err != nil || due != want {
 			t.Fatalf("call %d: due = %v, %v", i, due, err)
 		}
 	}
-	if due, _ := NoKeyNoticeDue(d, day1.Add(24*time.Hour)); !due {
+	if due, _ := backend.NoKeyNoticeDue(d, day1.Add(24*time.Hour)); !due {
 		t.Fatal("next day not due")
 	}
 }
@@ -206,7 +186,7 @@ func TestToolCallerFallsBackToAuto(t *testing.T) {
 		}
 		toolUseResponse(w, `{"units":[]}`)
 	})
-	c := NewToolCaller("test-key", "claude-sonnet-5-5", 5*time.Second, JudgeTool(), true, option.WithBaseURL(srv.URL))
+	c := backend.NewAnthropicCaller("test-key", "claude-sonnet-5-5", 5*time.Second, judge.JudgeTool(), true, option.WithBaseURL(srv.URL))
 	if _, err := c.Call(context.Background(), testPrompt); err != nil {
 		t.Fatal(err)
 	}
@@ -245,7 +225,7 @@ func TestToolCallerOtherErrorsDoNotFallBack(t *testing.T) {
 		w.WriteHeader(http.StatusBadRequest)
 		io.WriteString(w, `{"type":"error","error":{"type":"invalid_request_error","message":"max_tokens is too large"}}`)
 	})
-	c := NewToolCaller("test-key", "m", time.Second, JudgeTool(), true, option.WithBaseURL(srv.URL))
+	c := backend.NewAnthropicCaller("test-key", "m", time.Second, judge.JudgeTool(), true, option.WithBaseURL(srv.URL))
 	if _, err := c.Call(context.Background(), testPrompt); err == nil || n.Load() != 1 {
 		t.Fatalf("err = %v, %d requests", err, n.Load())
 	}

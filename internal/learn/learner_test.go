@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kechol/nod/internal/backend"
 	"github.com/kechol/nod/internal/card"
 	"github.com/kechol/nod/internal/hard"
-	"github.com/kechol/nod/internal/judge"
 	"github.com/kechol/nod/internal/store"
 )
 
@@ -75,10 +75,10 @@ func TestGoldenLearnPromptWithoutCard(t *testing.T) {
 type recordingCaller struct {
 	answer  string
 	err     error
-	prompts []judge.Prompt
+	prompts []backend.Prompt
 }
 
-func (c *recordingCaller) Call(_ context.Context, p judge.Prompt) (json.RawMessage, error) {
+func (c *recordingCaller) Call(_ context.Context, p backend.Prompt) (json.RawMessage, error) {
 	c.prompts = append(c.prompts, p)
 	return json.RawMessage(c.answer), c.err
 }
@@ -103,7 +103,7 @@ func writeEvents(t *testing.T, d *store.Dir, evs ...any) {
 	}
 }
 
-func newLearner(d *store.Dir, c judge.Caller) *Learner {
+func newLearner(d *store.Dir, c backend.Caller) *Learner {
 	return &Learner{Dir: d, Caller: c, Limit: 8, MaxChars: 500, Now: func() time.Time { return time.Date(2026, 11, 30, 9, 0, 0, 0, time.Local) },
 		HardCheck: NewHardChecker(hard.Env{Home: "/home/u", DataDir: d.Root}, nil, nil)}
 }

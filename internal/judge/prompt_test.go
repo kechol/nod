@@ -1,6 +1,7 @@
 package judge
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
 	"os"
@@ -8,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kechol/nod/internal/backend"
 	"github.com/kechol/nod/internal/card"
 	"github.com/kechol/nod/internal/normalize"
 	"github.com/kechol/nod/internal/shell"
@@ -32,7 +34,7 @@ func golden(t *testing.T, name, got string) {
 	}
 }
 
-func render(p Prompt) string {
+func render(p backend.Prompt) string {
 	return "=== system ===\n" + p.System + "\n=== user ===\n" + p.User + "\n"
 }
 
@@ -195,5 +197,37 @@ func TestUnitWithoutCard(t *testing.T) {
 	}
 	if !strings.Contains(p.User, `"allow": []`) || !strings.Contains(p.User, `"argv": []`) {
 		t.Fatalf("%s", p.User)
+	}
+}
+
+// The claude backend rewrites this sentence of the prompt; it must exist.
+func TestSystemPromptNamesTheTool(t *testing.T) {
+	if !strings.Contains(SystemPrompt, "by calling the "+ToolName+" tool once") {
+		t.Fatal("SystemPrompt no longer says how to call the tool")
+	}
+}
+
+type captureCaller struct {
+	got *backend.Prompt
+	raw string
+}
+
+func (c captureCaller) Call(_ context.Context, p backend.Prompt) (json.RawMessage, error) {
+	*c.got = p
+	return json.RawMessage(c.raw), nil
+}
+
+func TestJudgeDecideSendsThePrompt(t *testing.T) {
+	var got backend.Prompt
+	j := &Judge{Caller: captureCaller{got: &got, raw: `{"units":[{"index":0,"decision":"ask","matched_allow":null,"reason":"force push"}]}`}, Limits: defaultLimits}
+	res, err := j.Decide(context.Background(), bashInput(t, `{"command":"git push --force"}`, nil, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Units) != 1 || res.Units[0].Decision != DecisionAsk || res.Units[0].MatchedAllow != nil || res.Units[0].Reason != "force push" || res.Allowed {
+		t.Fatalf("%+v", res)
+	}
+	if got.System != SystemPrompt || !strings.Contains(got.User, `"command": "git push --force"`) {
+		t.Fatalf("prompt = %+v", got)
 	}
 }

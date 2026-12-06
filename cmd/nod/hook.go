@@ -8,6 +8,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/kechol/nod/internal/backend"
 	"github.com/kechol/nod/internal/config"
 	"github.com/kechol/nod/internal/hookio"
 	"github.com/kechol/nod/internal/judge"
@@ -59,17 +60,9 @@ func runHook(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	return hookio.Run(context.Background(), stdin, stdout, app, logErr)
 }
 
-// newJudgeCaller returns the caller of backend: the Messages API with the
-// key from the hook's environment, or the user's own claude -p.
-func newJudgeCaller(backend, model string, timeout time.Duration) (judge.Caller, error) {
-	if backend == config.BackendAPI {
-		key, err := judge.ResolveAPIKey(os.Getenv)
-		if err != nil {
-			return nil, err
-		}
-		return judge.NewAnthropicCaller(key, model, timeout), nil
-	}
-	return judge.NewCLICaller(model, timeout, judge.JudgeTool(), os.Environ())
+// newJudgeCaller returns the judge's caller for the backend kind.
+func newJudgeCaller(kind, model string, timeout time.Duration) (backend.Caller, error) {
+	return backend.New(kind, model, timeout, judge.JudgeTool(), false)
 }
 
 // logHookError writes err to stderr and, when the data directory is usable,

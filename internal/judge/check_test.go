@@ -6,6 +6,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/kechol/nod/internal/backend"
 	"github.com/kechol/nod/internal/card"
 	"github.com/kechol/nod/internal/shell"
 )
@@ -15,7 +16,7 @@ type fakeCaller struct {
 	err error
 }
 
-func (f fakeCaller) Call(context.Context, Prompt) (json.RawMessage, error) {
+func (f fakeCaller) Call(context.Context, backend.Prompt) (json.RawMessage, error) {
 	return json.RawMessage(f.raw), f.err
 }
 

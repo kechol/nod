@@ -1,4 +1,4 @@
-package judge
+package backend_test
 
 import (
 	"context"
@@ -11,7 +11,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kechol/nod/internal/backend"
 	"github.com/kechol/nod/internal/card"
+	"github.com/kechol/nod/internal/judge"
 	"github.com/kechol/nod/internal/shell"
 )
 
@@ -63,17 +65,17 @@ var childEnviron = []string{"ANTHROPIC_API_KEY=k1", "NOD_ANTHROPIC_API_KEY=k2", 
 
 func TestCLICallerRunsClaudeP(t *testing.T) {
 	out := fakeClaude(t, okOutput, "", 0, false)
-	c, err := NewCLICaller("claude-haiku-5-5", 5*time.Second, JudgeTool(), childEnviron)
+	c, err := backend.NewCLICaller("claude-haiku-5-5", 5*time.Second, judge.JudgeTool(), childEnviron)
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := Prompt{System: SystemPrompt, User: "Judge every unit of this call.\n\n<data>\n{}\n</data>"}
+	p := backend.Prompt{System: judge.SystemPrompt, User: "judge.Judge every unit of this call.\n\n<data>\n{}\n</data>"}
 	raw, err := c.Call(context.Background(), p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var got Output
-	if err := json.Unmarshal(raw, &got); err != nil || len(got.Units) != 1 || got.Units[0].Decision != DecisionAllow {
+	var got judge.Output
+	if err := json.Unmarshal(raw, &got); err != nil || len(got.Units) != 1 || got.Units[0].Decision != judge.DecisionAllow {
 		t.Fatalf("output = %s (%v)", raw, err)
 	}
 
@@ -149,12 +151,12 @@ func TestCLICallerFailures(t *testing.T) {
 			if tc.sleep {
 				timeout = 300 * time.Millisecond
 			}
-			c, err := NewCLICaller("m", timeout, JudgeTool(), nil)
+			c, err := backend.NewCLICaller("m", timeout, judge.JudgeTool(), nil)
 			if err != nil {
 				t.Fatal(err)
 			}
 			start := time.Now()
-			raw, err := c.Call(context.Background(), Prompt{System: SystemPrompt, User: "u"})
+			raw, err := c.Call(context.Background(), backend.Prompt{System: judge.SystemPrompt, User: "u"})
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("output %s, error %v; want an error with %q", raw, err, tc.want)
 			}
@@ -167,26 +169,19 @@ func TestCLICallerFailures(t *testing.T) {
 
 func TestNewCLICallerWithoutClaude(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
-	if _, err := NewCLICaller("m", time.Second, JudgeTool(), nil); !errors.Is(err, ErrNoClaude) {
-		t.Fatalf("error = %v, want ErrNoClaude", err)
-	}
-}
-
-// The claude backend rewrites this sentence of the prompt; it must exist.
-func TestSystemPromptNamesTheTool(t *testing.T) {
-	if !strings.Contains(SystemPrompt, "by calling the "+ToolName+" tool once") {
-		t.Fatal("SystemPrompt no longer says how to call the tool")
+	if _, err := backend.NewCLICaller("m", time.Second, judge.JudgeTool(), nil); !errors.Is(err, backend.ErrNoClaude) {
+		t.Fatalf("error = %v, want backend.ErrNoClaude", err)
 	}
 }
 
 func TestJudgeThroughCLICaller(t *testing.T) {
 	fakeClaude(t, okOutput, "", 0, false)
-	c, err := NewCLICaller("m", 5*time.Second, JudgeTool(), nil)
+	c, err := backend.NewCLICaller("m", 5*time.Second, judge.JudgeTool(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	in := Input{ToolName: "Bash", Command: "git push origin feat", Units: []UnitInput{{Unit: shell.Unit{Key: "git push"}, Card: &card.Card{Key: "git push", Allow: []string{"Push a work branch"}}}}}
-	res, err := (&Judge{Caller: c}).Decide(context.Background(), in)
+	in := judge.Input{ToolName: "Bash", Command: "git push origin feat", Units: []judge.UnitInput{{Unit: shell.Unit{Key: "git push"}, Card: &card.Card{Key: "git push", Allow: []string{"Push a work branch"}}}}}
+	res, err := (&judge.Judge{Caller: c}).Decide(context.Background(), in)
 	if err != nil || !res.Allowed {
 		t.Fatalf("result = %+v, error %v", res, err)
 	}

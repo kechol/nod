@@ -6,8 +6,8 @@ import (
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
 
+	"github.com/kechol/nod/internal/backend"
 	"github.com/kechol/nod/internal/card"
-	"github.com/kechol/nod/internal/judge"
 )
 
 // ProposeTool is the tool the learning model must call.
@@ -43,7 +43,7 @@ type Proposed struct {
 }
 
 // ProposeToolSpec is the propose_card tool.
-func ProposeToolSpec() judge.ToolSpec {
+func ProposeToolSpec() backend.ToolSpec {
 	str := map[string]any{"type": "string"}
 	list := map[string]any{"type": "array", "items": str}
 	allow := map[string]any{"type": "array", "items": map[string]any{
@@ -55,7 +55,7 @@ func ProposeToolSpec() judge.ToolSpec {
 		"required":             []string{"rule", "based_on"},
 		"additionalProperties": false,
 	}}
-	return judge.ToolSpec{
+	return backend.ToolSpec{
 		Name:        ProposeTool,
 		Description: "Propose the new allow rules, ask rules and notes of the card.",
 		Schema: anthropic.ToolInputSchemaParam{
@@ -92,7 +92,7 @@ type learnData struct {
 // evidence for the learning model. Only commands, user messages and reasons
 // are given, as for the judge (P5); dates and IDs are left out. maxChars cuts
 // each user message.
-func BuildPrompt(key string, current *card.Card, evidence []Example, maxChars int) (judge.Prompt, error) {
+func BuildPrompt(key string, current *card.Card, evidence []Example, maxChars int) (backend.Prompt, error) {
 	d := learnData{Key: key, CurrentCard: dataCard{Allow: []string{}, Ask: []string{}, Examples: []dataExample{}}, NewExamples: []dataExample{}}
 	if current != nil {
 		d.CurrentCard.Allow = append(d.CurrentCard.Allow, current.Allow...)
@@ -109,9 +109,9 @@ func BuildPrompt(key string, current *card.Card, evidence []Example, maxChars in
 	enc := json.NewEncoder(&buf)
 	enc.SetIndent("", "  ")
 	if err := enc.Encode(d); err != nil {
-		return judge.Prompt{}, err
+		return backend.Prompt{}, err
 	}
-	return judge.Prompt{System: SystemPrompt, User: "Propose the card for this key.\n\n<data>\n" + buf.String() + "</data>"}, nil
+	return backend.Prompt{System: SystemPrompt, User: "Propose the card for this key.\n\n<data>\n" + buf.String() + "</data>"}, nil
 }
 
 func cut(s string, max int) string {

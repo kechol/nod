@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/kechol/nod/internal/backend"
 	"github.com/kechol/nod/internal/card"
 	"github.com/kechol/nod/internal/judge"
 
@@ -134,8 +135,8 @@ func (a *App) decide(ctx context.Context, in *PermissionRequest, proj Project, c
 	caller, err := a.newCaller()
 	if err != nil {
 		v.reason = store.ReasonRecord
-		if errors.Is(err, judge.ErrNoAPIKey) || errors.Is(err, judge.ErrNoClaude) {
-			if due, serr := judge.NoKeyNoticeDue(a.Dir, a.Now()); serr != nil || due {
+		if errors.Is(err, backend.ErrNoAPIKey) || errors.Is(err, backend.ErrNoClaude) {
+			if due, serr := backend.NoKeyNoticeDue(a.Dir, a.Now()); serr != nil || due {
 				v.errs = append(v.errs, fmt.Errorf("%w; %s behaves like record", err, a.Config.Mode))
 			}
 		} else {
@@ -170,9 +171,9 @@ func (a *App) decide(ctx context.Context, in *PermissionRequest, proj Project, c
 	return v
 }
 
-func (a *App) newCaller() (judge.Caller, error) {
+func (a *App) newCaller() (backend.Caller, error) {
 	if a.NewCaller == nil {
-		return nil, judge.ErrNoAPIKey
+		return nil, backend.ErrNoAPIKey
 	}
 	return a.NewCaller(a.Config.Backend, a.Config.Judge.Model, time.Duration(a.Config.Judge.TimeoutMS)*time.Millisecond)
 }

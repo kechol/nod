@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/kechol/nod/internal/backend"
 	"github.com/kechol/nod/internal/card"
 	"github.com/kechol/nod/internal/shell"
 )
@@ -51,12 +52,6 @@ type Input struct {
 	ProjectRoot  string
 	Branch       string
 	UserMessages []string // oldest first
-}
-
-// Prompt is the request sent to the judge.
-type Prompt struct {
-	System string
-	User   string
 }
 
 type dataRule struct {
@@ -104,7 +99,7 @@ type data struct {
 
 // BuildPrompt renders in for the judge. The data is JSON with HTML escaping
 // on, so no string inside it can spell </data> and end the data block.
-func BuildPrompt(in Input, lim Limits) (Prompt, error) {
+func BuildPrompt(in Input, lim Limits) (backend.Prompt, error) {
 	d := data{
 		Tool:         in.ToolName,
 		Command:      in.Command,
@@ -140,10 +135,10 @@ func BuildPrompt(in Input, lim Limits) (Prompt, error) {
 	enc := json.NewEncoder(&buf)
 	enc.SetIndent("", "  ")
 	if err := enc.Encode(d); err != nil {
-		return Prompt{}, err
+		return backend.Prompt{}, err
 	}
 	user := "Judge every unit of this call.\n\n<data>\n" + buf.String() + "</data>"
-	return Prompt{System: SystemPrompt, User: user}, nil
+	return backend.Prompt{System: SystemPrompt, User: user}, nil
 }
 
 // recentMessages keeps the last lim.Messages messages, each cut to
