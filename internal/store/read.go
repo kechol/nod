@@ -85,3 +85,11 @@ func (r *Request) Keys() []string {
 	}
 	return keys
 }
+
+// LastUserContext returns the latest user message stored with r, or "".
+func (r *Request) LastUserContext() string {
+	if len(r.UserContext) == 0 {
+		return ""
+	}
+	return r.UserContext[len(r.UserContext)-1]
+}

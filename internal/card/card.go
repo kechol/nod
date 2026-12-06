@@ -267,17 +267,33 @@ func (s *Store) ReplaceIf(c *Card, expected []byte) error {
 // ErrChanged reports that a card changed after it was read.
 var ErrChanged = errors.New("the card changed after it was read")
 
-// AppendExample adds e to the card of key under the lock and trims it to
-// limit. It does nothing, and reports false, when key has no card.
-func (s *Store) AppendExample(key string, e Example, limit int) (bool, error) {
-	added := false
-	err := s.Update(key, func(c *Card) (*Card, error) {
-		if c == nil {
-			return nil, nil
+// AddAskExample adds a decision: ask example of cmd to the card of every key
+// that has one, under the lock, keeping at most MaxExamples. A user denial
+// with a reason (spec §7.2) and a review flag (spec §9.3) both tighten cards
+// this way, without review. It returns the keys whose card got the example
+// and the keys without a card; a card that cannot be written does not stop
+// the others, and its error is returned with theirs.
+func (s *Store) AddAskExample(keys []string, cmd, context, reason, by string) (added, without []string, err error) {
+	ex := Example{Cmd: cmd, Context: context, Decision: DecisionAsk, Reason: reason, By: by, At: s.now().Local().Format(DateFormat)}
+	var errs []error
+	for _, key := range keys {
+		ok := false
+		err := s.Update(key, func(c *Card) (*Card, error) {
+			if c == nil {
+				return nil, nil
+			}
+			c.AddExample(ex, MaxExamples)
+			ok = true
+			return c, nil
+		})
+		switch {
+		case err != nil:
+			errs = append(errs, fmt.Errorf("card of %s: %w", key, err))
+		case ok:
+			added = append(added, key)
+		default:
+			without = append(without, key)
 		}
-		c.AddExample(e, limit)
-		added = true
-		return c, nil
-	})
-	return added, err
+	}
+	return added, without, errors.Join(errs...)
 }

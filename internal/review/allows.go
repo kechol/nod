@@ -1,7 +1,6 @@
 package review
 
 import (
-	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -51,28 +50,10 @@ func flagAllow(dir *store.Dir, r *store.Request, note string, now time.Time) (fl
 	if err := dir.AppendEvent(now, &store.Flag{Type: store.TypeFlag, ID: store.NewID(now), RequestID: r.ID, TS: store.FormatTime(now), Note: note}); err != nil {
 		return res, err
 	}
-	ex := card.Example{Cmd: learn.CommandText(r), Context: lastOf(r.UserContext), Decision: card.DecisionAsk, Reason: note, By: card.ByFlag, At: now.Local().Format(card.DateFormat)}
 	cards := &card.Store{Root: dir.Root, Now: func() time.Time { return now }}
-	var errs []error
-	for _, k := range r.AttributedKeys() {
-		added, err := cards.AppendExample(k, ex, card.MaxExamples)
-		switch {
-		case err != nil:
-			errs = append(errs, fmt.Errorf("card of %s: %w", k, err))
-		case added:
-			res.Added = append(res.Added, k)
-		default:
-			res.Without = append(res.Without, k)
-		}
-	}
-	return res, errors.Join(errs...)
-}
-
-func lastOf(msgs []string) string {
-	if len(msgs) == 0 {
-		return ""
-	}
-	return msgs[len(msgs)-1]
+	var err error
+	res.Added, res.Without, err = cards.AddAskExample(r.AttributedKeys(), learn.CommandText(r), r.LastUserContext(), note, card.ByFlag)
+	return res, err
 }
 
 // ReviewAllows lists the automatic allows recorded since the last review and

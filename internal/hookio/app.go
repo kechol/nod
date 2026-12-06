@@ -103,7 +103,7 @@ func (a *App) createPending(now time.Time, in *PermissionRequest, req *store.Req
 		Reason:    req.Reason,
 		Command:   command,
 		Keys:      req.AttributedKeys(),
-		Context:   lastMessage(req.UserContext),
+		Context:   req.LastUserContext(),
 		ToolInput: in.ToolInput,
 	})
 	if replaced != nil {
@@ -140,25 +140,14 @@ func (a *App) SettleOutcome(now time.Time, p *store.Pending, outcome, source, de
 	if outcome != store.OutcomeUserDenied || strings.TrimSpace(denyReason) == "" {
 		return nil
 	}
-	cards := &card.Store{Root: a.Dir.Root, Now: a.Now}
-	ex := card.Example{Cmd: p.Command, Context: p.Context, Decision: card.DecisionAsk, Reason: denyReason, By: card.ByUser, At: now.Local().Format(card.DateFormat)}
-	if ex.Cmd == "" {
+	if p.Command == "" {
 		return nil
 	}
-	var errs []error
-	for _, key := range p.Keys {
-		if _, err := cards.AppendExample(key, ex, card.MaxExamples); err != nil {
-			errs = append(errs, fmt.Errorf("add the denial to the card of %s: %w", key, err))
-		}
+	cards := &card.Store{Root: a.Dir.Root, Now: func() time.Time { return now }}
+	if _, _, err := cards.AddAskExample(p.Keys, p.Command, p.Context, denyReason, card.ByUser); err != nil {
+		return fmt.Errorf("add the denial: %w", err)
 	}
-	return errors.Join(errs...)
-}
-
-func lastMessage(msgs []string) string {
-	if len(msgs) == 0 {
-		return ""
-	}
-	return msgs[len(msgs)-1]
+	return nil
 }
 
 // PostToolUse settles the pending with the same hash in the session as

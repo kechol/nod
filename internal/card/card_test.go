@@ -283,3 +283,29 @@ func TestConcurrentUpdates(t *testing.T) {
 		t.Fatalf("%d examples, want %d (updates were lost)", len(c.Examples), want)
 	}
 }
+
+func TestAddAskExample(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "cards"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(Path(root, "git push"), []byte("key: git push\nallow: [Push a work branch]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := &Store{Root: root, Now: func() time.Time { return time.Date(2026, 12, 6, 12, 0, 0, 0, time.Local) }}
+	added, without, err := s.AddAskExample([]string{"git push", "make"}, "git push -f", "ship it", "no force push", ByFlag)
+	if err != nil || strings.Join(added, ",") != "git push" || strings.Join(without, ",") != "make" {
+		t.Fatalf("AddAskExample = %v, %v, %v", added, without, err)
+	}
+	c, err := s.Load("git push")
+	if err != nil || len(c.Examples) != 1 {
+		t.Fatalf("card = %+v, %v", c, err)
+	}
+	want := Example{Cmd: "git push -f", Context: "ship it", Decision: DecisionAsk, Reason: "no force push", By: ByFlag, At: "2026-12-06"}
+	if c.Examples[0] != want {
+		t.Fatalf("example = %+v, want %+v", c.Examples[0], want)
+	}
+	if c, _ := s.Load("make"); c != nil {
+		t.Fatalf("a card was created for make: %+v", c)
+	}
+}
