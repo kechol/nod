@@ -45,3 +45,14 @@ func TestAutoAllowsKeepsTheNewest(t *testing.T) {
 		t.Fatalf("after the newest: %d, %d", len(allows), older)
 	}
 }
+
+// An allow flagged by a review that stopped on an error is not listed again.
+func TestAutoAllowsSkipsFlagged(t *testing.T) {
+	evs := &store.Events{
+		Requests: []*store.Request{{ID: "R1", Decision: store.DecisionAllow}, {ID: "R2", Decision: store.DecisionAllow}},
+		Flags:    []*store.Flag{{RequestID: "R1"}},
+	}
+	if allows, _ := autoAllows(evs, ""); len(allows) != 1 || allows[0].ID != "R2" {
+		t.Fatalf("allows = %+v", allows)
+	}
+}

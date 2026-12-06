@@ -396,7 +396,7 @@ Every proposal carries the list of examples it is based on and their counts (n a
 
 ### 9.3 Flagging wrong allows
 
-`nod review` lists the automatic allows (requests with `decision: allow`) recorded after the review position in `state.json`, oldest first and numbered, at most the newest 50 (the count of older ones is shown). The user answers once with the numbers of the wrong ones (such as `2 5`), or an empty line for none; a number out of range asks again. For each number nod asks why, records a flag event with that reason as its note, and immediately appends a `decision: ask` example (`by: flag`) to the existing card of every attributed key (§7.3) (a tightening change, so automatic). Learning in the same review then turns flags into ask rules in proposals.
+`nod review` lists the automatic allows (requests with `decision: allow`) recorded after the review position in `state.json` and not flagged yet, oldest first and numbered, at most the newest 50 (the count of older ones is shown). The user answers once with the numbers of the wrong ones (such as `2 5`), or an empty line for none; a number out of range asks again. For each number nod asks why, records a flag event with that reason as its note, and immediately appends a `decision: ask` example (`by: flag`) to the existing card of every attributed key (§7.3) (a tightening change, so automatic). Learning in the same review then turns flags into ask rules in proposals.
 
 An answer, even an empty one, moves the review position past the listed allows. End of input leaves it, so the same allows are listed again next time.
 

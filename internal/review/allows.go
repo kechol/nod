@@ -17,11 +17,16 @@ import (
 const maxAllowsShown = 50
 
 // autoAllows returns the automatic allows recorded after the request ID
-// after, oldest first: at most maxAllowsShown of the newest, and how many
-// older ones were passed over. after is "" before the first review.
+// after that are not flagged yet, oldest first: at most maxAllowsShown of the
+// newest, and how many older ones were passed over. after is "" before the
+// first review.
 func autoAllows(evs *store.Events, after string) (allows []*store.Request, older int) {
+	flagged := map[string]bool{}
+	for _, f := range evs.Flags {
+		flagged[f.RequestID] = true
+	}
 	for _, r := range evs.Requests {
-		if r.Decision == store.DecisionAllow && r.ID > after {
+		if r.Decision == store.DecisionAllow && r.ID > after && !flagged[r.ID] {
 			allows = append(allows, r)
 		}
 	}
