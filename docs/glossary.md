@@ -53,6 +53,7 @@
 | backend | How nod reaches the model for the judge and learning, either the user's own `claude -p` or the Messages API with an API key | `backend`, `internal/backend` | provider, transport | - |
 | card | The YAML file for one key that holds its allow rules, ask rules, notes and examples | `internal/card`, `cards/<slug>.yaml` | rule file, policy | - |
 | example | A past command with its context and decision, kept in a card | `examples` | sample, case | - |
+| fact | A deterministic observation about a unit that the judge receives with it, such as the zone of a path or an option no allowed request used before; a fact never decides on its own | `Fact` | signal, hint | - |
 | fallthrough | The hook returning no decision, so that Claude Code shows its normal ask | `fallthrough` | pass, skip, defer | - |
 | flag | A human report, made in `nod review`, that an automatic allow was wrong | `flag` | - | - |
 | hard rule | A deterministic check in Go that runs before cards and the judge and that nothing can override | `internal/hard`, `hard:` | fixed rule, static rule | - |
@@ -66,3 +67,4 @@
 | retention | How long events are kept before their monthly file is removed, set by `retention_days` and applied by `nod gc` and the SessionEnd hook | `retention_days`, `RemoveOldEvents` | expiry, TTL, purge | - |
 | unit | The smallest part of one tool call that nod judges, such as one simple command | `Unit` | - | - |
 | user context | The recent text typed by the human, excluding tool results, that the judge receives | `user_context` | - | - |
+| zone | The class of location a path points to: scratch, project, home, sensitive, system or unknown | `Zone` | area, region | - |
