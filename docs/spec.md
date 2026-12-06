@@ -278,16 +278,16 @@ When a request with the same hash arrives again in the same session, the old pen
 | Path | Condition | Outcome |
 |---|---|---|
 | PostToolUse / PostToolUseFailure | A pending with the same hash exists in the same session | `user_allowed` (source: `post_tool_use`) |
-| Transcript matching at Stop | For each remaining pending, find a tool_use with the same `tool_name` + `tool_input` in the transcript and read its tool_result | Normal tool_result → `user_allowed` / denial marker → `user_denied` (reason text stored if present) / not found → below |
+| Transcript matching at Stop | For each remaining pending, find a tool_use with the same `tool_name` + `tool_input` in the transcript (a subagent's own transcript for a pending with `agent_id`) and read its tool_result | Normal tool_result → `user_allowed` / denial marker → `user_denied` (reason text stored if present) / not found → below |
 | Not found at Stop | No `agent_id` (main conversation) | Closed as `unknown` |
-| 〃 | With `agent_id` (subagent) | Left pending (it may still be running) |
+| 〃 | With `agent_id` (subagent), including when its transcript does not exist yet | Left pending (it may still be running) |
 | SessionEnd and later hook runs | Pending older than 24 hours | Discarded as `unknown` |
 
 - A denial is settled only when the transcript holds evidence of it (P7). When the user edits the command in the prompt and runs it, for example, the outcome is `unknown` and is not used for learning.
 - Pending from the main conversation is always closed at Stop so that an old pending never matches a later, unrelated run by mistake.
 - A `user_denied` **with reason text** is appended right away as a `decision: ask` example to the card of the attributed key (§7.3), if that card exists (a tightening change, so automatic; P4). Denials without reason text (Esc and so on) are only recorded and feed learning (§9.1).
 - A denial ends the turn without a Stop. Its pending is settled by the transcript matching at the next Stop of the session; if the session ends first, it is discarded after 24 hours (V5 in §12).
-- The hook receives the main conversation's `transcript_path` even for calls inside a subagent, while the subagent's own tool_use and tool_result are written to a separate transcript (V4 in §12). Calls inside a subagent are therefore settled only by PostToolUse, and `unknown` is acceptable for the rest.
+- The hook receives the main conversation's `transcript_path` even for calls inside a subagent, while the subagent's own tool_use and tool_result are written to a separate transcript (V4 in §12). For a pending with `agent_id`, Stop reads `<transcript_path without .jsonl>/subagents/agent-<agent_id>.jsonl`; an `agent_id` with characters other than letters, digits, `-` and `_` is never used in a path, and its pending waits for PostToolUse or the 24-hour discard.
 
 ### 7.3 Which keys an outcome is attributed to
 

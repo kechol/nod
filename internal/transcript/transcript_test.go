@@ -249,3 +249,20 @@ func TestFindCallLineMentioningToolResult(t *testing.T) {
 		t.Fatalf("got %v, want the latest call's answer", a)
 	}
 }
+
+func TestSubagentPath(t *testing.T) {
+	cases := []struct{ parent, agent, want string }{
+		{"/p/proj/s1.jsonl", "a1b2", "/p/proj/s1/subagents/agent-a1b2.jsonl"},
+		{"/p/proj/s1.jsonl", "agent_x-9", "/p/proj/s1/subagents/agent-agent_x-9.jsonl"},
+		{"/p/proj/s1.jsonl", "../x", ""},
+		{"/p/proj/s1.jsonl", "a/b", ""},
+		{"/p/proj/s1.jsonl", "", ""},
+		{"/p/proj/s1.txt", "a1", ""},
+		{"", "a1", ""},
+	}
+	for _, c := range cases {
+		if got := SubagentPath(c.parent, c.agent); got != c.want {
+			t.Errorf("SubagentPath(%q, %q) = %q, want %q", c.parent, c.agent, got, c.want)
+		}
+	}
+}

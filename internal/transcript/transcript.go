@@ -312,3 +312,20 @@ func denialReason(text string) string {
 	}
 	return ""
 }
+
+// SubagentPath returns the transcript of the subagent agentID in the session
+// whose transcript is parent: subagents/agent-<agentID>.jsonl in the
+// directory named after the session file (V4 in spec §12). It returns "" when
+// parent is not a .jsonl file or agentID could step out of that directory.
+func SubagentPath(parent, agentID string) string {
+	dir, ok := strings.CutSuffix(parent, ".jsonl")
+	if !ok || dir == "" || agentID == "" {
+		return ""
+	}
+	for _, r := range agentID {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_') {
+			return ""
+		}
+	}
+	return dir + "/subagents/agent-" + agentID + ".jsonl"
+}

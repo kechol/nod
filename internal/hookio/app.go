@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"strings"
 	"time"
 
@@ -177,10 +178,11 @@ func (a *App) PostToolUse(ctx context.Context, in *PostToolUse) error {
 
 // Stop settles the session's remaining pending from the transcript (spec
 // §7.2): a normal tool_result is user_allowed, a rejection user_denied with
-// its reason text. A pending the transcript does not settle is closed as
-// unknown when it came from the main conversation, so that it can never match
-// a later, unrelated run; one from a subagent is kept, since the subagent may
-// still be running and may write elsewhere.
+// its reason text. A subagent's pending is looked up in the subagent's own
+// transcript. A pending the transcript does not settle is closed as unknown
+// when it came from the main conversation, so that it can never match a
+// later, unrelated run; one from a subagent is kept, since the subagent may
+// still be running.
 func (a *App) Stop(ctx context.Context, in *Stop) error {
 	now := a.Now()
 	a.expire(now)
@@ -191,9 +193,17 @@ func (a *App) Stop(ctx context.Context, in *Stop) error {
 	var errs []error
 	for _, e := range entries {
 		p := e.Pending
-		answer, reason, err := transcript.Find(in.TranscriptPath, p.ToolName, p.ToolInput, func(b []byte) ([]byte, error) {
+		path := in.TranscriptPath
+		if p.AgentID != nil {
+			path = transcript.SubagentPath(path, *p.AgentID)
+		}
+		answer, reason, err := transcript.Find(path, p.ToolName, p.ToolInput, func(b []byte) ([]byte, error) {
 			return store.CanonicalJSON(json.RawMessage(b))
 		})
+		// A subagent may not have written its transcript yet.
+		if err != nil && p.AgentID != nil && (path == "" || errors.Is(err, fs.ErrNotExist)) {
+			err = nil
+		}
 		if err != nil {
 			errs = append(errs, fmt.Errorf("read transcript: %w", err))
 			answer = transcript.NotFound

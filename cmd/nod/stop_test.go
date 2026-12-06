@@ -81,6 +81,51 @@ func requestIDFor(t *testing.T, dataDir, command string) string {
 	return ""
 }
 
+func TestStopSettlesSubagentsFromTheirTranscripts(t *testing.T) {
+	dataDir := isolateHome(t)
+	// The main transcript holds go vet too, but a subagent's call is looked
+	// up only in that subagent's transcript.
+	tr := transcriptFile(t, toolUse("m1", "go vet"), toolResult("m1", "ok", false))
+	sub := filepath.Join(strings.TrimSuffix(tr, ".jsonl"), "subagents", "agent-a1.jsonl")
+	if err := os.MkdirAll(filepath.Dir(sub), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	lines := []string{
+		toolUse("u1", "go test ./..."), toolResult("u1", "ok", false),
+		toolUse("u2", "git push origin feat"), toolResult("u2", rejected+" To tell you how to proceed, the user said:\nNot from a subagent", true),
+	}
+	if err := os.WriteFile(sub, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range [][2]string{{"go test ./...", "a1"}, {"git push origin feat", "a1"}, {"go vet", "a1"}, {"go build", "a2"}, {"make lint", "../a1"}} {
+		runHookOK(t, hookEvent(t, "PermissionRequest", "s1", tr, c[0], c[1]))
+	}
+	runHookOK(t, hookEvent(t, "Stop", "s1", tr, "", ""))
+
+	for cmd, w := range map[string][2]string{"go test ./...": {"user_allowed", "transcript"}, "git push origin feat": {"user_denied", "transcript"}} {
+		o := outcomeFor(t, dataDir, requestIDFor(t, dataDir, cmd))
+		if o == nil || o["outcome"] != w[0] || o["source"] != w[1] {
+			t.Errorf("%s: outcome = %#v, want %v", cmd, o, w)
+		}
+	}
+	if o := outcomeFor(t, dataDir, requestIDFor(t, dataDir, "git push origin feat")); o["deny_reason"] != "Not from a subagent" {
+		t.Errorf("deny_reason = %#v", o["deny_reason"])
+	}
+	// Not in a1's transcript, no transcript for a2, an agent ID that is not a
+	// file name: all kept, and none is an error.
+	for _, cmd := range []string{"go vet", "go build", "make lint"} {
+		if o := outcomeFor(t, dataDir, requestIDFor(t, dataDir, cmd)); o != nil {
+			t.Errorf("%s: settled as %#v", cmd, o)
+		}
+	}
+	if n := len(pendingFiles(t, dataDir)); n != 3 {
+		t.Fatalf("%d pending files left, want 3", n)
+	}
+	if lines := errorLines(t, dataDir); len(lines) != 0 {
+		t.Fatalf("errors.log = %q", lines)
+	}
+}
+
 func TestStopSettlesFromTheTranscript(t *testing.T) {
 	dataDir := isolateHome(t)
 	writeCard(t, dataDir, "git-push", cardGitPush)
