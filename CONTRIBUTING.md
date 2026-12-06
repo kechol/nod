@@ -7,7 +7,7 @@ messages in [AGENTS.md](AGENTS.md); they apply to people as well as coding agent
 ## Requirements
 
 - Go, at the version in `go.mod`.
-- `staticcheck` (`go install honnef.co/go/tools/cmd/staticcheck@latest`).
+- `staticcheck` (`go install honnef.co/go/tools/cmd/staticcheck@2026.2.2`).
 - macOS or Linux. nod uses `flock` and is not built for Windows.
 
 ## Build and check
