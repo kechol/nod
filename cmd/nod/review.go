@@ -102,7 +102,7 @@ func runReview(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 1
 	}
 	if err := s.ReviewAllows(evs); err != nil {
-		fmt.Fprintf(stderr, "nod: %v\n", err)
+		fmt.Fprintf(stderr, "nod: %s\n", printable(err.Error()))
 		return 1
 	}
 	if !*noLearn {
@@ -120,7 +120,7 @@ func runReview(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	sum, err := s.Run(props)
 	if err != nil {
-		fmt.Fprintf(stderr, "nod: %v\n", err)
+		fmt.Fprintf(stderr, "nod: %s\n", printable(err.Error()))
 		return 1
 	}
 	fmt.Fprintf(stdout, "Approved %d, edited %d, kept %d, rejected %d.\n", sum.Approved, sum.Edited, sum.Skipped, sum.Rejected)
