@@ -126,7 +126,7 @@ Information each unit carries:
 type Unit struct {
     Key        string   // "git push"
     Argv       []string // arguments as literals; words containing expansions keep their original spelling
-    Dynamic    bool     // arguments contain variable expansion, command substitution or globs (including a ^ that starts a word or a path component, a negated glob in zsh with extendedglob)
+    Dynamic    bool     // arguments contain variable expansion, command substitution or globs (including an unquoted ^, a negated glob in zsh with extendedglob)
     StdinPipe  bool     // downstream of a pipe
     Redirects  []Redir  // {Op, Target, Dynamic}
     Env        []string // variable names of prefix assignments
@@ -207,7 +207,7 @@ Built-in (all ask):
 |---|---|
 | `privilege` | `sudo` `doas` `su` |
 | `pipe-to-shell` | Downstream of a pipe there is `sh` `bash` `zsh` `fish`, or an interpreter without a script argument |
-| `dynamic-exec` | `eval`, `source` / `.`. A shell (`sh` `bash` `zsh` `fish` `dash` `ksh`) given a `-c` script nod did not re-parse (non-literal, run through `xargs` / `find -exec`, or a shell other than `bash` / `sh`), a non-literal script file, a startup file (`--rcfile`, `--init-file`), or a here-document or here-string. zsh's `print -P` given `$` or a backquote (with the `promptsubst` option, prompt expansion runs `$(...)` even inside single quotes) |
+| `dynamic-exec` | `eval`, `source` / `.`. A shell (`sh` `bash` `zsh` `fish` `dash` `ksh`) given a `-c` script nod did not re-parse (non-literal, run through `xargs` / `find -exec`, or a shell other than `bash` / `sh`), a non-literal script file, a startup file (`--rcfile`, `--init-file`), or a here-document or here-string. zsh's `print -P` given `$`, a backquote or a dynamic argument (with the `promptsubst` option, prompt expansion runs `$(...)` even inside single quotes or in the file names a glob expands to) |
 | `sensitive-path` | An argument or redirection target points to `~/.ssh` `~/.aws` `~/.gnupg` `~/.config/gcloud` `~/.netrc` `~/.claude` `.env*`, or the nod data directory |
 | `write-outside` | A write redirection targets outside the project root (the git root, or cwd if none; a root that is `/`, the home directory or above it counts as none, D-085), or is dynamic. Exceptions: `/dev/null` `/dev/stdout` `/dev/stderr`, fd duplication (`2>&1`), and paths under `/tmp` and `$TMPDIR` |
 | `rm-outside` | The target of a recursive `rm` is outside the project root, `/`, `~`, or dynamic |

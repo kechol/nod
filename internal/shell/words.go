@@ -80,12 +80,11 @@ func wordShape(word *syntax.Word) string {
 	return b.String()
 }
 
-// hasPattern reports whether shape holds a glob or a brace expansion. A ^
-// that starts the word or a path component is a negated glob in zsh with
-// extendedglob, an option shell snapshots often set: ^keep matches every
-// file but keep.
+// hasPattern reports whether shape holds a glob or a brace expansion. An
+// unquoted ^ is a negated glob in zsh with extendedglob, an option shell
+// snapshots often set: ^keep matches every file but keep.
 func hasPattern(shape string) bool {
-	if strings.ContainsAny(shape, "*?") || strings.HasPrefix(shape, "^") || strings.Contains(shape, "/^") {
+	if strings.ContainsAny(shape, "*?^") {
 		return true
 	}
 	if i := strings.IndexByte(shape, '['); i >= 0 && strings.IndexByte(shape[i+1:], ']') >= 0 {

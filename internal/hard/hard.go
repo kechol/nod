@@ -226,8 +226,7 @@ func shellScript(u shell.Unit) (hasC, dynamicScript bool) {
 }
 
 func isDynamicSpelling(a string) bool {
-	return strings.ContainsAny(a, "$`*?[{") || strings.HasPrefix(a, "<(") || strings.HasPrefix(a, ">(") ||
-		strings.HasPrefix(a, "^") || strings.Contains(a, "/^")
+	return strings.ContainsAny(a, "$`*?[{^") || strings.HasPrefix(a, "<(") || strings.HasPrefix(a, ">(")
 }
 
 func dynamicExec(u shell.Unit, _ Env) (string, bool) {
@@ -235,8 +234,15 @@ func dynamicExec(u shell.Unit, _ Env) (string, bool) {
 	switch n {
 	case "eval", "source", ".":
 		return n, true
-	case "print":
-		if zshPromptCode(u.Argv[1:]) {
+	case "print", "builtin":
+		args := u.Argv[1:]
+		if n == "builtin" {
+			if len(args) == 0 || args[0] != "print" {
+				break
+			}
+			args = args[1:]
+		}
+		if zshPromptCode(args, u.Dynamic) {
 			return "print -P with an expansion", true
 		}
 	}
@@ -262,19 +268,26 @@ func dynamicExec(u shell.Unit, _ Env) (string, bool) {
 	return "", false
 }
 
-// zshPromptCode reports zsh's print -P given a $ or a backquote: with the
-// promptsubst option, which shell snapshots often set, the prompt expansion
-// of -P runs $(...) and backquotes even inside single quotes.
-func zshPromptCode(args []string) bool {
+// zshPromptCode reports zsh's print -P given a $, a backquote or a dynamic
+// argument: with the promptsubst option, which shell snapshots often set,
+// the prompt expansion of -P runs $(...) and backquotes even inside single
+// quotes or in the names a glob expands to. -P counts anywhere before --,
+// since options such as -u and -C take the next word as their value.
+func zshPromptCode(args []string, dynamic bool) bool {
 	prompt := false
 	for _, a := range args {
-		if a == "--" || a == "-" || !strings.HasPrefix(a, "-") || strings.HasPrefix(a, "--") {
+		if a == "--" {
 			break
 		}
-		prompt = prompt || strings.Contains(a, "P")
+		if strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.Contains(a, "P") {
+			prompt = true
+		}
 	}
 	if !prompt {
 		return false
+	}
+	if dynamic {
+		return true
 	}
 	for _, a := range args {
 		if strings.ContainsAny(a, "$`") {
@@ -358,7 +371,7 @@ func dynamicSensitive(a string) bool {
 	}
 	for _, comp := range strings.Split(a, "/") {
 		comp = strings.Trim(comp, `"'`)
-		if strings.HasPrefix(comp, ".") && strings.ContainsAny(comp, "*?[{$`") {
+		if strings.HasPrefix(comp, ".") && strings.ContainsAny(comp, "*?[{^$`") {
 			return true
 		}
 	}

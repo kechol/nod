@@ -79,7 +79,7 @@ var parseCases = []struct {
 	{"glob star", `ls *.go`, "ls[ls *.go] dyn"},
 	{"zsh negated glob", `rm ^keep`, "rm[rm ^keep] dyn"},
 	{"zsh negated glob in a path", `rm build/^keep`, "rm[rm build/^keep] dyn"},
-	{"caret inside a word", `git show HEAD^`, "git show[git show HEAD^]"},
+	{"zsh negated glob inside a word", `git show HEAD^`, "git show[git show HEAD^] dyn"},
 	{"quoted caret", `grep '^x' f`, "grep[grep ^x f]"},
 	{"escaped caret", `grep \^x f`, "grep[grep ^x f]"},
 	{"glob question", `ls file?.txt`, "ls[ls file?.txt] dyn"},
