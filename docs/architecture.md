@@ -124,6 +124,9 @@ Hooks run as separate processes, several at once. The data layout is in spec §8
 ## Tests
 
 - `internal/shell` and `internal/hard` have table-driven tests; judging safety is decided there.
+- `internal/hookio/adversarial_test.go` gives every key a card that allows anything and checks the reason a corpus of
+  commands written to slip past a permission check gets before the judge; a case that only the judge stops names
+  the task expected to stop it earlier.
 - The judge and learning prompts are fixed by golden files in `internal/judge/testdata` and
   `internal/learn/testdata`.
 - `internal/backend` tests the API caller against a local HTTP server and the `claude` caller against a fake
