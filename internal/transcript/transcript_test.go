@@ -266,3 +266,46 @@ func TestSubagentPath(t *testing.T) {
 		}
 	}
 }
+
+// Who rejected decides the answer: only the user's rejection is a denial, a
+// rejection by Claude Code's own rules or classifier is no answer at all, and
+// without toolDenialKind only a result that starts with the rejection text
+// is a denial.
+func TestFindReadsWhoRejected(t *testing.T) {
+	const rejection = "The user doesn't want to proceed with this tool use. The tool use was rejected. To tell you how to proceed, the user said:\nnot now"
+	result := func(kind, content string, isError bool) string {
+		m := map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": []any{
+			map[string]any{"type": "tool_result", "tool_use_id": "a", "is_error": isError, "content": content},
+		}}}
+		if kind != "" {
+			m["toolDenialKind"] = kind
+		}
+		b, _ := json.Marshal(m)
+		return string(b)
+	}
+	cases := []struct {
+		name, line string
+		want       Answer
+		reason     string
+	}{
+		{"user rejected", result("user-rejected", rejection, true), Denied, "not now"},
+		{"classifier rejected", result("automode-blocked", "Permission for this action was denied by the classifier.", true), NotFound, ""},
+		{"rule rejected with the rejection text", result("permission-rule", rejection, true), NotFound, ""},
+		{"failed", result("", "exit 1", true), Allowed, ""},
+		{"old format rejection", result("", rejection, true), Denied, "not now"},
+		{"failed output quoting the rejection", result("", "FAIL: want \""+rejection+"\"", true), Allowed, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			p := filepath.Join(t.TempDir(), "t.jsonl")
+			call := `{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"a","name":"Bash","input":{"command":"ls"}}]}}`
+			if err := os.WriteFile(p, []byte(call+"\n"+c.line+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			a, reason, err := Find(p, "Bash", []byte(`{"command":"ls"}`), canon)
+			if err != nil || a != c.want || reason != c.reason {
+				t.Fatalf("got %v %q %v, want %v %q", a, reason, err, c.want, c.reason)
+			}
+		})
+	}
+}

@@ -26,7 +26,11 @@ type line struct {
 	IsMeta      bool   `json:"isMeta"`
 	IsSidechain bool   `json:"isSidechain"`
 	RowSource   string `json:"rowSource"`
-	Message     struct {
+	// ToolDenialKind says who rejected the tool call whose result the line
+	// carries: "user-rejected" for the user, other values for Claude Code's
+	// own rules and classifier (V3 in spec §12).
+	ToolDenialKind string `json:"toolDenialKind"`
+	Message        struct {
 		Role    string          `json:"role"`
 		Content json.RawMessage `json:"content"`
 	} `json:"message"`
@@ -179,12 +183,9 @@ const (
 	Denied
 )
 
-// denialMarkers are phrases of the tool_result Claude Code writes when the
-// user rejects a permission prompt.
-var denialMarkers = []string{
-	"doesn't want to proceed with this tool use",
-	"tool use was rejected",
-}
+// denialPrefix starts the tool_result Claude Code writes when the user
+// rejects a permission prompt.
+const denialPrefix = "the user doesn't want to proceed with this tool use"
 
 // reasonMarkers introduce the reason text the user typed with a denial.
 var reasonMarkers = []string{"the user said:\n", "the user said:"}
@@ -194,9 +195,11 @@ const reasonEnd = "\n\nNote: "
 
 // Find looks for the latest tool_use with toolName and an input equal to
 // toolInput (as canonical JSON) and reads its tool_result: a normal result is
-// Allowed, a rejection is Denied with the user's reason text when present,
-// and anything else — no such call, no result yet, a format nod does not
-// know — is NotFound.
+// Allowed, a rejection by the user is Denied with the user's reason text when
+// present, and anything else — no such call, no result yet, a rejection by
+// Claude Code's own rules or classifier, a format nod does not know — is
+// NotFound. The line's toolDenialKind says who rejected; without it, only an
+// error result that starts with Claude Code's rejection text is Denied.
 func Find(path, toolName string, toolInput []byte, canonical func([]byte) ([]byte, error)) (Answer, string, error) {
 	want, err := canonical(toolInput)
 	if err != nil {
@@ -233,11 +236,16 @@ func Find(path, toolName string, toolInput []byte, canonical func([]byte) ([]byt
 			if err != nil || !bytes.Equal(got, want) {
 				continue
 			}
-			if r, ok := findResult(results, b.ID); ok {
+			if r, kind, ok := findResult(results, b.ID); ok {
 				text := resultText(r.Content)
-				if r.IsError && isDenial(text) {
+				switch {
+				case kind == "user-rejected":
 					answer, reason = Denied, denialReason(text)
-				} else {
+				case kind != "":
+					// Rejected by Claude Code, not answered by the user.
+				case r.IsError && isDenial(text):
+					answer, reason = Denied, denialReason(text)
+				default:
 					answer = Allowed
 				}
 			}
@@ -254,8 +262,9 @@ func Find(path, toolName string, toolInput []byte, canonical func([]byte) ([]byt
 	return answer, reason, nil
 }
 
-// findResult returns the tool_result for id from user lines, latest first.
-func findResult(lines [][]byte, id string) (block, bool) {
+// findResult returns the tool_result for id from user lines, latest first,
+// with the toolDenialKind of its line.
+func findResult(lines [][]byte, id string) (block, string, bool) {
 	quotedID := []byte(strconv.Quote(id))
 	for _, raw := range lines {
 		if !bytes.Contains(raw, quotedID) {
@@ -268,11 +277,11 @@ func findResult(lines [][]byte, id string) (block, bool) {
 		bs, _ := blocks(l.Message.Content)
 		for i := len(bs) - 1; i >= 0; i-- {
 			if bs[i].Type == "tool_result" && bs[i].ToolUseID == id {
-				return bs[i], true
+				return bs[i], l.ToolDenialKind, true
 			}
 		}
 	}
-	return block{}, false
+	return block{}, "", false
 }
 
 func resultText(raw json.RawMessage) string {
@@ -290,13 +299,7 @@ func resultText(raw json.RawMessage) string {
 }
 
 func isDenial(text string) bool {
-	lower := strings.ToLower(text)
-	for _, m := range denialMarkers {
-		if strings.Contains(lower, m) {
-			return true
-		}
-	}
-	return false
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(text)), denialPrefix)
 }
 
 func denialReason(text string) string {
