@@ -191,7 +191,7 @@ var writerOptions = map[string][]string{
 var valueShorts = map[string]string{
 	"cp": "tS", "mv": "tS", "install": "tSmog",
 	"curl": "oHduAexXbcKTwFrmEUYyz", "wget": "OPoaeiUtTwQlADIXRT",
-	"tar": "CfTXb", "bsdtar": "CfTXb", "gtar": "CfTXb", "unzip": "dx",
+	"tar": "CfTXb", "bsdtar": "CfTXb", "gtar": "CfTXbLNgVH", "unzip": "dx",
 }
 
 // writerOption reports whether the argument a gives one of opts, read as
@@ -271,7 +271,11 @@ func writes(u shell.Unit) []string {
 		if len(dests) == 0 && len(operands) > 1 {
 			out = append(out, operands[len(operands)-1])
 		}
-	case "tar", "bsdtar", "gtar", "unzip":
+	case "tar", "bsdtar", "gtar":
+		// Where a cluster such as -xLC means -C for one tar and not for
+		// another, both readings count: the -C directory and the cwd.
+		out = append(out, ".")
+	case "unzip":
 		if len(dests) == 0 {
 			out = append(out, ".")
 		}
