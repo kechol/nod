@@ -75,6 +75,9 @@ func (w *walker) resolve(u Unit, dyn []bool, cwd string, forceDynamic bool) (str
 		switch name {
 		case "env", "timeout", "nice", "nohup", "time", "command", "exec":
 			next, err = stripWrapper(name, &u, dyn)
+		case "builtin":
+			// builtin runs the shell's own command of that name, or fails.
+			next = 1
 		case "noglob", "nocorrect", "-":
 			// zsh precommand modifiers; in bash a program by these names
 			// is looked for and normally not found.

@@ -161,7 +161,7 @@ Built-in table (initial):
 
 | Kind | Commands | Handling |
 |---|---|---|
-| Transparent wrappers | `env` `timeout` `nice` `nohup` `time` `command` `exec`, and zsh's `noglob` `nocorrect` `-` `repeat N` and `=cmd` (zsh runs the `cmd` that `PATH` gives; recorded as `=`) | Strip them, make the inner command a unit, and record them in `Via` |
+| Transparent wrappers | `env` `timeout` `nice` `nohup` `time` `command` `exec` `builtin`, and zsh's `noglob` `nocorrect` `-` `repeat N` and `=cmd` (zsh runs the `cmd` that `PATH` gives; recorded as `=`) | Strip them, make the inner command a unit, and record them in `Via` |
 | Wrappers that make arguments dynamic | `xargs` | Make the inner command a unit with `Dynamic=true` |
 | Shell recursion | `bash -c '...'` `sh -c` | Re-parse if the argument is literal. Otherwise a hard rule asks. `zsh -c` is not re-parsed (its grammar differs), so the hard rule `dynamic-exec` asks |
 | Pseudo-subcommands | `find ... -exec/-execdir/-ok/-delete` | The key becomes `find -exec` / `find -delete`. The command inside `-exec` also becomes a unit (`Dynamic=true`) |

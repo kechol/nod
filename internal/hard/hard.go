@@ -234,15 +234,8 @@ func dynamicExec(u shell.Unit, _ Env) (string, bool) {
 	switch n {
 	case "eval", "source", ".":
 		return n, true
-	case "print", "builtin":
-		args := u.Argv[1:]
-		if n == "builtin" {
-			if len(args) == 0 || args[0] != "print" {
-				break
-			}
-			args = args[1:]
-		}
-		if zshPromptCode(args, u.Dynamic) {
+	case "print":
+		if zshPromptCode(u.Argv[1:], u.Dynamic) {
 			return "print -P with an expansion", true
 		}
 	}

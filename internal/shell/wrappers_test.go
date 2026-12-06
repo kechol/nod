@@ -92,7 +92,7 @@ var wrapperCases = []struct{ name, cmd, want string }{
 	{"cd then semicolon is uncertain", "cd sub; ls", `cd[cd sub] ; ls[ls] cwd=""`},
 	{"cd then newline is uncertain", "cd /srv\nls", `cd[cd /srv] ; ls[ls] cwd=""`},
 	{"cd extra arguments", "cd a b && ls", `cd[cd a b] ; ls[ls] cwd=""`},
-	{"builtin cd", "builtin cd /x && ls", `builtin[builtin cd /x] ; ls[ls] cwd=""`},
+	{"builtin cd", "builtin cd /x && ls", `cd[cd /x] via=builtin ; ls[ls] cwd=""`},
 	{"cd dynamic", "cd $DIR && ls", `cd[cd $DIR] dyn ; ls[ls] cwd=""`},
 	{"cd home", "cd && ls", `cd[cd] ; ls[ls] cwd=""`},
 	{"cd tilde", "cd ~/src && ls", `cd[cd ~/src] ; ls[ls] cwd=""`},
