@@ -146,10 +146,13 @@ func pathWords(u shell.Unit) []pathWord {
 		if strings.HasPrefix(a, "-") {
 			if _, v, ok := strings.Cut(a, "="); ok {
 				addWord(v, dyn)
-			} else if i := strings.IndexAny(a, "/.~"); len(a) > 2 && a[1] != '-' && i > 1 {
-				// A value attached to short options, as in -o/tmp/out or
-				// -sSo./out: it starts where a path can start.
-				addWord(a[i:], dyn)
+			} else if len(a) > 2 && a[1] != '-' {
+				// A value attached to one short option (-o/tmp/out) or to
+				// the last of a cluster (-sSo./out); both readings count.
+				addWord(a[2:], dyn)
+				if i := strings.IndexAny(a, "/.~"); i > 2 {
+					addWord(a[i:], dyn)
+				}
 			}
 			continue
 		}
@@ -181,11 +184,20 @@ var writerOptions = map[string][]string{
 	"tar": {"-C", "--directory"}, "bsdtar": {"-C", "--directory"}, "gtar": {"-C", "--directory"}, "unzip": {"-d"},
 }
 
+// valueShorts are, per program, the short options that take a value: in a
+// cluster such as -fC, getopt gives the rest of the word to the first one.
+var valueShorts = map[string]string{
+	"cp": "tS", "mv": "tS", "install": "tSmogb",
+	"curl": "oHduAexXbcKTwFrmEUYyz", "wget": "OPoaeiUtTwQlADIXRT",
+	"tar": "CfTXbLNgVH", "bsdtar": "CfTXbLNgVH", "gtar": "CfTXbLNgVH", "unzip": "dx",
+}
+
 // writerOption reports whether the argument a gives one of opts, read as
 // getopt does: a long option or an unambiguous prefix of one (--target or
-// --target=dir), or a cluster of short options (-sSo out or -sSoout). The
+// --target=dir), or a cluster of short options (-sSo out or -sSoout) that
+// reaches the option before any other one in shorts that takes a value. The
 // value is in a itself, or in the next argument when takesNext is set.
-func writerOption(a string, opts []string) (value string, takesNext, matched bool) {
+func writerOption(a string, opts []string, shorts string) (value string, takesNext, matched bool) {
 	if strings.HasPrefix(a, "--") {
 		flag, v, hasValue := strings.Cut(a, "=")
 		if len(flag) < 4 {
@@ -210,6 +222,9 @@ func writerOption(a string, opts []string) (value string, takesNext, matched boo
 				return "", true, true
 			}
 		}
+		if strings.IndexByte(shorts, a[j]) >= 0 {
+			return "", false, false
+		}
 	}
 	return "", false, false
 }
@@ -230,7 +245,7 @@ func writes(u shell.Unit) []string {
 	args := u.Argv[min(1, len(u.Argv)):]
 	for i := 0; i < len(args); i++ {
 		a := args[i]
-		value, takesNext, matched := writerOption(a, opts)
+		value, takesNext, matched := writerOption(a, opts, valueShorts[n])
 		if takesNext && i+1 < len(args) {
 			value = args[i+1]
 			i++
