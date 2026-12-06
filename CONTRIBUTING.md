@@ -84,5 +84,5 @@ release, and updates the Homebrew cask in `kechol/homebrew-tap`. The version pri
 the tag.
 
 The job runs in the `release` environment, which admits only `v*` tags. It pushes the cask with a short-lived token
-from a GitHub App installed on `kechol/homebrew-tap` with contents write access: the App ID is the environment
-variable `HOMEBREW_TAP_APP_ID` and its private key the environment secret `HOMEBREW_TAP_APP_PRIVATE_KEY`.
+from a GitHub App installed on `kechol/homebrew-tap` with contents write access: the App's Client ID is the
+environment variable `HOMEBREW_TAP_APP_CLIENT_ID` and its private key the environment secret `HOMEBREW_TAP_APP_PRIVATE_KEY`.

@@ -26,7 +26,7 @@ jobs:
         id: tap-token
         uses: actions/create-github-app-token@v3.4.0
         with:
-          app-id: ${{ vars.HOMEBREW_TAP_APP_ID }}
+          client-id: ${{ vars.HOMEBREW_TAP_APP_CLIENT_ID }}
           private-key: ${{ secrets.HOMEBREW_TAP_APP_PRIVATE_KEY }}
           owner: kechol
           repositories: homebrew-tap
