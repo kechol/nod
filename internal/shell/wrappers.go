@@ -2,10 +2,28 @@ package shell
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"mvdan.cc/sh/v3/syntax"
 )
+
+// nameChars are the characters of a command name that zsh's =cmd expansion
+// looks up.
+const nameChars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.+-"
+
+// EqualsWord reports a word that zsh, with its default equals option,
+// replaces with the path PATH gives the name after =: =python3 becomes
+// /usr/bin/python3.
+func EqualsWord(w string) bool {
+	return len(w) > 1 && w[0] == '=' && strings.IndexByte(nameChars, w[1]) >= 0
+}
+
+// equalsName reports =name written with name characters only, the form of
+// a command name zsh looks up on PATH.
+func equalsName(w string) bool {
+	return EqualsWord(w) && strings.Trim(w[1:], nameChars) == ""
+}
 
 // maxShellDepth bounds nested `bash -c` re-parsing.
 const maxShellDepth = 4
@@ -41,6 +59,13 @@ var reparsedShells = map[string]bool{"bash": true, "sh": true}
 func (w *walker) resolve(u Unit, dyn []bool, cwd string, forceDynamic bool) (string, error) {
 	wrapped := false
 	for {
+		if equalsName(u.Argv[0]) {
+			// zsh runs =cmd as the path PATH gives cmd; bash looks for a
+			// program named =cmd, which fails. Either way cmd is judged.
+			u.Argv = append([]string{u.Argv[0][1:]}, u.Argv[1:]...)
+			dyn = append([]bool{false}, dyn[1:]...)
+			u.Via = append(append([]string(nil), u.Via...), "=")
+		}
 		if dyn[0] {
 			return "", unsupported("command name is not a literal")
 		}
@@ -50,6 +75,16 @@ func (w *walker) resolve(u Unit, dyn []bool, cwd string, forceDynamic bool) (str
 		switch name {
 		case "env", "timeout", "nice", "nohup", "time", "command", "exec":
 			next, err = stripWrapper(name, &u, dyn)
+		case "noglob", "nocorrect", "-":
+			// zsh precommand modifiers; in bash a program by these names
+			// is looked for and normally not found.
+			next = 1
+		case "repeat":
+			// zsh's short repeat N cmd runs cmd N times.
+			if len(u.Argv) < 3 || dyn[1] || !isNumber(u.Argv[1]) {
+				return "", unsupported("repeat count")
+			}
+			next = 2
 		case "xargs":
 			next, err = xargsCommand(u.Argv, dyn)
 			if next > 0 {
@@ -81,7 +116,7 @@ func (w *walker) resolve(u Unit, dyn []bool, cwd string, forceDynamic bool) (str
 	if err := checkNameArgs(u.Argv, dyn); err != nil {
 		return "", err
 	}
-	if forceDynamic {
+	if forceDynamic || slices.Contains(dyn, true) {
 		u.Dynamic = true
 	}
 	u.Key = w.keys.Key(u.Argv, dyn)

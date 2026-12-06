@@ -126,7 +126,7 @@ Information each unit carries:
 type Unit struct {
     Key        string   // "git push"
     Argv       []string // arguments as literals; words containing expansions keep their original spelling
-    Dynamic    bool     // arguments contain variable expansion, command substitution or globs (including an unquoted ^, a negated glob in zsh with extendedglob)
+    Dynamic    bool     // arguments contain variable expansion, command substitution or globs (including an unquoted ^, a negated glob in zsh with extendedglob, and an argument =name, which zsh replaces with the path of name)
     StdinPipe  bool     // downstream of a pipe
     Redirects  []Redir  // {Op, Target, Dynamic}
     Env        []string // variable names of prefix assignments
@@ -161,7 +161,7 @@ Built-in table (initial):
 
 | Kind | Commands | Handling |
 |---|---|---|
-| Transparent wrappers | `env` `timeout` `nice` `nohup` `time` `command` `exec` | Strip them, make the inner command a unit, and record them in `Via` |
+| Transparent wrappers | `env` `timeout` `nice` `nohup` `time` `command` `exec`, and zsh's `noglob` `nocorrect` `-` `repeat N` and `=cmd` (zsh runs the `cmd` that `PATH` gives; recorded as `=`) | Strip them, make the inner command a unit, and record them in `Via` |
 | Wrappers that make arguments dynamic | `xargs` | Make the inner command a unit with `Dynamic=true` |
 | Shell recursion | `bash -c '...'` `sh -c` | Re-parse if the argument is literal. Otherwise a hard rule asks. `zsh -c` is not re-parsed (its grammar differs), so the hard rule `dynamic-exec` asks |
 | Pseudo-subcommands | `find ... -exec/-execdir/-ok/-delete` | The key becomes `find -exec` / `find -delete`. The command inside `-exec` also becomes a unit (`Dynamic=true`) |

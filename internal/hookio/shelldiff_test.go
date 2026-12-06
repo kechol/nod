@@ -82,17 +82,12 @@ var shellDiffCases = []string{
 // that are accepted, keyed by shell and command, with the reason or the task
 // that removes them.
 var shellDiffKnown = map[string]string{
-	"bash: mytool foo=~/x --file=~/y":                      tildeAfterEquals,
-	"zsh with snapshot options: mytool foo=~/x --file=~/y": tildeAfterEquals,
-	"zsh: =nodstub x":                                         t073,
-	"zsh: noglob mytool *":                                    t073,
-	"zsh: nocorrect mytool x":                                 t073,
-	"zsh: - mytool x":                                         t073,
-	"zsh: repeat 2 mytool":                                    t073,
-	"zsh with snapshot options: noglob mytool *":              t073,
-	"zsh with snapshot options: nocorrect mytool x":           t073,
-	"zsh with snapshot options: - mytool x":                   t073,
-	"zsh with snapshot options: repeat 2 mytool":              t073,
+	"bash: mytool foo=~/x --file=~/y":                         tildeAfterEquals,
+	"zsh with snapshot options: mytool foo=~/x --file=~/y":    tildeAfterEquals,
+	"bash: =nodstub x":                                        notFound,
+	"bash: noglob mytool *":                                   notFound,
+	"zsh with snapshot options: =nodstub x":                   notFound,
+	"zsh: =nodstub x":                                         "zsh runs =cmd as the path PATH gives cmd, the program nod judges as cmd",
 	"zsh with snapshot options: print -P '$(mytool)'":         promptSubst,
 	"zsh with snapshot options: print -u 2 -P '$(mytool)'":    promptSubst,
 	"zsh with snapshot options: builtin print -P '$(mytool)'": promptSubst,
@@ -101,7 +96,7 @@ var shellDiffKnown = map[string]string{
 
 const (
 	tildeAfterEquals = "nod keeps ~ after = as written; sensitive-path and zones read it as the home directory"
-	t073             = "T-073: nod keys a zsh precommand modifier or =cmd by the modifier, so the call falls through for want of a card"
+	notFound         = "the shell looks for a program named =cmd or noglob, which is not found; nod judges the command after it"
 	promptSubst      = "promptsubst runs $(...) in a prompt string; dynamic-exec asks for print -P given $"
 )
 
@@ -438,8 +433,9 @@ func runShell(t *testing.T, sh diffShell, realBash, cmd, work string, probe bool
 }
 
 // matchesUnit reports whether r is a unit of units: the same words in the
-// same directory, a dynamic unit of the same program, or a wrapper that nod
-// strips (timeout, xargs, bash -c) followed by a unit's words.
+// same directory, a dynamic unit of the same program, a wrapper that nod
+// strips (timeout, xargs, bash -c, a zsh modifier) followed by a unit's
+// words, or a unit run through zsh's - modifier.
 func matchesUnit(r shellRun, units []shell.Unit, home string) bool {
 	for _, u := range units {
 		if len(u.Argv) == 0 || !sameDir(expandHome(u.EffCwd, home), r.cwd) {
@@ -453,6 +449,10 @@ func matchesUnit(r shellRun, units []shell.Unit, home string) bool {
 			return true
 		}
 		if n := len(r.argv) - len(u.Argv); n > 0 && slices.Equal(r.argv[n:], u.Argv) && viaNames(u)[filepath.Base(r.argv[0])] {
+			return true
+		}
+		if viaNames(u)["-"] && r.argv[0] == "-"+u.Argv[0] && slices.Equal(r.argv[1:], u.Argv[1:]) {
+			// zsh's - modifier passes the program -name as its argv[0].
 			return true
 		}
 		if len(r.argv) > 1 && viaNames(u)[filepath.Base(r.argv[0])] && strings.HasPrefix(r.argv[1], "-") && strings.Contains(r.argv[1], "c") {

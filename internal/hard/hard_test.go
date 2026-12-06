@@ -39,8 +39,9 @@ type ruleCases struct {
 
 var cases = []ruleCases{
 	{
-		rule:    RulePrivilege,
-		match:   []string{"sudo rm -rf /var/x", "doas pkg_add vim", "su - root", "/usr/bin/sudo ls", "timeout 5 sudo ls", "ls && sudo make install", "echo pw | sudo -S id"},
+		rule: RulePrivilege,
+		match: []string{"sudo rm -rf /var/x", "doas pkg_add vim", "su - root", "/usr/bin/sudo ls", "timeout 5 sudo ls", "ls && sudo make install", "echo pw | sudo -S id",
+			"noglob sudo ls", "=sudo ls", "- sudo ls", "repeat 2 sudo ls"},
 		noMatch: []string{"ls", "sudoku --solve", "echo sudo", "git commit -m sudo", "man sudo"},
 	},
 	{
@@ -87,7 +88,7 @@ var cases = []ruleCases{
 		rule: RuleRmOutside,
 		match: []string{"rm -rf /", "rm -rf ~", "rm -rf ~/", "rm -r /etc/x", "rm -rf ../other", "rm -rf $DIR", "rm -Rf /home/u/other",
 			"rm -fr build/*", "rm --recursive /opt/x", "rm -rf .", "ls | xargs rm -rf", "cd /tmp && rm -rf ../etc", "rm -rf -- /x",
-			"rm -rf ^keep", "rm -r build/^keep", "rm -rf a^b"},
+			"rm -rf ^keep", "rm -r build/^keep", "rm -rf a^b", "rm -rf =python3", "noglob rm -rf ~"},
 		noMatch: []string{"rm -rf build", "rm -r ./dist node_modules", "rm -f /etc/x", "rm file.txt", "rm -rf sub/../build",
 			"cd sub && rm -rf out", "rmdir /tmp/x", "echo rm -rf /", "rm -rf 'x^y'"},
 		cwdUnknown: []string{"rm -rf build"},

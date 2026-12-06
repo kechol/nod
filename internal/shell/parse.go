@@ -279,7 +279,7 @@ func (w *walker) call(c *syntax.CallExpr, sc scope) (string, error) {
 		w.emit(Unit{Env: env, Dynamic: dynamicAssign, Redirects: sc.redirs, Background: sc.background, StdinPipe: sc.stdinPipe, Via: sc.via, EffCwd: sc.cwd})
 		return sc.cwd, nil
 	}
-	if !staticWord(c.Args[0]) {
+	if !staticWord(c.Args[0]) && !equalsName(c.Args[0].Lit()) {
 		return "", unsupported("command name is not a literal")
 	}
 	u := Unit{Env: env, Redirects: sc.redirs, Background: sc.background, StdinPipe: sc.stdinPipe, Via: sc.via, EffCwd: sc.cwd}
@@ -291,7 +291,9 @@ func (w *walker) call(c *syntax.CallExpr, sc scope) (string, error) {
 		}
 		u.Argv = append(u.Argv, val)
 		dynamic = append(dynamic, dyn)
-		u.Dynamic = u.Dynamic || dyn
+		// An =name word is dynamic only where it stays an argument;
+		// resolve decides once wrappers and a leading =cmd are stripped.
+		u.Dynamic = u.Dynamic || dyn && !equalsName(val)
 	}
 	return w.resolve(u, dynamic, sc.cwd, false)
 }

@@ -226,7 +226,7 @@ func shellScript(u shell.Unit) (hasC, dynamicScript bool) {
 }
 
 func isDynamicSpelling(a string) bool {
-	return strings.ContainsAny(a, "$`*?[{^") || strings.HasPrefix(a, "<(") || strings.HasPrefix(a, ">(")
+	return strings.ContainsAny(a, "$`*?[{^") || strings.HasPrefix(a, "<(") || strings.HasPrefix(a, ">(") || shell.EqualsWord(a)
 }
 
 func dynamicExec(u shell.Unit, _ Env) (string, bool) {
