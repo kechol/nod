@@ -64,6 +64,12 @@ const (
 	// FactScript is a script the unit runs; Detail is where it comes from:
 	// tracked, changed, untracked, outside or unknown (D-084).
 	FactScript = "script"
+	// FactNewOption is an option that the key's earlier allowed units never
+	// used (D-086); Value is the option word up to any =.
+	FactNewOption = "new_option"
+	// FactNewEnv is the name of a prefix assignment that the key's earlier
+	// allowed units never used (D-086).
+	FactNewEnv = "new_env"
 )
 
 // Fact is a deterministic observation about the unit at index Unit of the

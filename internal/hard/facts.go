@@ -516,3 +516,84 @@ func (e Env) lookPath(name string) string {
 	}
 	return ""
 }
+
+// Unfamiliar gives the new_option and new_env facts of unit i (D-086): its
+// options and prefix assignment names that none of earlier, the units of the
+// same key the user allowed before, used. A short option cluster counts as
+// seen when each of its letters was seen alone or in a cluster. With no
+// earlier unit there is nothing to compare, so it gives none.
+func Unfamiliar(i int, u shell.Unit, earlier []shell.Unit) []store.Fact {
+	if len(earlier) == 0 {
+		return nil
+	}
+	seenWords, seenLetters, seenEnv := map[string]bool{}, map[byte]bool{}, map[string]bool{}
+	for _, e := range earlier {
+		for _, o := range optionWords(e) {
+			seenWords[o] = true
+			for _, c := range shortLetters(o) {
+				seenLetters[c] = true
+			}
+		}
+		for _, n := range e.Env {
+			seenEnv[n] = true
+		}
+	}
+	var facts []store.Fact
+	for _, o := range optionWords(u) {
+		if seenWords[o] {
+			continue
+		}
+		letters := shortLetters(o)
+		known := len(letters) > 0
+		for _, c := range letters {
+			known = known && seenLetters[c]
+		}
+		if !known {
+			facts = append(facts, store.Fact{Unit: i, Kind: store.FactNewOption, Value: o})
+		}
+	}
+	for _, n := range u.Env {
+		if !seenEnv[n] {
+			facts = append(facts, store.Fact{Unit: i, Kind: store.FactNewEnv, Value: n})
+		}
+	}
+	return facts
+}
+
+// optionWords returns the distinct options of u, each up to any =, before a
+// -- that ends them. A negative number is not an option.
+func optionWords(u shell.Unit) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, a := range u.Argv[1:] {
+		if a == "--" {
+			break
+		}
+		if len(a) < 2 || a[0] != '-' || isDigits(a[1:]) {
+			continue
+		}
+		o, _, _ := strings.Cut(a, "=")
+		if !seen[o] {
+			seen[o] = true
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
+// shortLetters returns the letters of a short option cluster such as -rf, up
+// to the first character that is not a letter, or nil for a long option.
+func shortLetters(o string) []byte {
+	if strings.HasPrefix(o, "--") {
+		return nil
+	}
+	var out []byte
+	for i := 1; i < len(o); i++ {
+		c := o[i]
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z') {
+			break
+		}
+		out = append(out, c)
+	}
+	return out
+}

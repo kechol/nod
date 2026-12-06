@@ -2,6 +2,9 @@ package store
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
+	"sort"
 )
 
 // Events is the decoded event log.
@@ -20,46 +23,87 @@ type Events struct {
 // is unknown, are counted in Skipped instead of failing the whole read.
 func (d *Dir) LoadEvents() (*Events, error) {
 	evs := &Events{Outcomes: map[string]*Outcome{}}
-	err := d.EachEventLine(func(line []byte) error {
-		var head struct {
-			Type string `json:"type"`
-		}
-		if err := json.Unmarshal(line, &head); err != nil {
-			evs.Skipped++
-			return nil
-		}
-		switch head.Type {
-		case TypeRequest:
-			var r Request
-			if err := json.Unmarshal(line, &r); err != nil || r.ID == "" {
-				evs.Skipped++
-				return nil
-			}
-			evs.Requests = append(evs.Requests, &r)
-		case TypeOutcome:
-			var o Outcome
-			if err := json.Unmarshal(line, &o); err != nil || o.RequestID == "" {
-				evs.Skipped++
-				return nil
-			}
-			evs.Outcomes[o.RequestID] = &o
-			evs.OutcomeList = append(evs.OutcomeList, &o)
-		case TypeFlag:
-			var f Flag
-			if err := json.Unmarshal(line, &f); err != nil || f.RequestID == "" {
-				evs.Skipped++
-				return nil
-			}
-			evs.Flags = append(evs.Flags, &f)
-		default:
-			evs.Skipped++
-		}
-		return nil
-	})
-	if err != nil {
+	if err := d.EachEventLine(evs.add); err != nil {
 		return nil, err
 	}
 	return evs, nil
+}
+
+// RecentEvents reads the newest monthly event files whose sizes add up to at
+// most budget bytes, or the last budget bytes of the newest file when it
+// alone is larger (D-086). The first line of such a tail is dropped, since it
+// may be cut.
+func (d *Dir) RecentEvents(budget int64) (*Events, error) {
+	evs := &Events{Outcomes: map[string]*Outcome{}}
+	files, err := filepath.Glob(d.Path(eventsDir, "*.jsonl"))
+	if err != nil {
+		return nil, err
+	}
+	sort.Sort(sort.Reverse(sort.StringSlice(files)))
+	var picked []string
+	var offset, total int64
+	for _, name := range files {
+		info, err := os.Stat(name)
+		if err != nil {
+			continue
+		}
+		if total+info.Size() > budget {
+			if len(picked) == 0 {
+				picked, offset = []string{name}, info.Size()-budget
+			}
+			break
+		}
+		picked = append(picked, name)
+		total += info.Size()
+	}
+	for i := len(picked) - 1; i >= 0; i-- {
+		var from int64
+		if i == 0 {
+			from = offset
+		}
+		if err := eachLineFrom(picked[i], from, evs.add); err != nil {
+			return nil, err
+		}
+	}
+	return evs, nil
+}
+
+// add decodes one event line into evs.
+func (evs *Events) add(line []byte) error {
+	var head struct {
+		Type string `json:"type"`
+	}
+	if err := json.Unmarshal(line, &head); err != nil {
+		evs.Skipped++
+		return nil
+	}
+	switch head.Type {
+	case TypeRequest:
+		var r Request
+		if err := json.Unmarshal(line, &r); err != nil || r.ID == "" {
+			evs.Skipped++
+			return nil
+		}
+		evs.Requests = append(evs.Requests, &r)
+	case TypeOutcome:
+		var o Outcome
+		if err := json.Unmarshal(line, &o); err != nil || o.RequestID == "" {
+			evs.Skipped++
+			return nil
+		}
+		evs.Outcomes[o.RequestID] = &o
+		evs.OutcomeList = append(evs.OutcomeList, &o)
+	case TypeFlag:
+		var f Flag
+		if err := json.Unmarshal(line, &f); err != nil || f.RequestID == "" {
+			evs.Skipped++
+			return nil
+		}
+		evs.Flags = append(evs.Flags, &f)
+	default:
+		evs.Skipped++
+	}
+	return nil
 }
 
 // Request returns the request with id, or nil.

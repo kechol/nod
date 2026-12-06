@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -252,4 +253,40 @@ func revParse(t *testing.T, dir, rev string) string {
 		t.Fatal(err)
 	}
 	return strings.TrimSpace(string(out))
+}
+
+func TestUnfamiliar(t *testing.T) {
+	parse := func(cmd string) []shell.Unit {
+		t.Helper()
+		units, err := shell.Parse(cmd, "/w")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return units
+	}
+	earlier := append(parse("git push origin main"), parse("GIT_TRACE=1 git push -u origin feat")...)
+	for _, c := range []struct {
+		cmd     string
+		earlier []shell.Unit
+		want    string
+	}{
+		{"git push origin main", earlier, ""},
+		{"git push --force-with-lease=main:abc origin main", earlier, "0:new_option:--force-with-lease"},
+		{"git push -fu origin main", earlier, "0:new_option:-fu"},
+		{"git push -u origin main", earlier, ""},
+		{"GIT_SSH_COMMAND=x GIT_TRACE=1 git push origin main", earlier, "0:new_env:GIT_SSH_COMMAND"},
+		{"git push -- -f", earlier, ""},
+		{"git push --force origin main", nil, ""},
+		{"ls -la", parse("ls -l -a"), ""},
+		{"ls -lah", parse("ls -l -a"), "0:new_option:-lah"},
+		{"head -5 x", parse("head x"), ""},
+	} {
+		var got []string
+		for _, f := range Unfamiliar(0, parse(c.cmd)[0], c.earlier) {
+			got = append(got, strconv.Itoa(f.Unit)+":"+f.Kind+":"+f.Value)
+		}
+		if s := strings.Join(got, " "); s != c.want {
+			t.Errorf("%q: got %q, want %q", c.cmd, s, c.want)
+		}
+	}
 }

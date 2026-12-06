@@ -71,8 +71,9 @@ stdin JSON ─▶ hookio.Run ─▶ App.PermissionRequest ─▶ hookVerdict ─
 
 1. `decide` runs steps 1 to 3 without side effects: the `plan` permission mode, normalization into units, hard rules, and a card
    lookup for every non-trivial unit. It ends with a reason code, or with `judge` and the units to judge.
-2. `addFacts` computes the facts of a Bash call with `hard.Facts` and gives each judged unit its own; the request
-   event records them. `callJudge` then makes the one model call for all units and keeps the answer, or its error, as
+2. `addFacts` computes the facts of a Bash call with `hard.Facts`, adds `hard.Unfamiliar` for each judged unit
+   against the units of its key in the card's allow examples and in recent user-allowed requests
+   (`store.Dir.RecentEvents`), and gives each judged unit its own; the request event records them. `callJudge` then makes the one model call for all units and keeps the answer, or its error, as
    a `JudgeRecord`.
 3. `settleJudge` turns the mode and the answer into a decision and reason: only `enforce` turns a judge allow into
    an allow.

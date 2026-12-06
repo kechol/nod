@@ -180,6 +180,16 @@ func (a *App) addFacts(v *verdict, in *PermissionRequest, proj Project) {
 		return
 	}
 	v.facts = hard.Facts(v.units, a.hardEnv(in, proj))
+	if len(v.judgedAt) > 0 {
+		earlier, err := a.earlierAllowed(in)
+		if err != nil {
+			v.errs = append(v.errs, err)
+		}
+		for j, i := range v.judgedAt {
+			u := v.units[i]
+			v.facts = append(v.facts, hard.Unfamiliar(i, u, slices.Concat(earlier[u.Key], a.exampleUnits(v.judged[j].Card, u.Key, in.Cwd)))...)
+		}
+	}
 	for j, i := range v.judgedAt {
 		for _, f := range v.facts {
 			if f.Unit == i {
@@ -187,6 +197,60 @@ func (a *App) addFacts(v *verdict, in *PermissionRequest, proj Project) {
 			}
 		}
 	}
+}
+
+// recentEventBudget bounds how much of the event log the judge path reads
+// for earlier allowed requests (D-086).
+const recentEventBudget = 8 << 20
+
+// earlierAllowed returns, by key, the units of recent requests the user
+// allowed and the judge had not (D-086).
+func (a *App) earlierAllowed(in *PermissionRequest) (map[string][]shell.Unit, error) {
+	evs, err := a.Dir.RecentEvents(recentEventBudget)
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[string]*store.Request, len(evs.Requests))
+	for _, r := range evs.Requests {
+		byID[r.ID] = r
+	}
+	out := map[string][]shell.Unit{}
+	for _, o := range evs.OutcomeList {
+		r := byID[o.RequestID]
+		if o.Outcome != store.OutcomeUserAllowed || r == nil || r.ToolName != in.ToolName || r.Judge != nil && r.Judge.Allowed {
+			continue
+		}
+		for _, u := range r.Units {
+			out[u.Key] = append(out[u.Key], u)
+		}
+	}
+	return out, nil
+}
+
+// exampleUnits returns the units of key in the allow examples the user gave
+// c, read as the hook reads a command. An example that no longer parses is
+// left out.
+func (a *App) exampleUnits(c *card.Card, key, cwd string) []shell.Unit {
+	if c == nil {
+		return nil
+	}
+	parser := &shell.Parser{Keys: a.Config.KeyTable(), CDPATHSet: a.CDPATHSet}
+	var out []shell.Unit
+	for _, e := range c.Examples {
+		if e.Decision != card.DecisionAllow || e.By != card.ByUser {
+			continue
+		}
+		units, err := parser.Parse(e.Cmd, cwd)
+		if err != nil {
+			continue
+		}
+		for _, u := range units {
+			if u.Key == key {
+				out = append(out, u)
+			}
+		}
+	}
+	return out
 }
 
 // callJudge makes the one judge call for all units of v (step 5) and records

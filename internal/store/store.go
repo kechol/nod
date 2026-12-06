@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -149,6 +150,12 @@ func (d *Dir) EachEventLine(fn func(line []byte) error) error {
 }
 
 func eachLine(name string, fn func([]byte) error) error {
+	return eachLineFrom(name, 0, fn)
+}
+
+// eachLineFrom is eachLine starting at byte offset; above zero, the line
+// the offset falls in is skipped.
+func eachLineFrom(name string, offset int64, fn func([]byte) error) error {
 	f, err := os.Open(name)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
@@ -157,8 +164,16 @@ func eachLine(name string, fn func([]byte) error) error {
 		return err
 	}
 	defer f.Close()
+	if offset > 0 {
+		if _, err := f.Seek(offset-1, io.SeekStart); err != nil {
+			return err
+		}
+	}
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
+	if offset > 0 && !sc.Scan() {
+		return sc.Err()
+	}
 	for sc.Scan() {
 		line := sc.Bytes()
 		if len(bytes.TrimSpace(line)) == 0 {

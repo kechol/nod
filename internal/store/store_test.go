@@ -302,3 +302,54 @@ func TestRemoveOldEvents(t *testing.T) {
 		t.Fatalf("days 0: %q %v", removed, err)
 	}
 }
+
+// TestRecentEvents checks that only the newest files within the budget are
+// read, and that a newest file larger than the budget is read from a whole
+// line within its tail.
+func TestRecentEvents(t *testing.T) {
+	d, err := Open(filepath.Join(t.TempDir(), "nod"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := func(id string) *Request {
+		return &Request{Type: TypeRequest, ID: id, ToolName: "Bash", ToolInput: json.RawMessage(`{"command":"` + strings.Repeat("x", 200) + `"}`)}
+	}
+	months := []time.Time{time.Date(2026, 10, 3, 0, 0, 0, 0, time.UTC), time.Date(2026, 11, 3, 0, 0, 0, 0, time.UTC), time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC)}
+	for i, m := range months {
+		for j := range 4 {
+			if err := d.AppendEvent(m, req(fmt.Sprintf("%d-%d", i, j))); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	info, err := os.Stat(d.Path("events", "2026-12.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := func(budget int64) string {
+		evs, err := d.RecentEvents(budget)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, r := range evs.Requests {
+			out = append(out, r.ID)
+		}
+		return strings.Join(out, " ") + " skipped=" + strconv.Itoa(evs.Skipped)
+	}
+	size := info.Size()
+	for _, c := range []struct {
+		budget int64
+		want   string
+	}{
+		{3 * size, "0-0 0-1 0-2 0-3 1-0 1-1 1-2 1-3 2-0 2-1 2-2 2-3 skipped=0"},
+		{2 * size, "1-0 1-1 1-2 1-3 2-0 2-1 2-2 2-3 skipped=0"},
+		{2*size - 1, "2-0 2-1 2-2 2-3 skipped=0"},
+		{size / 2, "2-2 2-3 skipped=0"},
+		{size/4 + 1, "2-3 skipped=0"},
+	} {
+		if got := ids(c.budget); got != c.want {
+			t.Errorf("budget %d of %d: got %q, want %q", c.budget, size, got, c.want)
+		}
+	}
+}
