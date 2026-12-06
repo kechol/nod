@@ -120,7 +120,7 @@ allow を広げる変更は、あなたが承認するまで反映されませ�
 |---|---|
 | `privilege` | `sudo`、`doas`、`su` |
 | `pipe-to-shell` | `sh`・`bash`・`zsh`・`fish`、またはスクリプトを渡さないインタプリタへのパイプ |
-| `dynamic-exec` | `eval`、`source`、`.`、中身が決まっていない `bash -c`、`bash` へのヒアドキュメント |
+| `dynamic-exec` | `eval`、`source`、`.`。シェル（`sh`・`bash`・`zsh`・`fish`・`dash`・`ksh`）に渡した、nod が読めない `-c` のスクリプト（中身が決まっていないもの、`bash` と `sh` 以外のシェルのものなど）、中身が決まっていないスクリプトのファイル、`--rcfile`・`--init-file`、ヒアドキュメントやヒアストリング |
 | `sensitive-path` | `~/.ssh`・`~/.aws`・`~/.gnupg`・`~/.config/gcloud`・`~/.netrc`・`~/.claude`・`.env*`・nod のデータのディレクトリに触れる引数やリダイレクト |
 | `write-outside` | プロジェクト（git のルート、なければ作業ディレクトリ）の外へ書くリダイレクト。`/dev/null`・`/tmp`・`$TMPDIR` は除く |
 | `rm-outside` | プロジェクトの外、`/`、`~`、または中身が決まっていないパスへの再帰的な `rm` |

@@ -142,7 +142,7 @@ catch:
 |---|---|
 | `privilege` | `sudo`, `doas`, `su` |
 | `pipe-to-shell` | Piping into `sh`, `bash`, `zsh`, `fish` or an interpreter without a script |
-| `dynamic-exec` | `eval`, `source`, `.`, a non-literal `bash -c`, a here-document into `bash` |
+| `dynamic-exec` | `eval`, `source`, `.`; a shell (`sh`, `bash`, `zsh`, `fish`, `dash`, `ksh`) given a `-c` script nod cannot read (such as a non-literal one, or one for a shell other than `bash` and `sh`), a non-literal script file, `--rcfile` or `--init-file`, or a here-document or here-string |
 | `sensitive-path` | Arguments or redirections touching `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config/gcloud`, `~/.netrc`, `~/.claude`, `.env*` or nod's data directory |
 | `write-outside` | A write redirection outside the project (the git root, or the directory) other than `/dev/null`, `/tmp` and `$TMPDIR` |
 | `rm-outside` | A recursive `rm` outside the project, of `/` or `~`, or of a dynamic path |
