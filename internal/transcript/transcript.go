@@ -67,9 +67,27 @@ func eachLineBackward(path string, fn func(b []byte) bool) error {
 	}
 	limit := max(fi.Size()-maxRead, 0)
 	pos := fi.Size()
-	// carry is the beginning of the data after pos that is not yet a whole
-	// line, because its start lies before pos.
-	var carry []byte
+	// tail holds, last piece first, the data after pos that is not yet a whole
+	// line because its start lies before pos. The pieces are joined once, when
+	// the line's start is found, so a line longer than a chunk is not copied
+	// and searched again for every chunk.
+	var tail [][]byte
+	line := func(head []byte) []byte {
+		if len(tail) == 0 {
+			return head
+		}
+		n := len(head)
+		for _, p := range tail {
+			n += len(p)
+		}
+		b := make([]byte, 0, n)
+		b = append(b, head...)
+		for i := len(tail) - 1; i >= 0; i-- {
+			b = append(b, tail[i]...)
+		}
+		tail = tail[:0]
+		return b
+	}
 	emit := func(b []byte) bool {
 		b = bytes.TrimSpace(b)
 		return len(b) > 0 && fn(b)
@@ -77,26 +95,33 @@ func eachLineBackward(path string, fn func(b []byte) bool) error {
 	for pos > limit {
 		n := min(int64(chunkSize), pos-limit)
 		pos -= n
-		buf := make([]byte, n, n+int64(len(carry)))
+		buf := make([]byte, n)
 		if _, err := f.ReadAt(buf, pos); err != nil && err != io.EOF {
 			return err
 		}
-		data := append(buf, carry...)
-		end := len(data)
+		end := len(buf)
 		for i := end - 1; i >= 0; i-- {
-			if data[i] != '\n' {
+			if buf[i] != '\n' {
 				continue
 			}
-			if emit(data[i+1 : end]) {
+			b := buf[i+1 : end]
+			if end == len(buf) {
+				b = line(b)
+			}
+			if emit(b) {
 				return nil
 			}
 			end = i
 		}
-		carry = data[:end]
+		if end == len(buf) {
+			tail = append(tail, buf)
+		} else if end > 0 {
+			tail = append(tail[:0], buf[:end])
+		}
 	}
 	// What is left starts the file, or is cut by maxRead and dropped.
 	if limit == 0 {
-		emit(carry)
+		emit(line(nil))
 	}
 	return nil
 }

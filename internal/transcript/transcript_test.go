@@ -309,3 +309,41 @@ func TestFindReadsWhoRejected(t *testing.T) {
 		})
 	}
 }
+
+func TestEachLineBackwardMatchesSplitting(t *testing.T) {
+	var lines []string
+	for i, n := range []int{0, 1, chunkSize - 1, chunkSize, chunkSize + 1, 10, 3*chunkSize + 5, 2, chunkSize - 2, 0, 4} {
+		lines = append(lines, fmt.Sprintf("%d:%s", i, strings.Repeat("x", n)))
+	}
+	content := strings.Join(lines, "\n") + "\n"
+	for _, c := range []string{content, "\n" + content, strings.TrimSuffix(content, "\n")} {
+		path := filepath.Join(t.TempDir(), "t.jsonl")
+		if err := os.WriteFile(path, []byte(c), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		if err := eachLineBackward(path, func(b []byte) bool { got = append(got, string(b)); return false }); err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != len(lines) {
+			t.Fatalf("%d lines, want %d", len(got), len(lines))
+		}
+		for i, g := range got {
+			if want := lines[len(lines)-1-i]; g != want {
+				t.Fatalf("line %d is %d bytes starting %q, want %d bytes starting %q", i, len(g), g[:min(len(g), 8)], len(want), want[:min(len(want), 8)])
+			}
+		}
+	}
+}
+
+func BenchmarkEachLineBackwardLongLine(b *testing.B) {
+	path := filepath.Join(b.TempDir(), "t.jsonl")
+	if err := os.WriteFile(path, []byte("first\n"+strings.Repeat("x", 7<<20)+"\n"), 0o600); err != nil {
+		b.Fatal(err)
+	}
+	for b.Loop() {
+		if err := eachLineBackward(path, func([]byte) bool { return false }); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
