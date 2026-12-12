@@ -119,6 +119,11 @@ func (w *walker) stmt(s *syntax.Stmt, sc scope) (string, error) {
 	if s.Background {
 		return sc.cwd, nil
 	}
+	// A negated statement succeeds when its command fails, so the statement
+	// after && runs when a cd in it did not move.
+	if s.Negated && cwd != sc.cwd {
+		return "", nil
+	}
 	return cwd, nil
 }
 
