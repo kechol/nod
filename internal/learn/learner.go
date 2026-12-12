@@ -123,7 +123,12 @@ func (l *Learner) propose(ctx context.Context, b Batch) error {
 		next.Examples = append(next.Examples, current.Examples...)
 	}
 	for _, e := range evidence {
-		next.AddExample(card.Example{Cmd: e.Cmd, Context: e.Context, Decision: e.Decision, Reason: e.Reason, By: e.By, At: e.At}, card.MaxExamples)
+		// A flag or a denial with a reason already added its example to the
+		// card when it happened.
+		ex := card.Example{Cmd: e.Cmd, Context: e.Context, Decision: e.Decision, Reason: e.Reason, By: e.By, At: e.At}
+		if !next.HasExample(ex) {
+			next.AddExample(ex, card.MaxExamples)
+		}
 	}
 	next.TrimExamples(card.MaxExamples)
 	p := &Proposal{Key: b.Key, Summary: strings.TrimSpace(out.Summary), Card: next, Evidence: evidence, Counts: countEvidence(evidence), Dropped: dropped, CreatedAt: l.now().Local().Format(card.DateFormat)}

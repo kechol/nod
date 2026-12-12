@@ -158,7 +158,7 @@ func (s *Session) apply(p *learn.Proposal, c card.Card) error {
 		next.Examples = append([]card.Example(nil), c.Examples...)
 		if current != nil {
 			for _, e := range current.Examples {
-				if !hasExample(next.Examples, e) {
+				if !next.HasExample(e) {
 					next.Examples = append(next.Examples, e)
 				}
 			}
@@ -170,15 +170,6 @@ func (s *Session) apply(p *learn.Proposal, c card.Card) error {
 		return err
 	}
 	return learn.RemoveProposal(s.Dir.Root, p.Key)
-}
-
-func hasExample(list []card.Example, e card.Example) bool {
-	for _, x := range list {
-		if x == e {
-			return true
-		}
-	}
-	return false
 }
 
 // edit lets the user change the proposed card. ok is false when the user

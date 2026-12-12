@@ -284,3 +284,27 @@ func TestSaveProposalKeepsAnotherKeysProposal(t *testing.T) {
 		t.Fatalf("the other key's proposal is %+v (%v)", p, err)
 	}
 }
+
+func TestLearnDoesNotRepeatAnExampleTheCardHas(t *testing.T) {
+	d := learnDir(t)
+	// The denial with a reason added its ask example to the card when it
+	// happened.
+	cur, _ := card.Parse([]byte("key: git push\nallow: [Push a branch]\nexamples:\n  - { cmd: git push --force origin feat, decision: ask, reason: no force pushes, by: user, at: 2026-11-29 }\n"))
+	if err := (&card.Store{Root: d.Root}).Update(cur.Key, func(*card.Card) (*card.Card, error) { return cur, nil }); err != nil {
+		t.Fatal(err)
+	}
+	writeEvents(t, d, pushRequests()...)
+	if _, err := newLearner(d, &recordingCaller{answer: proposeAnswer}).Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	p, _ := LoadProposal(d.Root, "git push")
+	n := 0
+	for _, e := range p.Card.Examples {
+		if e.Cmd == "git push --force origin feat" {
+			n++
+		}
+	}
+	if n != 1 || len(p.Card.Examples) != 2 {
+		t.Fatalf("examples = %+v", p.Card.Examples)
+	}
+}

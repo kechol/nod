@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -134,6 +135,11 @@ func (c *Card) Marshal() ([]byte, error) {
 func (c *Card) AddExample(e Example, limit int) {
 	c.Examples = append(c.Examples, e)
 	c.TrimExamples(limit)
+}
+
+// HasExample reports whether the card already holds an example equal to e.
+func (c *Card) HasExample(e Example) bool {
+	return slices.Contains(c.Examples, e)
 }
 
 // TrimExamples drops examples beyond limit as AddExample does.
