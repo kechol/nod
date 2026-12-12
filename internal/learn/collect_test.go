@@ -2,6 +2,7 @@ package learn
 
 import (
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
@@ -163,5 +164,19 @@ func TestCollectWithRealIDs(t *testing.T) {
 	b, _ := Collect(evs, last)
 	if len(b) != 1 || len(b[0].Examples) != 1 || b[0].Examples[0].Decision != "ask" {
 		t.Fatalf("%+v", b)
+	}
+}
+
+func BenchmarkCollect(b *testing.B) {
+	var reqs []*store.Request
+	var outs []*store.Outcome
+	for i := range 10000 {
+		id := fmt.Sprintf("R%05d", i)
+		reqs = append(reqs, bashReq(id, "go test ./...", "record", "go test"))
+		outs = append(outs, outcomeEv(fmt.Sprintf("E%05d", i), id, "user_allowed", ""))
+	}
+	evs := events(reqs, outs, nil)
+	for b.Loop() {
+		Collect(evs, "")
 	}
 }

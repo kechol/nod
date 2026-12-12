@@ -44,12 +44,18 @@ func Collect(evs *store.Events, position string) (batches []Batch, last string) 
 		ex Example
 		r  *store.Request
 	}
+	requests := make(map[string]*store.Request, len(evs.Requests))
+	for _, r := range evs.Requests {
+		if _, ok := requests[r.ID]; !ok {
+			requests[r.ID] = r
+		}
+	}
 	var items []item
 	for _, o := range evs.OutcomeList {
 		if o.ID <= position {
 			continue
 		}
-		r := evs.Request(o.RequestID)
+		r := requests[o.RequestID]
 		ex := Example{EventID: o.ID, RequestID: o.RequestID, By: card.ByUser, At: dateOf(o.TS)}
 		switch o.Outcome {
 		case store.OutcomeUserAllowed:
@@ -70,7 +76,7 @@ func Collect(evs *store.Events, position string) (batches []Batch, last string) 
 		if f.ID <= position {
 			continue
 		}
-		items = append(items, item{f.ID, Example{EventID: f.ID, RequestID: f.RequestID, Decision: card.DecisionAsk, Reason: f.Note, By: card.ByFlag, At: dateOf(f.TS)}, evs.Request(f.RequestID)})
+		items = append(items, item{f.ID, Example{EventID: f.ID, RequestID: f.RequestID, Decision: card.DecisionAsk, Reason: f.Note, By: card.ByFlag, At: dateOf(f.TS)}, requests[f.RequestID]})
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].id < items[j].id })
 

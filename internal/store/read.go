@@ -106,16 +106,6 @@ func (evs *Events) add(line []byte) error {
 	return nil
 }
 
-// Request returns the request with id, or nil.
-func (e *Events) Request(id string) *Request {
-	for _, r := range e.Requests {
-		if r.ID == id {
-			return r
-		}
-	}
-	return nil
-}
-
 // Keys returns the distinct unit keys of r in order.
 func (r *Request) Keys() []string {
 	var keys []string
