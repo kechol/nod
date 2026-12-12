@@ -36,3 +36,11 @@ jobs:
         env:
           NOD_BASH_DIFF: ${{ matrix.os == 'ubuntu-latest' && '1' || '' }}
           NOD_ZSH_DIFF: ${{ matrix.os == 'macos-latest' && '/bin/zsh' || '' }}
+
+  lockfile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/gh-actions-lock@verify/v0.5.1

@@ -24,7 +24,8 @@ gofmt -l internal cmd       # prints nothing when everything is formatted
 
 CI runs the same build, vet, staticcheck, govulncheck and race tests on Ubuntu and macOS for every push to `main` and
 every pull request (`.github/workflows/ci.yml`). It also runs the shell differential test (see Tests): with bash on
-Ubuntu and with `/bin/zsh` on macOS.
+Ubuntu and with `/bin/zsh` on macOS. A separate job checks that `.github/workflows/actions.lock` matches the
+workflows and that every pinned commit still verifies upstream; after changing a `uses:` line, run `gh actions-lock`.
 
 ## Tests
 
