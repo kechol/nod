@@ -15,6 +15,7 @@ commits are linked by IDs such as `T-012` and `D-003`.
 | `README.md` | Overview for users: what nod is, install, set-up and links to the other documents | yes |
 | `AGENTS.md` | Instructions for coding agents (`CLAUDE.md` only imports it with `@AGENTS.md`) | yes |
 | `CONTRIBUTING.md` | For developers: build, checks, tests, where to make common changes, releases | yes |
+| `SECURITY.md` | How to report a vulnerability privately, supported versions and what counts as a vulnerability | yes |
 | `docs/spec.md` | Design spec: hook interface, normalization, judging flow, data layout and safety. Read before changing behavior | yes |
 | `docs/architecture.md` | Internal architecture: packages, dependency direction, how a hook event and `nod review` move through the code | yes |
 | `docs/commands.md` | Command reference: every command, flag, output and exit status | yes |
