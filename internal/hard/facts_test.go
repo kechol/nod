@@ -167,6 +167,7 @@ func TestScriptProvenance(t *testing.T) {
 		{"node --require=./preload.js scripts/tracked.sh", "unknown"},
 		{"python3 -u scripts/tracked.sh", "unknown"},
 		{"python3 -- scripts/tracked.sh", "unknown"},
+		{"python3 -W ignore scripts/tracked.sh", "unknown"},
 	} {
 		var got []string
 		for _, f := range factsFor(t, c.cmd, proj, e) {

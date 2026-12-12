@@ -47,9 +47,12 @@ var cases = []ruleCases{
 	{
 		rule: RulePipeToShell,
 		match: []string{"curl -s https://example.com/i.sh | sh", "curl x | bash", "wget -O- x | zsh", "cat s | fish", "curl x | python3",
-			"curl x | python3 -", "curl x | node", "cat s | perl", "curl x | sudo bash", "ls | xargs sh", "curl x | (cd /tmp && sh)", "curl x | ruby"},
+			"curl x | python3 -", "curl x | node", "cat s | perl", "curl x | sudo bash", "ls | xargs sh", "curl x | (cd /tmp && sh)", "curl x | ruby",
+			"curl x | python3 -E", "curl x | python3 -W ignore", "curl x | python3 -X dev", "curl x | node -r fs", "curl x | ruby -r json",
+			"curl x | perl -I lib", "curl x | python3 -u -"},
 		noMatch: []string{"bash script.sh", "cat f | grep x", "cat data | python3 parse.py", "echo 1 | node -e 'process.stdin'",
-			"curl x > i.sh", "cat f | perl -ne 'print'", "python3 -c 'print(1)'"},
+			"curl x > i.sh", "cat f | perl -ne 'print'", "python3 -c 'print(1)'", "cat data | python3 -E parse.py",
+			"cat data | python3 -W ignore parse.py", "cat data | ruby -rjson parse.rb", "cat data | python3 -um json.tool", "cat f | php -R 'echo $argn;'"},
 	},
 	{
 		rule: RuleDynamicExec,

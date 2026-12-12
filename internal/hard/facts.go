@@ -346,6 +346,13 @@ func scriptOf(u shell.Unit) (script string, unsure, ok bool) {
 		return "", false, false
 	}
 	args := u.Argv[1:]
+	if !sh {
+		i, code, opts := interpreterProgram(n, args)
+		if code || i < 0 {
+			return "", false, false
+		}
+		return args[i], opts || u.Dynamic && isDynamicSpelling(args[i]), true
+	}
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {
@@ -356,9 +363,9 @@ func scriptOf(u shell.Unit) (script string, unsure, ok bool) {
 			return "", false, false
 		case a == "-" || a == "+":
 			return "", false, false
-		case !strings.HasPrefix(a, "-") && !(sh && strings.HasPrefix(a, "+")):
+		case !strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "+"):
 			return a, unsure || u.Dynamic && isDynamicSpelling(a), true
-		case sh && !strings.HasPrefix(a, "--"):
+		case !strings.HasPrefix(a, "--"):
 			// A cluster such as -ex or +o: c gives inline code and s reads
 			// the script from stdin; o takes the next word.
 			letters := a[1:]
@@ -370,37 +377,14 @@ func scriptOf(u shell.Unit) (script string, unsure, ok bool) {
 			}
 			// Each o takes one following word, wherever it stands.
 			i = min(i+strings.Count(letters, "o"), len(args))
-		case sh:
+		default:
 			unsure = true
 			if (a == "--rcfile" || a == "--init-file") && i+1 < len(args) {
-				i++
-			}
-		default:
-			if inlineCode(a) {
-				return "", false, false
-			}
-			unsure = true
-			switch a {
-			case "-r", "--require", "--import", "--loader", "--experimental-loader", "-I", "-M", "-X", "-W":
 				i++
 			}
 		}
 	}
 	return "", false, false
-}
-
-// inlineCode reports an interpreter option that gives the code to run on the
-// command line or names a module instead of a script, attached or not.
-func inlineCode(a string) bool {
-	for _, p := range []string{"--eval", "--print", "--run"} {
-		if a == p || strings.HasPrefix(a, p+"=") {
-			return true
-		}
-	}
-	if strings.HasPrefix(a, "--") {
-		return false
-	}
-	return strings.ContainsAny(a[1:2], "cemEp")
 }
 
 // provenance tells where the script p, given in cwd, comes from by asking

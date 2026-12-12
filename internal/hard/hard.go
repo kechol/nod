@@ -5,6 +5,7 @@ package hard
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/kechol/nod/internal/shell"
@@ -166,23 +167,85 @@ func isInterpreter(n string) bool {
 	return strings.HasPrefix(n, "python")
 }
 
-// hasScript reports whether an interpreter is given its program as an
-// argument (a file, inline code with -c/-e, or a module with -m), so that
-// stdin is data rather than the program.
-func hasScript(u shell.Unit) bool {
-	for _, a := range u.Argv[1:] {
-		switch a {
-		case "-c", "-e", "-m", "-E", "--eval", "-p", "--print", "-r", "--run":
-			return true
-		case "-":
-			return false
-		}
-		if strings.HasPrefix(a, "-") {
-			continue
-		}
-		return true
+// interpreterOpts lists an interpreter's options that give its program on the
+// command line (inline code, a module, or a file named by the option) and
+// those that take the next word as a value unless it is attached. An option
+// missing from the table is read as a flag.
+type interpreterOpts struct {
+	code, value         string
+	codeLong, valueLong []string
+}
+
+var interpreterOptions = map[string]interpreterOpts{
+	"python": {code: "cm", value: "WX", valueLong: []string{"--check-hash-based-pycs"}},
+	"node": {code: "ep", value: "rC", codeLong: []string{"--eval", "--print"},
+		valueLong: []string{"--require", "--import", "--loader", "--experimental-loader", "--conditions", "--input-type"}},
+	"bun":  {code: "ep", value: "r", codeLong: []string{"--eval", "--print"}, valueLong: []string{"--preload", "--require"}},
+	"ruby": {code: "e", value: "rICE", valueLong: []string{"--encoding", "--external-encoding", "--internal-encoding"}},
+	"perl": {code: "eE", value: "IMm"},
+	"php": {code: "rRBEfF", value: "cdz", codeLong: []string{"--run", "--file", "--process-begin", "--process-code", "--process-file", "--process-end"},
+		valueLong: []string{"--php-ini", "--define", "--zend-extension"}},
+	"lua":       {code: "e", value: "l"},
+	"osascript": {code: "e", value: "ls"},
+}
+
+// interpreterProgram reads the arguments of the interpreter n as it does and
+// returns the index in args of its script operand, or -1. code is set when an
+// option gives the program instead, and opts when an option came before the
+// program. With neither a script nor code, the program is read from stdin.
+func interpreterProgram(n string, args []string) (script int, code, opts bool) {
+	if strings.HasPrefix(n, "python") {
+		n = "python"
+	} else if n == "nodejs" {
+		n = "node"
 	}
-	return false
+	o := interpreterOptions[n]
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "-":
+			return -1, false, opts
+		case a == "--":
+			if i+1 < len(args) {
+				return i + 1, false, true
+			}
+			return -1, false, true
+		case strings.HasPrefix(a, "--"):
+			opts = true
+			long, _, attached := strings.Cut(a, "=")
+			if slices.Contains(o.codeLong, long) {
+				return -1, true, true
+			}
+			if !attached && slices.Contains(o.valueLong, long) {
+				i++
+			}
+		case strings.HasPrefix(a, "-"):
+			opts = true
+			// A cluster such as -ne or -uW: the first option that takes a
+			// value takes the rest of the word, or the next word.
+			for j := 1; j < len(a); j++ {
+				if strings.IndexByte(o.code, a[j]) >= 0 {
+					return -1, true, true
+				}
+				if strings.IndexByte(o.value, a[j]) >= 0 {
+					if j == len(a)-1 {
+						i++
+					}
+					break
+				}
+			}
+		default:
+			return i, false, opts
+		}
+	}
+	return -1, false, opts
+}
+
+// hasScript reports whether an interpreter is given its program as an
+// argument, so that stdin is data rather than the program.
+func hasScript(u shell.Unit) bool {
+	script, code, _ := interpreterProgram(name(u), u.Argv[1:])
+	return script >= 0 || code
 }
 
 func pipeToShell(u shell.Unit, _ Env) (string, bool) {
