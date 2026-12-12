@@ -255,16 +255,16 @@ func pipeToShell(u shell.Unit, _ Env) (string, bool) {
 	}
 	n, args := name(u), u.Argv[1:]
 	if n == "sudo" || n == "doas" {
-		// The program sudo runs is not a unit of its own. Options such as
-		// -u take a value, so the first shell or interpreter named is taken
-		// for the program.
-		n = ""
+		// The program sudo runs is not a unit of its own, and an option value
+		// such as `-u python3` can look like one, so every word after sudo is
+		// tried as the program.
 		for i, a := range args {
-			if b := filepath.Base(a); !strings.HasPrefix(a, "-") && (shellNames[b] || isInterpreter(b)) {
-				n, args = b, args[i+1:]
-				break
+			b := filepath.Base(a)
+			if !strings.HasPrefix(a, "-") && (shellNames[b] || isInterpreter(b) && !hasScript(b, args[i+1:])) {
+				return b, true
 			}
 		}
+		return "", false
 	}
 	if shellNames[n] {
 		return n, true
