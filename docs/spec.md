@@ -282,7 +282,7 @@ Claude Code has no hook that reports "how the user answered the prompt". nod set
 
 ### 7.1 pending
 
-Each fallthrough creates `pending/<session_id>/<hash>.json`.
+Each fallthrough creates `pending/<session_id>/<hash>.json`. The session directory is removed with its last pending, and SessionEnd removes any empty session directory.
 `hash = sha256(tool_name + "\n" + normalized JSON of tool_input)` (JSON with sorted keys).
 It holds the request event's ID, time, `agent_id`, tool name, units and the fallthrough reason, plus the command, the keys an outcome is attributed to (§7.3) and the latest user message, from which a denial with a reason builds its card example (§7.2).
 When a request with the same hash arrives again in the same session, the old pending is closed as `unknown` and replaced by the new one.

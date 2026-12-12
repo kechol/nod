@@ -233,6 +233,9 @@ func (a *App) SessionEnd(ctx context.Context, in *SessionEnd) error {
 	now := a.Now()
 	a.expire(now)
 	a.removeOldEvents(now)
+	if err := a.Dir.RemoveEmptyPendingDirs(); err != nil {
+		a.logError(err)
+	}
 	return nil
 }
 

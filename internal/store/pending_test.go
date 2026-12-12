@@ -97,9 +97,9 @@ func TestPutTakePending(t *testing.T) {
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatalf("pending still exists: %v", err)
 	}
-	entries, _ := os.ReadDir(d.Path("pending", "sess-1"))
-	if len(entries) != 0 {
-		t.Fatalf("leftover files: %v", entries)
+	// The session directory goes with its last pending.
+	if _, err := os.Stat(d.Path("pending", "sess-1")); !os.IsNotExist(err) {
+		t.Fatalf("session directory left behind: %v", err)
 	}
 	if got, err := d.TakePending("sess-1", hash); err != nil || got != nil {
 		t.Fatalf("second take = %v, %v", got, err)
@@ -147,5 +147,51 @@ func TestUnreadablePending(t *testing.T) {
 	got, err := d.TakePending("sess-1", hash)
 	if err != nil || got == nil || got.RequestID != "R2" {
 		t.Fatalf("the new pending was not stored: %+v, %v", got, err)
+	}
+}
+
+func TestTakePendingKeepsABusySessionDirectory(t *testing.T) {
+	d, err := Open(filepath.Join(t.TempDir(), "nod"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h1, _ := InputHash("Bash", json.RawMessage(`{"command":"ls"}`))
+	h2, _ := InputHash("Bash", json.RawMessage(`{"command":"pwd"}`))
+	for _, h := range []string{h1, h2} {
+		if _, err := d.PutPending("s1", h, &Pending{RequestID: h, ToolName: "Bash"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := d.TakePending("s1", h1); err != nil || got == nil {
+		t.Fatalf("TakePending = %v, %v", got, err)
+	}
+	if got, err := d.TakePending("s1", h2); err != nil || got == nil {
+		t.Fatalf("the other pending was lost: %v, %v", got, err)
+	}
+}
+
+func TestRemoveEmptyPendingDirs(t *testing.T) {
+	d, err := Open(filepath.Join(t.TempDir(), "nod"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.RemoveEmptyPendingDirs(); err != nil {
+		t.Fatalf("without pending/: %v", err)
+	}
+	h, _ := InputHash("Bash", json.RawMessage(`{"command":"ls"}`))
+	if _, err := d.PutPending("busy", h, &Pending{RequestID: "R1", ToolName: "Bash"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(d.Path("pending", "old"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.RemoveEmptyPendingDirs(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(d.Path("pending", "old")); !os.IsNotExist(err) {
+		t.Fatalf("empty session directory kept: %v", err)
+	}
+	if got, err := d.TakePending("busy", h); err != nil || got == nil {
+		t.Fatalf("busy session lost its pending: %v, %v", got, err)
 	}
 }

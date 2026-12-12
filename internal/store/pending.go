@@ -169,10 +169,17 @@ func (d *Dir) PutPending(sessionID, hash string, p *Pending) (replaced *Pending,
 	if err != nil {
 		return replaced, errors.Join(discarded, err)
 	}
-	if err := os.MkdirAll(filepath.Dir(path), dirPerm); err != nil {
-		return replaced, errors.Join(discarded, err)
+	// TakePending in another hook may remove the session directory between
+	// creating it and writing into it; one more try covers that.
+	for range 2 {
+		if err = os.MkdirAll(filepath.Dir(path), dirPerm); err != nil {
+			break
+		}
+		if err = WriteFileAtomic(path, b); !errors.Is(err, fs.ErrNotExist) {
+			break
+		}
 	}
-	return replaced, errors.Join(discarded, WriteFileAtomic(path, b))
+	return replaced, errors.Join(discarded, err)
 }
 
 // TakePending removes and returns the pending under the session and hash, or
@@ -192,6 +199,9 @@ func (d *Dir) TakePending(sessionID, hash string) (*Pending, error) {
 	}
 	b, err := os.ReadFile(claimed)
 	os.Remove(claimed)
+	// The session directory goes with its last pending; removing a directory
+	// that still holds one fails.
+	os.Remove(filepath.Dir(path))
 	if err != nil {
 		return nil, err
 	}
@@ -200,6 +210,25 @@ func (d *Dir) TakePending(sessionID, hash string) (*Pending, error) {
 		return nil, fmt.Errorf("%w %s/%s discarded: %v", ErrUnreadablePending, sessionID, filepath.Base(path), err)
 	}
 	return &p, nil
+}
+
+// RemoveEmptyPendingDirs removes the session directories under pending/ that
+// hold no pending.
+func (d *Dir) RemoveEmptyPendingDirs() error {
+	entries, err := os.ReadDir(d.Path(pendingDir))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if e.IsDir() {
+			// Fails, as it should, for a directory that is not empty.
+			os.Remove(d.Path(pendingDir, e.Name()))
+		}
+	}
+	return nil
 }
 
 // WriteFileAtomic writes data to a temporary file next to path with 0600 and
