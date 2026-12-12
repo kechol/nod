@@ -94,15 +94,15 @@ func TestDecodedFields(t *testing.T) {
 	}
 
 	runHook(t, r, samplePostToolUse)
-	if r.post.ToolUseID != "toolu_1" || r.post.Failed {
+	if r.post.ToolName != "Bash" || string(r.post.ToolInput) != `{"command":"git push"}` {
 		t.Fatalf("PostToolUse decoded as %+v", r.post)
 	}
 	runHook(t, r, samplePostToolUseFail)
-	if r.post.ToolUseID != "toolu_2" || !r.post.Failed {
+	if string(r.post.ToolInput) != `{"command":"false"}` {
 		t.Fatalf("PostToolUseFailure decoded as %+v", r.post)
 	}
 	runHook(t, r, sampleStop)
-	if !r.stop.StopHookActive {
+	if r.stop == nil || r.stop.SessionID != "s1" {
 		t.Fatalf("Stop decoded as %+v", r.stop)
 	}
 	runHook(t, r, sampleSessionEnd)
@@ -127,7 +127,7 @@ func TestFailuresAreSilent(t *testing.T) {
 		"unknown event":   `{"hook_event_name":"Notification"}`,
 		"no event name":   `{"session_id":"s1"}`,
 		"bad tool_name":   `{"hook_event_name":"PermissionRequest","tool_name":5}`,
-		"bad tool_use_id": `{"hook_event_name":"PostToolUse","tool_use_id":{}}`,
+		"bad PostToolUse": `{"hook_event_name":"PostToolUse","tool_name":5}`,
 	}
 	for name, in := range cases {
 		t.Run(name, func(t *testing.T) {

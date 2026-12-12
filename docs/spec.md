@@ -81,7 +81,7 @@ Terms:
 
 - Common: `session_id`, `transcript_path`, `cwd`, `permission_mode`, `hook_event_name`, `agent_id` (if present)
 - PermissionRequest: `tool_name`, `tool_input`, `permission_suggestions` (recorded only). **`tool_use_id` is not provided.**
-- PostToolUse / PostToolUseFailure: `tool_name`, `tool_input`, `tool_use_id`
+- PostToolUse / PostToolUseFailure: `tool_name`, `tool_input`
 
 ### 4.3 Output
 

@@ -43,20 +43,16 @@ type PermissionRequest struct {
 	PermissionSuggestions json.RawMessage `json:"permission_suggestions,omitempty"`
 }
 
-// PostToolUse is the input of PostToolUse and PostToolUseFailure. Failed is set
-// for PostToolUseFailure.
+// PostToolUse is the input of PostToolUse and PostToolUseFailure.
 type PostToolUse struct {
 	Common
 	ToolName  string          `json:"tool_name"`
 	ToolInput json.RawMessage `json:"tool_input"`
-	ToolUseID string          `json:"tool_use_id"`
-	Failed    bool            `json:"-"`
 }
 
 // Stop is the input of the Stop event.
 type Stop struct {
 	Common
-	StopHookActive bool `json:"stop_hook_active"`
 }
 
 // SessionEnd is the input of the SessionEnd event.
@@ -134,7 +130,6 @@ func dispatch(ctx context.Context, stdin io.Reader, h Handler) ([]byte, error) {
 		if err := json.Unmarshal(raw, &in); err != nil {
 			return nil, fmt.Errorf("decode %s: %w", common.HookEventName, err)
 		}
-		in.Failed = common.HookEventName == EventPostToolUseFailure
 		return nil, wrap(common.HookEventName, h.PostToolUse(ctx, &in))
 	case EventStop:
 		var in Stop
