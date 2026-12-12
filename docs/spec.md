@@ -329,6 +329,7 @@ errors.log
 ```
 
 - Appends are one line at a time with `O_APPEND`. Cards and state are updated through "temporary file → rename", serialized by flock on `cards/.lock`.
+- Different keys can share a slug (D-032). A card or proposal file belongs to the key in its own `key` field, and nod never writes one key's card or proposal over a file that holds another key: the write fails with an error instead.
 - Whether to keep `cards/` in git is up to the user (recommended). nod does not run git.
 
 ### 8.2 Cards

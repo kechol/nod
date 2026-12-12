@@ -156,7 +156,11 @@ func cardState(root string, u shell.Unit) string {
 	if shell.IsTrivial(u) {
 		return "trivial, no card needed"
 	}
-	if _, err := os.Stat(card.Path(root, u.Key)); err == nil {
+	c, err := (&card.Store{Root: root}).Load(u.Key)
+	if err != nil {
+		return "card: " + card.Slug(u.Key) + ".yaml, not valid"
+	}
+	if c != nil {
 		return "card: " + card.Slug(u.Key) + ".yaml"
 	}
 	return "no card"

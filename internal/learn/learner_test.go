@@ -269,3 +269,18 @@ func TestSystemPromptNamesTheTool(t *testing.T) {
 		t.Fatal("SystemPrompt no longer says how to call the tool")
 	}
 }
+
+func TestSaveProposalKeepsAnotherKeysProposal(t *testing.T) {
+	root := t.TempDir()
+	mine := &Proposal{Key: "git-lfs push", Summary: "s", Card: card.Card{Key: "git-lfs push", Allow: []string{"x"}}, CreatedAt: "2026-11-30"}
+	if err := SaveProposal(root, mine); err != nil {
+		t.Fatal(err)
+	}
+	other := &Proposal{Key: "git lfs-push", Summary: "s", Card: card.Card{Key: "git lfs-push", Allow: []string{"y"}}, CreatedAt: "2026-11-30"}
+	if err := SaveProposal(root, other); err == nil || !strings.Contains(err.Error(), `holds the proposal of "git-lfs push"`) {
+		t.Fatalf("SaveProposal over another key's proposal: %v", err)
+	}
+	if p, err := LoadProposal(root, "git-lfs push"); err != nil || p == nil || p.Card.Allow[0] != "x" {
+		t.Fatalf("the other key's proposal is %+v (%v)", p, err)
+	}
+}

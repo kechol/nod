@@ -107,6 +107,12 @@ func SaveProposal(root string, p *Proposal) error {
 	}
 	path := ProposalPath(root, p.Key)
 	return store.WithLock(store.CardsLockPath(root), func() error {
+		// Another key with the same slug may hold the file, as with cards.
+		if old, err := os.ReadFile(path); err == nil {
+			if op, err := ParseProposal(old); err == nil && op.Key != p.Key {
+				return fmt.Errorf("%s holds the proposal of %q, not %q", filepath.Base(path), op.Key, p.Key)
+			}
+		}
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			return err
 		}

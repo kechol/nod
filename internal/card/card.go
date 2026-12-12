@@ -211,6 +211,13 @@ func (s *Store) save(c *Card) error {
 		return fmt.Errorf("card %s would be %d bytes, more than %d", c.Key, len(b), maxCardSize)
 	}
 	path := Path(s.Root, c.Key)
+	// Another key with the same slug may hold the file (D-032); writing it
+	// would replace that key's card.
+	if old, err := os.ReadFile(path); err == nil {
+		if oc, err := Parse(old); err == nil && oc.Key != c.Key {
+			return fmt.Errorf("%s holds the card of %q, not %q", filepath.Base(path), oc.Key, c.Key)
+		}
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}

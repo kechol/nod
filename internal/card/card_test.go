@@ -1,6 +1,7 @@
 package card
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"os/exec"
@@ -186,6 +187,18 @@ func TestStoreSlugCollision(t *testing.T) {
 	}
 	if c, err := s.Load("git lfs-push"); c != nil || err != nil {
 		t.Fatalf("collision returned %+v %v", c, err)
+	}
+	before, err := os.ReadFile(Path(s.Root, "git-lfs push"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = s.Update("git lfs-push", func(c *Card) (*Card, error) { return &Card{Key: "git lfs-push", Allow: []string{"y"}}, nil })
+	if err == nil || !strings.Contains(err.Error(), `holds the card of "git-lfs push"`) {
+		t.Fatalf("Update over another key's card: %v", err)
+	}
+	after, _ := os.ReadFile(Path(s.Root, "git-lfs push"))
+	if !bytes.Equal(before, after) {
+		t.Fatalf("the other key's card changed:\n%s", after)
 	}
 }
 
