@@ -8,6 +8,7 @@ messages in [AGENTS.md](AGENTS.md); they apply to people as well as coding agent
 
 - Go, at the version in `go.mod`.
 - `staticcheck` (`go install honnef.co/go/tools/cmd/staticcheck@2026.2.2`).
+- `govulncheck` (`go install golang.org/x/vuln/cmd/govulncheck@v1.11.0`).
 - macOS or Linux. nod uses `flock` and is not built for Windows.
 
 ## Build and check
@@ -16,13 +17,14 @@ messages in [AGENTS.md](AGENTS.md); they apply to people as well as coding agent
 go build ./cmd/nod          # the binary, in the current directory
 go vet ./...
 staticcheck ./...
+govulncheck ./...           # known vulnerabilities that nod's code reaches
 go test -race ./...
 gofmt -l internal cmd       # prints nothing when everything is formatted
 ```
 
-CI runs the same build, vet, staticcheck and race tests on Ubuntu and macOS for every push to `main` and every pull
-request (`.github/workflows/ci.yml`). It also runs the shell differential test (see Tests): with bash on Ubuntu and
-with `/bin/zsh` on macOS.
+CI runs the same build, vet, staticcheck, govulncheck and race tests on Ubuntu and macOS for every push to `main` and
+every pull request (`.github/workflows/ci.yml`). It also runs the shell differential test (see Tests): with bash on
+Ubuntu and with `/bin/zsh` on macOS.
 
 ## Tests
 
