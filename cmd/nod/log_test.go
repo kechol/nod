@@ -174,7 +174,8 @@ func TestLogEscapesControlCharacters(t *testing.T) {
 }
 
 func TestPrintable(t *testing.T) {
-	cases := map[string]string{"git push": "git push", "a\tb": `a\tb`, "\u0085x": `\u0085x`, "日本語": "日本語"}
+	cases := map[string]string{"git push": "git push", "a\tb": `a\tb`, "\u0085x": `\u0085x`, "日本語": "日本語",
+		"echo a\u202eb": `echo a\u202eb`, "rm\u200b -rf": `rm\u200b -rf`, "a\u2066b\u2069": `a\u2066b\u2069`}
 	for in, want := range cases {
 		if got := printable(in); got != want {
 			t.Errorf("printable(%q) = %q, want %q", in, got, want)

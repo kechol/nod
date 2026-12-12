@@ -10,16 +10,17 @@ import (
 	"github.com/kechol/nod/internal/store"
 )
 
-// printable escapes control characters (including tab and newline) so that
-// text recorded from agent commands cannot move the cursor, recolor the
-// terminal or forge extra rows.
+// printable escapes control characters (including tab and newline) and
+// format characters so that text recorded from agent commands cannot move the
+// cursor, recolor the terminal, forge extra rows, or reorder or hide what is
+// shown with bidirectional and zero-width characters.
 func printable(s string) string {
-	if !strings.ContainsFunc(s, unicode.IsControl) {
+	if !strings.ContainsFunc(s, unprintable) {
 		return s
 	}
 	var b strings.Builder
 	for _, r := range s {
-		if unicode.IsControl(r) {
+		if unprintable(r) {
 			q := strconv.QuoteRune(r)
 			b.WriteString(q[1 : len(q)-1])
 			continue
@@ -27,6 +28,10 @@ func printable(s string) string {
 		b.WriteRune(r)
 	}
 	return b.String()
+}
+
+func unprintable(r rune) bool {
+	return unicode.IsControl(r) || unicode.Is(unicode.Cf, r)
 }
 
 // warnChanges reports cards and config.yaml that nod did not write as they
