@@ -93,6 +93,9 @@ Use the commit message format in AGENTS.md: a Conventional Commits subject, then
 trailers for changes that carry a decision. One commit does one thing. Run `gitleaks git --staged` before
 committing if you have it.
 
+Dependabot opens a grouped pull request each week for the Go modules and for the GitHub Actions; an Actions update
+also regenerates `.github/workflows/actions.lock`. Squash-merge it and rewrite the message in the same format (D-091).
+
 ## Releases
 
 To release, run the `/release` skill: it checks that `main` is ready, runs the release checks and proposes the next

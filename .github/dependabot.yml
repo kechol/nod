@@ -1,0 +1,30 @@
+# Version updates (D-091). Security updates are turned on in the repository
+# settings and are not delayed by the cooldown.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      go-modules:
+        patterns: ["*"]
+    # A module update changes the released binary, so it belongs in the
+    # release notes.
+    commit-message:
+      prefix: fix
+      include: scope
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
+      include: scope
