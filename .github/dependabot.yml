@@ -1,5 +1,5 @@
 # Version updates (D-091). Security updates are turned on in the repository
-# settings and are not delayed by the cooldown.
+# settings.
 version: 2
 updates:
   - package-ecosystem: gomod
