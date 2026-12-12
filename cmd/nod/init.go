@@ -70,7 +70,17 @@ func runInit(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 		}
 		fmt.Fprintf(stdout, "Created %s (mode: record).\n", cfgPath)
 	} else {
-		fmt.Fprintf(stdout, "Kept the existing %s.\n", cfgPath)
+		// Running init on an existing config.yaml is how the user says its
+		// contents are theirs, which stops the "changed outside nod" warning.
+		b, err := os.ReadFile(cfgPath)
+		if err == nil {
+			err = dir.RecordHash("config.yaml", b)
+		}
+		if err != nil {
+			fmt.Fprintf(stderr, "nod: %v\n", err)
+			return 1
+		}
+		fmt.Fprintf(stdout, "Kept the existing %s and recorded its contents as yours.\n", cfgPath)
 	}
 	fmt.Fprintln(stdout)
 	fmt.Fprintln(stdout, "Merge this into ~/.claude/settings.json yourself; nod never edits that file:")

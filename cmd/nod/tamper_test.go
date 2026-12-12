@@ -72,6 +72,17 @@ func TestTamperWarnings(t *testing.T) {
 			t.Errorf("stderr lacks %q:\n%s", want, w)
 		}
 	}
+
+	// The removed card is reported once; nod init records config.yaml as
+	// the user's.
+	out, _, code := runCLI(t, "", "init")
+	if code != 0 || !strings.Contains(out, "recorded its contents as yours") {
+		t.Fatalf("init: code %d, stdout %q", code, out)
+	}
+	w = warnings(t, "stats")
+	if strings.Contains(w, "git-push.yaml") || strings.Contains(w, "config.yaml") || !strings.Contains(w, "cards/rm.yaml was not written by nod") {
+		t.Fatalf("stderr after init:\n%s", w)
+	}
 }
 
 func TestTamperNoWarningAfterNodWrites(t *testing.T) {

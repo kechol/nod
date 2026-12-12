@@ -33,8 +33,8 @@ other than nod (spec §10.2).
 nod init
 ```
 
-Creates the data directory and a `config.yaml` in `record` mode, unless one already exists (an existing file is
-kept as it is). Then prints the snippet to merge into `~/.claude/settings.json`: the five hook entries that run
+Creates the data directory and a `config.yaml` in `record` mode, unless one already exists. An existing file is
+kept as it is, and its contents are recorded as yours, which stops the "changed outside nod" warning about it. Then prints the snippet to merge into `~/.claude/settings.json`: the five hook entries that run
 `nod hook`, and the `permissions.deny` entries that keep the agent from reading or editing `~/.claude/nod/`. nod
 never edits `settings.json` itself.
 

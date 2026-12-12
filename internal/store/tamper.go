@@ -33,6 +33,24 @@ func (d *Dir) RecordHash(rel string, data []byte) error {
 	return WithLock(CardsLockPath(d.Root), func() error { return d.RecordHashLocked(rel, data) })
 }
 
+// ForgetRemoved drops the recorded hashes of rels that are still missing, so
+// that a removed card or config.yaml is reported once.
+func (d *Dir) ForgetRemoved(rels []string) error {
+	if len(rels) == 0 {
+		return nil
+	}
+	return WithLock(CardsLockPath(d.Root), func() error {
+		return d.UpdateStateLocked(func(s *State) error {
+			for _, rel := range rels {
+				if _, err := os.Stat(d.Path(filepath.FromSlash(rel))); errors.Is(err, fs.ErrNotExist) {
+					delete(s.Hashes, rel)
+				}
+			}
+			return nil
+		})
+	})
+}
+
 // Change is a card or config.yaml that differs from what nod last wrote.
 type Change struct {
 	Path string // relative to the data directory

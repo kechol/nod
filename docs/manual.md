@@ -308,9 +308,10 @@ now. The reason codes:
 
 ### "changed outside nod" warnings
 
-`nod review` and `nod stats` warn when a card or `config.yaml` no longer matches what nod last wrote. If you edited
-it yourself, the warning stops after nod next writes that file. If you did not, check what changed: it may have
-been the agent.
+`nod review` and `nod stats` warn when a card or `config.yaml` no longer matches what nod last wrote, and once when
+one was removed. If you edited `config.yaml` yourself, for example to change the mode, run `nod init`: it keeps the
+file and records its contents as yours, and the warning stops. If you edited a card yourself, the warning stops after
+nod next writes that card. If you did not make the change, check what changed: it may have been the agent.
 
 ### Checking what Claude Code sends
 

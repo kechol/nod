@@ -42,6 +42,7 @@ func warnChanges(dir *store.Dir, stderr io.Writer) {
 		fmt.Fprintf(stderr, "nod: cannot check for changes made outside nod: %v\n", err)
 		return
 	}
+	var removed []string
 	for _, c := range changes {
 		var what string
 		switch c.Kind {
@@ -49,9 +50,18 @@ func warnChanges(dir *store.Dir, stderr io.Writer) {
 			what = "was not written by nod"
 		case "removed":
 			what = "was removed outside nod"
+			removed = append(removed, c.Path)
 		default:
 			what = "was changed outside nod"
 		}
-		fmt.Fprintf(stderr, "nod: warning: %s %s; check that the change is yours\n", printable(c.Path), what)
+		next := ""
+		if c.Path == "config.yaml" {
+			next = ", then run nod init to record it"
+		}
+		fmt.Fprintf(stderr, "nod: warning: %s %s; check that the change is yours%s\n", printable(c.Path), what, next)
+	}
+	// A removed file is reported once.
+	if err := dir.ForgetRemoved(removed); err != nil {
+		fmt.Fprintf(stderr, "nod: %v\n", err)
 	}
 }

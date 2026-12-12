@@ -443,7 +443,7 @@ If the agent being judged can rewrite `~/.claude/nod/`, it can grant itself more
 1. The hard rule `sensitive-path` always asks on Bash commands that touch the nod data directory or `~/.claude`.
 2. `nod init` prints the following `permissions.deny` and strongly recommends adding it:
    `Edit(~/.claude/nod/**)`, `Write(~/.claude/nod/**)`, `Read(~/.claude/nod/**)`
-3. `nod stats` and `nod review` check whether anything other than nod changed the cards or `config.yaml` (by comparing with hashes nod saves to state.json on each of its own writes) and warn on a difference. This only helps notice changes; it cannot detect a rewrite that replaces state.json too. Layers 1 and 2 are the actual defense.
+3. `nod stats` and `nod review` check whether anything other than nod changed the cards or `config.yaml` (by comparing with hashes nod saves to state.json on each of its own writes) and warn on a difference, and once on a removed file. Running `nod init` on an existing `config.yaml` records its contents as the user's. This only helps notice changes; it cannot detect a rewrite that replaces state.json too. Layers 1 and 2 are the actual defense.
 
 ### 10.3 Privacy
 
