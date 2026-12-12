@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kechol/nod/internal/card"
 )
@@ -104,6 +105,26 @@ func TestCardEditInvalidThenReedit(t *testing.T) {
 	}
 	if c, _ := (&card.Store{Root: dataDir}).Load("git push"); c == nil || len(c.Ask) != 1 {
 		t.Fatalf("card = %+v", c)
+	}
+}
+
+func TestCardEditStopsAtEndOfInput(t *testing.T) {
+	isolateHome(t)
+	fakeEditor(t, "key: [broken\n")
+	done := make(chan struct{})
+	var errOut string
+	var code int
+	go func() {
+		defer close(done)
+		_, errOut, code = runCLI(t, "", "card", "edit", "git push")
+	}()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("nod card edit kept asking after the end of input")
+	}
+	if code != 1 || strings.Count(errOut, "the card is not valid") != 1 || !strings.Contains(errOut, "card not saved") {
+		t.Fatalf("code = %d, stderr = %q", code, errOut)
 	}
 }
 

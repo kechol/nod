@@ -109,8 +109,8 @@ func cardEdit(key string, stdin io.Reader, stdout, stderr io.Writer) int {
 		}
 		fmt.Fprintf(stderr, "nod: the card is not valid: %v\n", perr)
 		fmt.Fprint(stderr, "Edit again? [Y/n] ")
-		answer, _ := in.ReadString('\n')
-		if a := strings.ToLower(strings.TrimSpace(answer)); a == "n" || a == "no" {
+		answer, rerr := in.ReadString('\n')
+		if a := strings.ToLower(strings.TrimSpace(answer)); a == "n" || a == "no" || rerr != nil && a == "" {
 			fmt.Fprintln(stderr, "nod: card not saved")
 			return 1
 		}

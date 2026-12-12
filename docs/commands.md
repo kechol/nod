@@ -114,7 +114,7 @@ nod card edit '<key>'
 ```
 
 Opens the card of `key` in `$VISUAL`, `$EDITOR` or `vi`. A key without a card starts from a commented template.
-An edit that does not parse, or that changes `key`, can be edited again; the card is saved only when it is valid,
+An edit that does not parse, or that changes `key`, can be edited again; answering `n`, or end of input, saves nothing and exits with status 1. The card is saved only when it is valid,
 and only if it did not change on disk while you were editing it. Saving without changes writes nothing.
 
 ### `nod gc`
