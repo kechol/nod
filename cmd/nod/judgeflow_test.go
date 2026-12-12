@@ -217,12 +217,12 @@ func TestFlowBrokenCardFallsThrough(t *testing.T) {
 
 // fakeClaudeCommand puts a claude script that prints stdout first on PATH,
 // standing in for the user's own claude -p (backend claude). It records its
-// arguments in the returned file, one per line.
+// arguments in the returned file, one per line, and then its stdin.
 func fakeClaudeCommand(t *testing.T, stdout string) string {
 	t.Helper()
 	bin := t.TempDir()
 	argsFile := filepath.Join(t.TempDir(), "args")
-	script := "#!/bin/sh\nfor a in \"$@\"; do printf '%s\\n' \"$a\" >> '" + argsFile + "'; done\nprintf '%s' '" + stdout + "'\n"
+	script := "#!/bin/sh\nfor a in \"$@\"; do printf '%s\\n' \"$a\" >> '" + argsFile + "'; done\n/bin/cat >> '" + argsFile + "'\nprintf '%s' '" + stdout + "'\n"
 	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}

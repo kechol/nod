@@ -18,9 +18,10 @@ import (
 )
 
 // fakeClaude puts a claude script first on PATH. It writes each argument,
-// its working directory and the variables nod must remove into out, then
-// prints stdout and stderr and exits with code. The script uses shell
-// builtins only, so PATH may hold nothing else.
+// its stdin, its working directory and the variables nod must remove into
+// out, then prints stdout and stderr and exits with code. The script uses
+// shell builtins and programs by absolute path only, so PATH may hold nothing
+// else.
 func fakeClaude(t *testing.T, stdout, stderr string, code int, sleep bool) (out string) {
 	t.Helper()
 	bin := t.TempDir()
@@ -28,6 +29,7 @@ func fakeClaude(t *testing.T, stdout, stderr string, code int, sleep bool) (out 
 	var s strings.Builder
 	fmt.Fprintf(&s, "#!/bin/sh\nd='%s'\n", out)
 	s.WriteString("i=0\nfor a in \"$@\"; do printf '%s' \"$a\" > \"$d/arg$i\"; i=$((i+1)); done\n")
+	s.WriteString("/bin/cat > \"$d/stdin\"\n")
 	s.WriteString("pwd > \"$d/cwd\"\n")
 	for _, v := range []string{"ANTHROPIC_API_KEY", "NOD_ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "CLAUDECODE", "KEEP"} {
 		fmt.Fprintf(&s, "printf '%s=%%s\\n' \"${%s-unset}\" >> \"$d/env\"\n", v, v)
@@ -80,10 +82,13 @@ func TestCLICallerRunsClaudeP(t *testing.T) {
 	}
 
 	args := readArgs(t, out)
-	if len(args) != 24 || args[0] != "-p" || args[1] != p.User || args[2] != "--system-prompt" {
+	if len(args) != 23 || args[0] != "-p" || args[1] != "--system-prompt" {
 		t.Fatalf("args = %q", args)
 	}
-	system := args[3]
+	if stdin, err := os.ReadFile(filepath.Join(out, "stdin")); err != nil || string(stdin) != p.User {
+		t.Fatalf("stdin = %q (%v)", stdin, err)
+	}
+	system := args[2]
 	if !strings.Contains(system, "Answer only with the structured output, with exactly one entry per unit") || strings.Contains(system, "report_decisions") {
 		t.Fatalf("system prompt = %q", system)
 	}
@@ -92,13 +97,13 @@ func TestCLICallerRunsClaudeP(t *testing.T) {
 		if i == 5 {
 			continue
 		}
-		if args[4+i] != w {
-			t.Fatalf("arg %d = %q, want %q (args %q)", 4+i, args[4+i], w, args)
+		if args[3+i] != w {
+			t.Fatalf("arg %d = %q, want %q (args %q)", 3+i, args[3+i], w, args)
 		}
 	}
 	var schema map[string]any
-	if err := json.Unmarshal([]byte(args[9]), &schema); err != nil {
-		t.Fatalf("schema %q: %v", args[9], err)
+	if err := json.Unmarshal([]byte(args[8]), &schema); err != nil {
+		t.Fatalf("schema %q: %v", args[8], err)
 	}
 	if schema["type"] != "object" || schema["additionalProperties"] != false {
 		t.Fatalf("schema = %v", schema)
@@ -184,5 +189,20 @@ func TestJudgeThroughCLICaller(t *testing.T) {
 	res, err := (&judge.Judge{Caller: c}).Decide(context.Background(), in)
 	if err != nil || !res.Allowed {
 		t.Fatalf("result = %+v, error %v", res, err)
+	}
+}
+
+func TestCLICallerTakesALargePrompt(t *testing.T) {
+	out := fakeClaude(t, okOutput, "", 0, false)
+	c, err := backend.NewCLICaller("claude-haiku-5-5", 5*time.Second, judge.JudgeTool(), childEnviron)
+	if err != nil {
+		t.Fatal(err)
+	}
+	user := strings.Repeat("x", 2<<20)
+	if _, err := c.Call(context.Background(), backend.Prompt{System: judge.SystemPrompt, User: user}); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Stat(filepath.Join(out, "stdin")); err != nil || fi.Size() != int64(len(user)) {
+		t.Fatalf("stdin: %v %v", fi, err)
 	}
 }

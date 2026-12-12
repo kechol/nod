@@ -84,7 +84,7 @@ func (c *CLICaller) Call(ctx context.Context, p Prompt) (json.RawMessage, error)
 	// The prompts tell the API backend to call the tool; claude -p answers
 	// through --json-schema instead.
 	system := strings.Replace(p.System, "by calling the "+c.tool.Name+" tool once", "with the structured output", 1)
-	cmd := exec.CommandContext(ctx, c.path, "-p", p.User,
+	cmd := exec.CommandContext(ctx, c.path, "-p",
 		"--system-prompt", system,
 		"--model", c.model,
 		"--output-format", "json",
@@ -108,6 +108,9 @@ func (c *CLICaller) Call(ctx context.Context, p Prompt) (json.RawMessage, error)
 	)
 	cmd.Dir = dir
 	cmd.Env = c.env
+	// The prompt goes through stdin: an argument has a size limit (ARG_MAX,
+	// and 128 KiB for one argument on Linux) and shows in the process list.
+	cmd.Stdin = strings.NewReader(p.User)
 	cmd.WaitDelay = time.Second
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
