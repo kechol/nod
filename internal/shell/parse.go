@@ -205,8 +205,14 @@ func (w *walker) binary(c *syntax.BinaryCmd, sc scope) (string, error) {
 		}
 		inner := sc
 		inner.stdinPipe = true
-		if _, err := w.stmt(c.Y, inner); err != nil {
+		cy, err := w.stmt(c.Y, inner)
+		if err != nil {
 			return "", err
+		}
+		// zsh runs the last command of a pipeline in the current shell, so a
+		// cd there moves what follows; bash runs it in a subshell.
+		if cy != sc.cwd {
+			return "", nil
 		}
 		return sc.cwd, nil
 	default:

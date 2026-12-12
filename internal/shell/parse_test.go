@@ -123,6 +123,8 @@ var parseCases = []struct {
 	{"pipeline", "cat f | grep x", "cat[cat f] ; grep[grep x] pipe"},
 	{"long pipeline", "a | b | c", "a[a] ; b[b] pipe ; c[c] pipe"},
 	{"pipe all", "make |& tee log", "make[make] ; tee[tee log] pipe"},
+	{"cd at the end of a pipeline", "true | cd sub && ls", `true[true] ; cd[cd sub] pipe ; ls[ls] cwd=""`},
+	{"cd inside a pipeline", "cd sub | cat && ls", "cd[cd sub] ; cat[cat] pipe ; ls[ls]"},
 	{"subshell", "(cd sub && make)", `cd[cd sub] ; make[make] cwd="/w/sub"`},
 	{"negated cd", "! cd sub && ls", `cd[cd sub] ; ls[ls] cwd=""`},
 	{"block", "{ ls; pwd; }", "ls[ls] ; pwd[pwd]"},
