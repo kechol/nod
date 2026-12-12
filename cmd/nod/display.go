@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"io"
-	"os"
 	"strconv"
 	"strings"
 	"unicode"
@@ -68,20 +67,4 @@ func warnChanges(dir *store.Dir, stderr io.Writer) {
 			fmt.Fprintf(stderr, "nod: %v\n", err)
 		}
 	}
-}
-
-// isTerminal reports whether f is a terminal, where a person reads or
-// answers; /dev/null, which is also a character device, is not. A variable,
-// so that tests can stand in for a person.
-var isTerminal = func(f any) bool {
-	file, ok := f.(*os.File)
-	if !ok {
-		return false
-	}
-	fi, err := file.Stat()
-	if err != nil || fi.Mode()&os.ModeCharDevice == 0 {
-		return false
-	}
-	null, err := os.Stat(os.DevNull)
-	return err != nil || !os.SameFile(fi, null)
 }
