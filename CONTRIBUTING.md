@@ -109,7 +109,9 @@ Pushing the tag runs `.github/workflows/release.yml`: the race tests, then GoRel
 `linux` binaries for `amd64` and `arm64`, attaches the archives and `checksums.txt` to a GitHub release, and updates
 the Homebrew cask in `kechol/homebrew-tap`. The release notes list the commits since the previous tag under
 Breaking changes, Features, Bug fixes and Performance; other commit types are left out. The version printed by
-`nod version` comes from the tag.
+`nod version` comes from the tag. Last, `actions/attest` attests every archive in `checksums.txt`, so a download can
+be checked with `gh attestation verify <archive> --repo kechol/nod`. A published release is immutable: its assets
+and tag can't change, so a broken release is followed by the next version (D-093).
 
 The job runs in the `release` environment, which admits only `v*` tags. It pushes the cask with a short-lived token
 from a GitHub App installed on `kechol/homebrew-tap` with contents write access: the App's Client ID is the

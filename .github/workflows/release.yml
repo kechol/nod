@@ -6,6 +6,9 @@ on:
 
 permissions:
   contents: write
+  # For actions/attest: the OIDC token that signs the attestation, and storing it.
+  id-token: write
+  attestations: write
 
 jobs:
   release:
@@ -39,3 +42,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HOMEBREW_TAP_GITHUB_TOKEN: ${{ steps.tap-token.outputs.token }}
+      - name: Attest the release archives
+        uses: actions/attest@v4.2.2
+        with:
+          subject-checksums: ./dist/checksums.txt

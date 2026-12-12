@@ -16,7 +16,10 @@ GoReleaser.
    `version-creation`), and the tagged commit must be signed (ruleset `version`).
 3. The tag runs `.github/workflows/release.yml` in the `release` environment: the race tests, then GoReleaser, which
    creates the GitHub release with notes grouped by commit type, attaches the archives and `checksums.txt`, and
-   updates the cask in `kechol/homebrew-tap` (D-077).
+   updates the cask in `kechol/homebrew-tap` (D-077); then `actions/attest` attests every archive listed in
+   `checksums.txt` (D-093).
+4. Releases are immutable once published: their assets and tag can't change, so a broken release is followed by the
+   next version, never repaired.
 
 nod has no version file and no `CHANGELOG.md`: GoReleaser sets the version from the tag (`-X main.version` in
 `.goreleaser.yaml`), `go install` reads it from the module version, and the GitHub release holds the notes.
@@ -106,9 +109,13 @@ Once the maintainer says the tag is pushed:
 4. **go install:** in a temporary directory with `GOBIN` set there,
    `go install github.com/kechol/nod/cmd/nod@vX.Y.Z` and run `nod version`; it prints `vX.Y.Z`. The module proxy can
    take a few minutes to see a new tag.
+5. **Attestation:** in a temporary directory, `gh release download vX.Y.Z -p 'nod_X.Y.Z_linux_amd64.tar.gz'` and
+   `gh attestation verify nod_X.Y.Z_linux_amd64.tar.gz --repo kechol/nod` succeed.
 
 Report each step with its result. When the Release run failed, show the failing step and stop; rerunning it
-(`gh run rerun <id>`) writes to the remote and needs the user's yes.
+(`gh run rerun <id>`) writes to the remote and needs the user's yes. If the release was already published (the
+attestation step failed), a rerun fails in GoReleaser: say so, and that the release stands without the attestation
+until the next version.
 
 ## Limits
 
