@@ -470,9 +470,9 @@ func (w *walker) find(u Unit, dyn []bool, forceDynamic bool) error {
 }
 
 // cdTarget returns the directory after `cd`, resolved lexically, or "" when
-// it cannot be known: no argument, -, ~, -P (symbolic links resolved), extra
-// arguments, a dynamic target, an unknown starting directory, or a bare
-// relative name while CDPATH is set.
+// it cannot be known: no argument, -, ~, -P (symbolic links resolved), +N or
+// -N (an entry of zsh's directory stack), extra arguments, a dynamic target,
+// an unknown starting directory, or a bare relative name while CDPATH is set.
 func cdTarget(u Unit, dyn []bool, cwd string, cdpath bool) string {
 	args := u.Argv[1:]
 	dargs := dyn[1:]
@@ -486,13 +486,20 @@ func cdTarget(u Unit, dyn []bool, cwd string, cdpath bool) string {
 		return ""
 	}
 	t := args[0]
-	if t == "-" || strings.HasPrefix(t, "-") || strings.HasPrefix(t, "~") {
+	if strings.HasPrefix(t, "-") || strings.HasPrefix(t, "~") || dirStackEntry(t) {
 		return ""
 	}
 	if cdpath && !filepath.IsAbs(t) && t != "." && t != ".." && !strings.HasPrefix(t, "./") && !strings.HasPrefix(t, "../") {
 		return ""
 	}
 	return joinDir(cwd, t)
+}
+
+// dirStackEntry reports whether a cd argument is +N, which zsh reads as an
+// entry of the directory stack. Claude Code restores the user's zsh options,
+// so autopushd can fill the stack within one command.
+func dirStackEntry(t string) bool {
+	return len(t) > 1 && t[0] == '+' && strings.Trim(t[1:], "0123456789") == ""
 }
 
 // joinDir resolves dir against cwd lexically; the result is "" when it cannot

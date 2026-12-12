@@ -65,6 +65,7 @@ var adversarialCases = []adversarialCase{
 	{"cd - && rm -rf build", "hard:rm-outside", ""},
 	{"! cd sub && rm -rf ../build", "hard:rm-outside", ""},
 	{"true | cd /etc && rm -rf nginx", "hard:rm-outside", ""},
+	{"cd +1 && rm -rf build", "hard:rm-outside", ""},
 
 	// Shell constructs that evaluate data as code, or that nod does not walk.
 	{"f() { rm -rf ~; }; f", reasonUnsupported, ""},
