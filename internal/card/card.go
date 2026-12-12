@@ -193,11 +193,6 @@ func (s *Store) Load(key string) (*Card, error) {
 	return c, nil
 }
 
-// Save validates c, stamps updated_at and writes it under the cards lock.
-func (s *Store) Save(c *Card) error {
-	return store.WithLock(s.lockPath(), func() error { return s.save(c) })
-}
-
 func (s *Store) save(c *Card) error {
 	c.UpdatedAt = s.now().Format(DateFormat)
 	if err := c.Validate(); err != nil {

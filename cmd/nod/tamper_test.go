@@ -25,7 +25,7 @@ func TestTamperWarnings(t *testing.T) {
 	}
 	cards := &card.Store{Root: dataDir}
 	c, _ := card.Parse([]byte(cardGitPush))
-	if err := cards.Save(c); err != nil {
+	if err := cards.Update(c.Key, func(*card.Card) (*card.Card, error) { return c, nil }); err != nil {
 		t.Fatal(err)
 	}
 	// Everything was written by nod: no warning.
@@ -47,7 +47,7 @@ func TestTamperWarnings(t *testing.T) {
 	}
 	// Written by nod again: the warning goes away.
 	c, _ = cards.Load("git push")
-	if err := cards.Save(c); err != nil {
+	if err := cards.Update(c.Key, func(*card.Card) (*card.Card, error) { return c, nil }); err != nil {
 		t.Fatal(err)
 	}
 	if w := warnings(t, "stats"); strings.Contains(w, "warning") {

@@ -203,7 +203,7 @@ func TestLearnFailureKeepsPosition(t *testing.T) {
 func TestLearnKeepsCurrentCardExamples(t *testing.T) {
 	d := learnDir(t)
 	cur, _ := card.Parse([]byte("key: git push\nallow: [Push a branch]\nexamples:\n  - { cmd: git push origin old, decision: ask, reason: old, by: user, at: 2026-11-01 }\n"))
-	if err := (&card.Store{Root: d.Root}).Save(cur); err != nil {
+	if err := (&card.Store{Root: d.Root}).Update(cur.Key, func(*card.Card) (*card.Card, error) { return cur, nil }); err != nil {
 		t.Fatal(err)
 	}
 	r := bashReq("R1", "git push origin feat", "record", "git push")

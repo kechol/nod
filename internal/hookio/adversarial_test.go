@@ -220,7 +220,7 @@ func TestAdversarialCorpus(t *testing.T) {
 				if shell.IsTrivial(u) || saved[u.Key] {
 					continue
 				}
-				if err := cards.Save(&card.Card{Key: u.Key, Allow: []string{"Anything"}}); err != nil {
+				if err := cards.Update(u.Key, func(*card.Card) (*card.Card, error) { return &card.Card{Key: u.Key, Allow: []string{"Anything"}}, nil }); err != nil {
 					t.Fatal(err)
 				}
 				saved[u.Key] = true

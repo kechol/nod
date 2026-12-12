@@ -146,7 +146,7 @@ func TestStoreSaveLoad(t *testing.T) {
 		t.Fatalf("missing card: %v %v", c, err)
 	}
 	c, _ := Parse([]byte(specCard))
-	if err := s.Save(c); err != nil {
+	if err := s.Update(c.Key, func(*Card) (*Card, error) { return c, nil }); err != nil {
 		t.Fatal(err)
 	}
 	got, err := s.Load("git push")
@@ -167,7 +167,8 @@ func TestStoreSaveLoad(t *testing.T) {
 
 func TestStoreRejectsInvalid(t *testing.T) {
 	s := newStore(t)
-	if err := s.Save(&Card{Key: "x", Examples: []Example{{Cmd: "a", Decision: "maybe", By: ByUser, At: "2026-11-30"}}}); err == nil {
+	invalid := &Card{Key: "x", Examples: []Example{{Cmd: "a", Decision: "maybe", By: ByUser, At: "2026-11-30"}}}
+	if err := s.Update("x", func(*Card) (*Card, error) { return invalid, nil }); err == nil {
 		t.Fatal("saved an invalid card")
 	}
 	os.MkdirAll(filepath.Join(s.Root, "cards"), 0o700)
@@ -179,7 +180,7 @@ func TestStoreRejectsInvalid(t *testing.T) {
 
 func TestStoreSlugCollision(t *testing.T) {
 	s := newStore(t)
-	if err := s.Save(&Card{Key: "git-lfs push", Allow: []string{"x"}}); err != nil {
+	if err := s.Update("git-lfs push", func(*Card) (*Card, error) { return &Card{Key: "git-lfs push", Allow: []string{"x"}}, nil }); err != nil {
 		t.Fatal(err)
 	}
 	if Slug("git lfs-push") != Slug("git-lfs push") {

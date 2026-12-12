@@ -132,7 +132,7 @@ func TestCardEditExistingAndUnchanged(t *testing.T) {
 	dataDir := isolateHome(t)
 	s := &card.Store{Root: dataDir}
 	c, _ := card.Parse([]byte(validGitPush))
-	if err := s.Save(c); err != nil {
+	if err := s.Update(c.Key, func(*card.Card) (*card.Card, error) { return c, nil }); err != nil {
 		t.Fatal(err)
 	}
 	before, _ := os.ReadFile(card.Path(dataDir, "git push"))

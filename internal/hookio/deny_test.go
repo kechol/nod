@@ -29,7 +29,7 @@ func saveCard(t *testing.T, a *App, src string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := (&card.Store{Root: a.Dir.Root}).Save(c); err != nil {
+	if err := (&card.Store{Root: a.Dir.Root}).Update(c.Key, func(*card.Card) (*card.Card, error) { return c, nil }); err != nil {
 		t.Fatal(err)
 	}
 }
