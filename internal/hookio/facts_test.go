@@ -11,6 +11,32 @@ import (
 	"github.com/kechol/nod/internal/store"
 )
 
+// judgeFacts returns the facts the judge would receive for in.
+func judgeFacts(a *App, in *PermissionRequest) []store.Fact {
+	proj := FindProject(in.Cwd)
+	v := a.decide(in, proj)
+	if v.reason == ReasonJudge {
+		a.addFacts(&v, in, proj)
+	}
+	return v.facts
+}
+
+// TestEvaluateFactsOnlyWithTheJudge checks that nod explain without --judge
+// computes no facts, which may run git (D-084).
+func TestEvaluateFactsOnlyWithTheJudge(t *testing.T) {
+	a := newApp(t)
+	a.Config.Mode = config.ModeShadow
+	saveCard(t, a, "key: cat\nallow:\n  - Read files\n")
+	ti, _ := json.Marshal(map[string]string{"command": "cat /etc/hosts"})
+	in := &PermissionRequest{Common: Common{SessionID: "s1", Cwd: t.TempDir(), PermissionMode: "default", HookEventName: EventPermissionRequest}, ToolName: "Bash", ToolInput: ti}
+	if ev := a.Evaluate(context.Background(), in, false); ev.Reason != ReasonJudge || len(ev.Facts) != 0 {
+		t.Fatalf("without the judge: reason %q, facts %+v", ev.Reason, ev.Facts)
+	}
+	if ev := a.Evaluate(context.Background(), in, true); len(ev.Facts) == 0 {
+		t.Fatal("with the judge: no facts")
+	}
+}
+
 // TestFactsOnlyOnTheJudgePath checks that a request event carries facts when
 // the call goes to the judge, and none in record mode or when a hard rule
 // stops it.
@@ -91,15 +117,14 @@ examples:
 	cmd := "GIT_TRACE=1 LANG=C git push -u --dry-run --no-verify --tags --force origin feat/a"
 	ti, _ := json.Marshal(map[string]string{"command": cmd})
 	in := &PermissionRequest{Common: Common{SessionID: "s1", Cwd: cwd, PermissionMode: "default", HookEventName: EventPermissionRequest}, ToolName: "Bash", ToolInput: ti}
-	ev := a.Evaluate(context.Background(), in, false)
 	var got []string
-	for _, f := range ev.Facts {
+	for _, f := range judgeFacts(a, in) {
 		if f.Kind == store.FactNewOption || f.Kind == store.FactNewEnv {
 			got = append(got, f.Kind+":"+f.Value)
 		}
 	}
 	want := "new_option:--no-verify new_option:--tags new_option:--force new_env:LANG"
 	if s := strings.Join(got, " "); s != want {
-		t.Errorf("facts %q, want %q (reason %s, errors %v)", s, want, ev.Reason, ev.Errs)
+		t.Errorf("facts %q, want %q", s, want)
 	}
 }

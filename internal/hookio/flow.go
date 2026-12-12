@@ -54,16 +54,17 @@ type Evaluation struct {
 }
 
 // Evaluate runs the judging flow without recording anything. Without
-// withJudge a call that would reach the judge reports ReasonJudge; with it
-// the judge is called in every mode, with no user messages, and Decision and
-// Reason are still what the hook would return in the configured mode.
+// withJudge a call that would reach the judge reports ReasonJudge and no
+// facts, since facts may run git (D-084); with it the judge is called in
+// every mode, with no user messages, and Decision and Reason are still what
+// the hook would return in the configured mode.
 func (a *App) Evaluate(ctx context.Context, in *PermissionRequest, withJudge bool) Evaluation {
 	proj := FindProject(in.Cwd)
 	v := a.decide(in, proj)
 	if v.reason == ReasonJudge {
-		a.addFacts(&v, in, proj)
 		switch {
 		case withJudge:
+			a.addFacts(&v, in, proj)
 			if err := a.callJudge(ctx, &v, in, proj, nil); err != nil {
 				v.errs = append(v.errs, err)
 			}

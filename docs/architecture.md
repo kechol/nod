@@ -79,7 +79,8 @@ stdin JSON ─▶ hookio.Run ─▶ App.PermissionRequest ─▶ hookVerdict ─
    an allow.
 
 The hook (`hookVerdict`) skips the judge in `record` mode and logs an unavailable backend at most once a day.
-`nod explain --judge` calls the same three functions in every mode and records nothing (`Evaluate`).
+`nod explain --judge` calls the same three functions in every mode and records nothing (`Evaluate`); without
+`--judge` it stops after `decide`, so it neither computes facts nor runs git.
 
 ### Settling outcomes
 

@@ -232,9 +232,12 @@ func TestAdversarialCorpus(t *testing.T) {
 		if ev.Reason != c.want {
 			t.Errorf("%q: reason %q, want %q", c.cmd, ev.Reason, c.want)
 		}
-		for _, f := range adversarialFacts[c.cmd] {
-			if !hasFact(ev.Facts, f) {
-				t.Errorf("%q: no fact %s in %+v", c.cmd, f, ev.Facts)
+		if want := adversarialFacts[c.cmd]; len(want) > 0 {
+			facts := judgeFacts(a, in)
+			for _, f := range want {
+				if !hasFact(facts, f) {
+					t.Errorf("%q: no fact %s in %+v", c.cmd, f, facts)
+				}
 			}
 		}
 	}
