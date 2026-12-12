@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"os"
 	"strconv"
 	"strings"
 	"unicode"
@@ -56,12 +57,31 @@ func warnChanges(dir *store.Dir, stderr io.Writer) {
 		}
 		next := ""
 		if c.Path == "config.yaml" {
-			next = ", then run nod init to record it"
+			next = ", then run nod init in a terminal to record it"
 		}
 		fmt.Fprintf(stderr, "nod: warning: %s %s; check that the change is yours%s\n", printable(c.Path), what, next)
 	}
-	// A removed file is reported once.
-	if err := dir.ForgetRemoved(removed); err != nil {
-		fmt.Fprintf(stderr, "nod: %v\n", err)
+	// A removed file is reported once to a person at a terminal; output an
+	// agent reads does not use the warning up.
+	if isTerminal(stderr) {
+		if err := dir.ForgetRemoved(removed); err != nil {
+			fmt.Fprintf(stderr, "nod: %v\n", err)
+		}
 	}
+}
+
+// isTerminal reports whether f is a terminal, where a person reads or
+// answers; /dev/null, which is also a character device, is not. A variable,
+// so that tests can stand in for a person.
+var isTerminal = func(f any) bool {
+	file, ok := f.(*os.File)
+	if !ok {
+		return false
+	}
+	fi, err := file.Stat()
+	if err != nil || fi.Mode()&os.ModeCharDevice == 0 {
+		return false
+	}
+	null, err := os.Stat(os.DevNull)
+	return err != nil || !os.SameFile(fi, null)
 }

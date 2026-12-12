@@ -42,7 +42,7 @@ const settingsSnippet = `{
   }
 }`
 
-func runInit(args []string, _ io.Reader, stdout, stderr io.Writer) int {
+func runInit(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) != 0 {
 		fmt.Fprintln(stderr, "Usage: nod init")
 		return 2
@@ -69,9 +69,11 @@ func runInit(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 			return 1
 		}
 		fmt.Fprintf(stdout, "Created %s (mode: record).\n", cfgPath)
-	} else {
-		// Running init on an existing config.yaml is how the user says its
-		// contents are theirs, which stops the "changed outside nod" warning.
+	} else if isTerminal(stdin) {
+		// Running init at a terminal on an existing config.yaml is how the
+		// user says its contents are theirs, which stops the "changed outside
+		// nod" warning. An agent's Bash tool has no terminal, so it cannot
+		// silence the warning this way.
 		b, err := os.ReadFile(cfgPath)
 		if err == nil {
 			err = dir.RecordHash("config.yaml", b)
@@ -81,6 +83,8 @@ func runInit(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 			return 1
 		}
 		fmt.Fprintf(stdout, "Kept the existing %s and recorded its contents as yours.\n", cfgPath)
+	} else {
+		fmt.Fprintf(stdout, "Kept the existing %s.\n", cfgPath)
 	}
 	fmt.Fprintln(stdout)
 	fmt.Fprintln(stdout, "Merge this into ~/.claude/settings.json yourself; nod never edits that file:")

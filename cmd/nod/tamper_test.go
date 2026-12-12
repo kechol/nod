@@ -18,6 +18,8 @@ func warnings(t *testing.T, args ...string) string {
 	return errOut
 }
 
+var terminal = isTerminal
+
 func TestTamperWarnings(t *testing.T) {
 	dataDir := isolateHome(t)
 	if _, _, code := runCLI(t, "", "init"); code != 0 {
@@ -73,8 +75,20 @@ func TestTamperWarnings(t *testing.T) {
 		}
 	}
 
-	// The removed card is reported once; nod init records config.yaml as
-	// the user's.
+	// Without a terminal (an agent's Bash tool) nothing is used up and
+	// nod init does not record config.yaml.
+	if out, _, code := runCLI(t, "", "init"); code != 0 || strings.Contains(out, "recorded") {
+		t.Fatalf("init without a terminal: code %d, stdout %q", code, out)
+	}
+	if w := warnings(t, "stats"); !strings.Contains(w, "git-push.yaml was removed") || !strings.Contains(w, "config.yaml was changed") {
+		t.Fatalf("stderr without a terminal:\n%s", w)
+	}
+
+	// At a terminal, the removed card is reported once and nod init records
+	// config.yaml as the user's.
+	isTerminal = func(any) bool { return true }
+	t.Cleanup(func() { isTerminal = terminal })
+	warnings(t, "stats")
 	out, _, code := runCLI(t, "", "init")
 	if code != 0 || !strings.Contains(out, "recorded its contents as yours") {
 		t.Fatalf("init: code %d, stdout %q", code, out)
