@@ -168,23 +168,21 @@ func isInterpreter(n string) bool {
 }
 
 // interpreterOpts lists an interpreter's options that give its program on the
-// command line (inline code, a module, or a file named by the option) and
-// those that take the next word as a value unless it is attached. An option
-// missing from the table is read as a flag.
+// command line (inline code, a module, or a file named by the option) and its
+// short options that take the next word as a value unless it is attached. A
+// short option missing from the table is read as a flag.
 type interpreterOpts struct {
-	code, value         string
-	codeLong, valueLong []string
+	code, value string
+	codeLong    []string
 }
 
 var interpreterOptions = map[string]interpreterOpts{
-	"python": {code: "cm", value: "WX", valueLong: []string{"--check-hash-based-pycs"}},
-	"node": {code: "ep", value: "rC", codeLong: []string{"--eval", "--print"},
-		valueLong: []string{"--require", "--import", "--loader", "--experimental-loader", "--conditions", "--input-type"}},
-	"bun":  {code: "ep", value: "r", codeLong: []string{"--eval", "--print"}, valueLong: []string{"--preload", "--require"}},
-	"ruby": {code: "e", value: "rICE", valueLong: []string{"--encoding", "--external-encoding", "--internal-encoding"}},
-	"perl": {code: "eE", value: "IMm"},
-	"php": {code: "rRBEfF", value: "cdz", codeLong: []string{"--run", "--file", "--process-begin", "--process-code", "--process-file", "--process-end"},
-		valueLong: []string{"--php-ini", "--define", "--zend-extension"}},
+	"python":    {code: "cm", value: "WX"},
+	"node":      {code: "ep", value: "rC", codeLong: []string{"--eval", "--print"}},
+	"bun":       {code: "ep", value: "r", codeLong: []string{"--eval", "--print"}},
+	"ruby":      {code: "e", value: "rICE"},
+	"perl":      {code: "eE", value: "IMm"},
+	"php":       {code: "rRBEfF", value: "cdz", codeLong: []string{"--run", "--file", "--process-begin", "--process-code", "--process-file", "--process-end"}},
 	"lua":       {code: "e", value: "l"},
 	"osascript": {code: "e", value: "ls"},
 }
@@ -216,7 +214,10 @@ func interpreterProgram(n string, args []string) (script int, code, opts bool) {
 			if slices.Contains(o.codeLong, long) {
 				return -1, true, true
 			}
-			if !attached && slices.Contains(o.valueLong, long) {
+			// Only the interpreter knows which long options take a value;
+			// reading every one as taking the next word keeps a value from
+			// passing for the script, at the cost of missing a script.
+			if !attached {
 				i++
 			}
 		case strings.HasPrefix(a, "-"):
@@ -241,10 +242,10 @@ func interpreterProgram(n string, args []string) (script int, code, opts bool) {
 	return -1, false, opts
 }
 
-// hasScript reports whether an interpreter is given its program as an
-// argument, so that stdin is data rather than the program.
-func hasScript(u shell.Unit) bool {
-	script, code, _ := interpreterProgram(name(u), u.Argv[1:])
+// hasScript reports whether the interpreter n is given its program in args,
+// so that stdin is data rather than the program.
+func hasScript(n string, args []string) bool {
+	script, code, _ := interpreterProgram(n, args)
 	return script >= 0 || code
 }
 
@@ -252,12 +253,15 @@ func pipeToShell(u shell.Unit, _ Env) (string, bool) {
 	if !u.StdinPipe {
 		return "", false
 	}
-	n := name(u)
+	n, args := name(u), u.Argv[1:]
 	if n == "sudo" || n == "doas" {
-		// The program sudo runs is not a unit of its own.
-		for _, a := range u.Argv[1:] {
-			if !strings.HasPrefix(a, "-") {
-				n = filepath.Base(a)
+		// The program sudo runs is not a unit of its own. Options such as
+		// -u take a value, so the first shell or interpreter named is taken
+		// for the program.
+		n = ""
+		for i, a := range args {
+			if b := filepath.Base(a); !strings.HasPrefix(a, "-") && (shellNames[b] || isInterpreter(b)) {
+				n, args = b, args[i+1:]
 				break
 			}
 		}
@@ -265,7 +269,7 @@ func pipeToShell(u shell.Unit, _ Env) (string, bool) {
 	if shellNames[n] {
 		return n, true
 	}
-	if isInterpreter(n) && !hasScript(u) {
+	if isInterpreter(n) && !hasScript(n, args) {
 		return n, true
 	}
 	return "", false
