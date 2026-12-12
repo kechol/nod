@@ -99,7 +99,7 @@ func (l *Learner) propose(ctx context.Context, b Batch) error {
 	if len(evidence) == 0 {
 		return nil
 	}
-	prompt, err := BuildPrompt(b.Key, current, evidenceExamples(evidence), l.MaxChars)
+	prompt, members, err := BuildPrompt(b.Key, current, evidenceExamples(evidence), l.MaxChars)
 	if err != nil {
 		return err
 	}
@@ -115,6 +115,17 @@ func (l *Learner) propose(ctx context.Context, b Batch) error {
 	}
 	if l.HardCheck == nil {
 		return fmt.Errorf("learner has no hard rule check")
+	}
+	// based_on numbers the prompt's examples; the post-check reads every
+	// piece of evidence each of them stands for.
+	for i, r := range out.Allow {
+		var nums []int
+		for _, n := range r.BasedOn {
+			if n >= 1 && n <= len(members) {
+				nums = append(nums, members[n-1]...)
+			}
+		}
+		out.Allow[i].BasedOn = nums
 	}
 	allow, dropped := PostCheck(out.Allow, current, evidenceExamples(evidence), l.HardCheck)
 	next := card.Card{Key: b.Key, Allow: allow, Ask: clean(out.Ask), Notes: strings.TrimSpace(out.Notes)}

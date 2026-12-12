@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -46,7 +47,7 @@ func TestGoldenLearnPrompt(t *testing.T) {
 		{EventID: "E2", Cmd: "git push origin feat/login --force", Context: "I rebased", Decision: "ask", Reason: "No force push; use a new branch instead", By: "user", At: "2026-11-29"},
 		{EventID: "E3", Cmd: "git push upstream main", Decision: "ask", Reason: "upstream is not ours", By: "flag", At: "2026-11-30"},
 	}
-	p, err := BuildPrompt("git push", current, evidence, 500)
+	p, _, err := BuildPrompt("git push", current, evidence, 500)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +65,7 @@ func TestGoldenLearnPrompt(t *testing.T) {
 }
 
 func TestGoldenLearnPromptWithoutCard(t *testing.T) {
-	p, err := BuildPrompt("make test", nil, []Example{{Cmd: "make test", Decision: "allow", By: "user"}}, 500)
+	p, _, err := BuildPrompt("make test", nil, []Example{{Cmd: "make test", Decision: "allow", By: "user"}}, 500)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -344,5 +345,53 @@ func TestLearnFailedKeyDoesNotRepeatOthers(t *testing.T) {
 	}
 	if c.calls["git push"] != 1 || c.calls["make build"] != 1 {
 		t.Fatalf("calls = %v, want one per key", c.calls)
+	}
+}
+
+func TestBuildPromptGroupsAndBoundsEvidence(t *testing.T) {
+	var evidence []Example
+	for range 5000 {
+		evidence = append(evidence, Example{Cmd: "go test ./...", Decision: "allow", By: "user"})
+	}
+	evidence = append(evidence, Example{Cmd: "go test ./...", Decision: "ask", Reason: "not now", By: "user"})
+	for i := range 60 {
+		evidence = append(evidence, Example{Cmd: fmt.Sprintf("go test ./pkg%d", i), Decision: "allow", By: "user"})
+	}
+	evidence = append(evidence, Example{Cmd: "go test -run X", Decision: "ask", By: "flag"})
+	p, members, err := BuildPrompt("go test", nil, evidence, 500)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(members) != MaxPromptExamples {
+		t.Fatalf("%d new examples, want %d", len(members), MaxPromptExamples)
+	}
+	if len(members[0]) != 5000 || members[1][0] != 5001 || members[len(members)-1][0] != len(evidence) {
+		t.Fatalf("members = %v … %v", members[:2], members[len(members)-1])
+	}
+	for _, s := range []string{`"count": 5000`, `"reason": "not now"`, `"flagged": true`} {
+		if !strings.Contains(p.User, s) {
+			t.Errorf("prompt lacks %s", s)
+		}
+	}
+	if len(p.User) > 20000 {
+		t.Fatalf("prompt is %d bytes", len(p.User))
+	}
+}
+
+func TestLearnPostCheckReadsEveryGroupedExample(t *testing.T) {
+	d := learnDir(t)
+	r1 := bashReq("R1", "git push origin feat", "record", "git push")
+	r2 := bashReq("R2", "git push origin feat", "record", "git push")
+	writeEvents(t, d, r1, r2, outcomeEv("E1", "R1", "user_allowed", ""), outcomeEv("E2", "R2", "user_allowed", ""))
+	c := &recordingCaller{answer: `{"allow":[{"rule":"Push a feature branch","based_on":[1]}],"ask":[],"notes":"","summary":"s"}`}
+	if _, err := newLearner(d, c).Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(c.prompts[0].User, `"count": 2`) {
+		t.Fatalf("prompt:\n%s", c.prompts[0].User)
+	}
+	p, _ := LoadProposal(d.Root, "git push")
+	if len(p.Evidence) != 2 || len(p.Card.Allow) != 1 || len(p.Dropped) != 0 {
+		t.Fatalf("proposal = %+v", p)
 	}
 }
