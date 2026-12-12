@@ -50,7 +50,7 @@ func learnOnce(dir *store.Dir, cfg *config.Config, stdout, stderr io.Writer) err
 		fmt.Fprintln(stdout, "Nothing new to learn.")
 	}
 	if len(res.Errors) > 0 {
-		return fmt.Errorf("%d keys failed; the learn position was kept, so they are retried next time", len(res.Errors))
+		return fmt.Errorf("%d keys failed; their new examples are not learned again", len(res.Errors))
 	}
 	return nil
 }

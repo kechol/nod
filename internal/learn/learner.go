@@ -28,12 +28,13 @@ type Learner struct {
 // RunResult reports one learn run.
 type RunResult struct {
 	Proposed []string // keys whose proposal was written
-	Errors   []error  // per-key failures; the position is not advanced then
+	Errors   []error  // per-key failures; their new examples are not learned again
 }
 
 // Run collects the events after the learn position, writes one proposal per
-// key and advances the position when every key succeeded, so that a failed
-// run is learned again instead of lost.
+// key and advances the position past every event it read, also when a key
+// failed (D-087): holding it back would learn the keys that succeeded again on
+// every run, as long as one key keeps failing.
 func (l *Learner) Run(ctx context.Context) (*RunResult, error) {
 	pos, err := Position(l.Dir)
 	if err != nil {
@@ -52,10 +53,8 @@ func (l *Learner) Run(ctx context.Context) (*RunResult, error) {
 		}
 		res.Proposed = append(res.Proposed, b.Key)
 	}
-	if len(res.Errors) == 0 {
-		if err := Advance(l.Dir, last); err != nil {
-			return res, err
-		}
+	if err := Advance(l.Dir, last); err != nil {
+		return res, err
 	}
 	return res, nil
 }

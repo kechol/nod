@@ -392,6 +392,7 @@ Events are kept for `retention_days` (default 180; 0 keeps them forever). A mont
 1. Read the outcome / flag events after the position in `state.json` and group them by key with the rule in §7.3. `unknown` outcomes and requests the judge had already allowed (`shadow_allow` that the user also allowed) carry no new information and are excluded.
 2. For each key, give the current card (empty if none) and the new examples to the learning model (`claude-sonnet-5-5` by default, through the backend of §6.2) and have it draft a card change.
 3. Save it to `proposals/<slug>.yaml`. If an unprocessed proposal already exists, rebuild it with the examples combined.
+4. Move the position past every event read, also when a key failed: the new examples of a key that failed are not learned again.
 
 Instructions to the learning model (key points):
 

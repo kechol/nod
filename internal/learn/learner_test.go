@@ -176,7 +176,7 @@ func TestLearnRebuildsExistingProposal(t *testing.T) {
 	}
 }
 
-func TestLearnFailureKeepsPosition(t *testing.T) {
+func TestLearnFailureAdvancesPosition(t *testing.T) {
 	for name, c := range map[string]*recordingCaller{
 		"call error":       {err: errors.New("timeout")},
 		"broken JSON":      {answer: `{"allow":`},
@@ -190,8 +190,8 @@ func TestLearnFailureKeepsPosition(t *testing.T) {
 			if err != nil || len(res.Errors) != 1 {
 				t.Fatalf("%+v %v", res, err)
 			}
-			if pos, _ := Position(d); pos != "" {
-				t.Fatalf("position advanced to %q", pos)
+			if pos, _ := Position(d); pos != "E2" {
+				t.Fatalf("position = %q, want E2", pos)
 			}
 			if p, _ := LoadProposal(d.Root, "git push"); p != nil {
 				t.Fatalf("proposal written: %+v", p)
@@ -306,5 +306,43 @@ func TestLearnDoesNotRepeatAnExampleTheCardHas(t *testing.T) {
 	}
 	if n != 1 || len(p.Card.Examples) != 2 {
 		t.Fatalf("examples = %+v", p.Card.Examples)
+	}
+}
+
+// keyCaller fails the prompts that mention failKey and counts the calls per
+// key.
+type keyCaller struct {
+	failKey string
+	calls   map[string]int
+}
+
+func (c *keyCaller) Call(_ context.Context, p backend.Prompt) (json.RawMessage, error) {
+	for _, k := range []string{"git push", "make build"} {
+		if strings.Contains(p.User, k) {
+			c.calls[k]++
+			if k == c.failKey {
+				return nil, errors.New("timeout")
+			}
+		}
+	}
+	return json.RawMessage(proposeAnswer), nil
+}
+
+func TestLearnFailedKeyDoesNotRepeatOthers(t *testing.T) {
+	d := learnDir(t)
+	push := bashReq("R1", "git push origin feat", "record", "git push")
+	build := bashReq("R2", "make build", "record", "make build")
+	writeEvents(t, d, push, build, outcomeEv("E1", "R1", "user_allowed", ""), outcomeEv("E2", "R2", "user_allowed", ""))
+	c := &keyCaller{failKey: "make build", calls: map[string]int{}}
+	for range 2 {
+		if _, err := newLearner(d, c).Run(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if err := RemoveProposal(d.Root, "git push"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if c.calls["git push"] != 1 || c.calls["make build"] != 1 {
+		t.Fatalf("calls = %v, want one per key", c.calls)
 	}
 }
