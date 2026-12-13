@@ -79,7 +79,7 @@ Update the documents listed with each change in the same commit.
 | Change | Code | Documents |
 |---|---|---|
 | A CLI in the built-in key table | `internal/shell/keys.go` | spec §5.1 |
-| A built-in hard rule | `internal/hard/hard.go`, cases in `internal/hookio/adversarial_test.go` | spec §6.1, docs/manual.md and manual.ja.md (Hard rules) |
+| A built-in hard rule | `internal/hard/hard.go`, cases in `internal/hookio/adversarial_test.go`, rule 3 of the learning prompt in `internal/learn/prompt.go` | spec §6.1, docs/manual.md and manual.ja.md (Hard rules), the learning golden files (see Tests) |
 | A reason code | `internal/store/reason.go`, or `internal/normalize` for normalization reasons | docs/manual.md and manual.ja.md (Troubleshooting) |
 | A `config.yaml` setting | `internal/config/config.go`, the template in `cmd/nod/init.go` | docs/manual.md and manual.ja.md (Configuration) |
 | A command or option | `cmd/nod/main.go` (`commands`) and the command's file | docs/commands.md, README.md and README.ja.md |

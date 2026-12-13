@@ -69,3 +69,9 @@
 | unit | The smallest part of one tool call that nod judges, such as one simple command | `Unit` | - | - |
 | user context | The recent text typed by the human, excluding tool results, that the judge receives | `user_context` | - | - |
 | zone | The class of location a path points to: scratch, project, home, sensitive, system or unknown | `Zone` | area, region | - |
+
+## Development process
+
+| Term | Definition | Code | Avoid | Former name |
+|---|---|---|---|---|
+| coding rule | An instruction to coding agents in `.claude/rules/`, identified by an `R-NNN` ID and backed by a path, a spec section or a decision | `.claude/rules/*.md`, `R-NNN` | rule (alone), rule file, guideline | - |

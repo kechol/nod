@@ -23,6 +23,7 @@ commits are linked by IDs such as `T-012` and `D-003`.
 | `docs/decisions.md` | Decisions (`D-NNN`) | yes |
 | `docs/glossary.md` | Terms and their names in code | yes |
 | `docs/backlog.md` | Tasks (`T-NNN`) | no, maintainer-local |
+| `.claude/rules/*.md` | Coding rules (`R-NNN`) for coding agents, one concern per file (see Coding rules) | yes |
 
 - Keep operational documentation to the files in this table. At the repository root, the only Markdown
   files allowed are `README` (including translations such as `README.<lang>.md`), `AGENTS`, `CLAUDE`,
@@ -63,6 +64,18 @@ commits are linked by IDs such as `T-012` and `D-003`.
   same commit. A rename that reaches a public API or the data model needs a line in `docs/decisions.md`
   first.
 - Follow the format rules at the top of the glossary.
+
+### Coding rules
+
+- `.claude/rules/*.md` holds the coding rules: conventions the code and documents already follow, one concern per
+  file. Claude Code loads a file at the start of a session, or, when it has `paths:`, once a matching file is read.
+  Other agents read the files whose `paths:` match before changing code.
+- Each rule starts with an ID `R-NNN`, numbered from R-001 across all files. Give a new rule the next number after
+  the highest in use. Never renumber or reuse an ID, since commits and conversations refer to rules by ID.
+- To retire a rule, keep its line and mark it `(Retired)` or `(Retired, see R-NNN)`.
+- Write a rule as an instruction and cite its basis: a path, a spec section, a principle P-n or a D-NNN. Refer to
+  this file and to the checks CI runs instead of restating them.
+- A new convention, or a change that contradicts a rule, follows the Workflow above.
 
 ### Commit messages
 

@@ -35,7 +35,7 @@ cmd/nod ─▶ hookio ─▶ judge ─▶ backend ─▶ config ─▶ hard ─�
    │         │         └──▶ card, store;  card ─▶ store ─▶ shell
    │         ├──▶ normalize ─▶ shell, store
    │         └──▶ transcript            (imports nothing from nod)
-   ├─▶ review ─▶ learn ─▶ backend, card, hard, normalize, store
+   ├─▶ review ─▶ learn ─▶ backend, card, hard, normalize, shell, store
    └─▶ stats ─▶ store, shell
 ```
 
