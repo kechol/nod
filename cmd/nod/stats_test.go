@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -113,5 +115,19 @@ func TestStatsJudgeLines(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}
+	}
+}
+
+func TestStatsEscapesConfigErrors(t *testing.T) {
+	dataDir := isolateHome(t)
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dataDir, "config.yaml"), []byte("\u202emode: record\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, errOut, code := runCLI(t, "", "stats")
+	if code != 0 || strings.Contains(errOut, "\u202e") || !strings.Contains(errOut, `\u202emode`) {
+		t.Fatalf("code = %d, stderr = %q", code, errOut)
 	}
 }

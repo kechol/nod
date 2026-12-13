@@ -100,7 +100,7 @@ func (s *Session) ReviewAllows(evs *store.Events) error {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(s.Out, "Flagged %s.\n", r.ID)
+		fmt.Fprintf(s.Out, "Flagged %s.\n", s.esc(r.ID))
 		for _, k := range res.Added {
 			fmt.Fprintf(s.Out, "Added an ask example to the card of %s.\n", s.esc(k))
 		}

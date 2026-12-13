@@ -68,17 +68,17 @@ func newJudgeCaller(kind, model string, timeout time.Duration) (backend.Caller, 
 // logHookError writes err to stderr and, when the data directory is usable,
 // to errors.log.
 func logHookError(stderr io.Writer, now func() time.Time, err error) {
-	fmt.Fprintf(stderr, "nod: %v\n", err)
+	fmt.Fprintf(stderr, "nod: %s\n", printable(err.Error()))
 	root, rerr := store.DefaultRoot()
 	if rerr != nil {
 		return
 	}
 	dir, oerr := store.Open(root)
 	if oerr != nil {
-		fmt.Fprintf(stderr, "nod: %v\n", oerr)
+		fmt.Fprintf(stderr, "nod: %s\n", printable(oerr.Error()))
 		return
 	}
 	if lerr := dir.LogError(now(), err.Error()); lerr != nil {
-		fmt.Fprintf(stderr, "nod: write errors.log: %v\n", lerr)
+		fmt.Fprintf(stderr, "nod: write errors.log: %s\n", printable(lerr.Error()))
 	}
 }

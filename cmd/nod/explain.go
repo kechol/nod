@@ -37,19 +37,19 @@ func runExplain(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	if *cwd == "" {
 		wd, err := os.Getwd()
 		if err != nil {
-			fmt.Fprintf(stderr, "nod: %v\n", err)
+			fmt.Fprintf(stderr, "nod: %s\n", printable(err.Error()))
 			return 1
 		}
 		*cwd = wd
 	}
 	dir, err := openDataDir()
 	if err != nil {
-		fmt.Fprintf(stderr, "nod: %v\n", err)
+		fmt.Fprintf(stderr, "nod: %s\n", printable(err.Error()))
 		return 1
 	}
 	cfg, err := config.Load(dir.Path("config.yaml"))
 	if err != nil {
-		fmt.Fprintf(stderr, "nod: %v\n", err)
+		fmt.Fprintf(stderr, "nod: %s\n", printable(err.Error()))
 	}
 	home, _ := os.UserHomeDir()
 	app := &hookio.App{Dir: dir, Config: cfg, Now: time.Now, Home: home, TmpDir: os.Getenv("TMPDIR"), Path: os.Getenv("PATH"), CDPATHSet: os.Getenv("CDPATH") != "", NewCaller: newJudgeCaller}

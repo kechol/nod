@@ -111,13 +111,13 @@ func runReview(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	dir, err := openDataDir()
 	if err != nil {
-		fmt.Fprintf(stderr, "nod: %v\n", err)
+		fmt.Fprintf(stderr, "nod: %s\n", printable(err.Error()))
 		return 1
 	}
 	warnChanges(dir, stderr)
 	cfg, err := config.Load(dir.Path("config.yaml"))
 	if err != nil {
-		fmt.Fprintf(stderr, "nod: %v\n", err)
+		fmt.Fprintf(stderr, "nod: %s\n", printable(err.Error()))
 	}
 	s := &review.Session{
 		Dir:    dir,
@@ -131,7 +131,7 @@ func runReview(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	evs, err := dir.LoadEvents()
 	if err != nil {
-		fmt.Fprintf(stderr, "nod: %v\n", err)
+		fmt.Fprintf(stderr, "nod: %s\n", printable(err.Error()))
 		return 1
 	}
 	if err := s.ReviewAllows(evs); err != nil {
@@ -140,7 +140,7 @@ func runReview(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	if !*noLearn {
 		if err := learnOnce(dir, cfg, stdout, stderr); err != nil {
-			fmt.Fprintf(stderr, "nod: learning skipped: %v\n", err)
+			fmt.Fprintf(stderr, "nod: learning skipped: %s\n", printable(err.Error()))
 		}
 	}
 	props, errs := learn.ListProposals(dir.Root)

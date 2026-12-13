@@ -41,17 +41,17 @@ func runStats(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	}
 	dir, err := openDataDir()
 	if err != nil {
-		fmt.Fprintf(stderr, "nod: %v\n", err)
+		fmt.Fprintf(stderr, "nod: %s\n", printable(err.Error()))
 		return 1
 	}
 	warnChanges(dir, stderr)
 	cfg, err := config.Load(dir.Path("config.yaml"))
 	if err != nil {
-		fmt.Fprintf(stderr, "nod: %v\n", err)
+		fmt.Fprintf(stderr, "nod: %s\n", printable(err.Error()))
 	}
 	evs, err := dir.LoadEvents()
 	if err != nil {
-		fmt.Fprintf(stderr, "nod: %v\n", err)
+		fmt.Fprintf(stderr, "nod: %s\n", printable(err.Error()))
 		return 1
 	}
 	parser := &shell.Parser{Keys: cfg.KeyTable(), CDPATHSet: os.Getenv("CDPATH") != ""}

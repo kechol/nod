@@ -49,23 +49,23 @@ func runInit(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	root, err := store.DefaultRoot()
 	if err != nil {
-		fmt.Fprintf(stderr, "nod: %v\n", err)
+		fmt.Fprintf(stderr, "nod: %s\n", printable(err.Error()))
 		return 1
 	}
 	dir, err := store.Open(root)
 	if err != nil {
-		fmt.Fprintf(stderr, "nod: %v\n", err)
+		fmt.Fprintf(stderr, "nod: %s\n", printable(err.Error()))
 		return 1
 	}
 	cfgPath := dir.Path("config.yaml")
 	created, err := createExclusive(cfgPath, []byte(configTemplate))
 	if err != nil {
-		fmt.Fprintf(stderr, "nod: write config.yaml: %v\n", err)
+		fmt.Fprintf(stderr, "nod: write config.yaml: %s\n", printable(err.Error()))
 		return 1
 	}
 	if created {
 		if err := dir.RecordHash("config.yaml", []byte(configTemplate)); err != nil {
-			fmt.Fprintf(stderr, "nod: %v\n", err)
+			fmt.Fprintf(stderr, "nod: %s\n", printable(err.Error()))
 			return 1
 		}
 		fmt.Fprintf(stdout, "Created %s (mode: record).\n", cfgPath)
@@ -79,7 +79,7 @@ func runInit(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			err = dir.RecordHash("config.yaml", b)
 		}
 		if err != nil {
-			fmt.Fprintf(stderr, "nod: %v\n", err)
+			fmt.Fprintf(stderr, "nod: %s\n", printable(err.Error()))
 			return 1
 		}
 		fmt.Fprintf(stdout, "Kept the existing %s and recorded its contents as yours.\n", cfgPath)

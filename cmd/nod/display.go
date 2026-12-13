@@ -39,7 +39,7 @@ func unprintable(r rune) bool {
 func warnChanges(dir *store.Dir, stderr io.Writer) {
 	changes, err := dir.Changes()
 	if err != nil {
-		fmt.Fprintf(stderr, "nod: cannot check for changes made outside nod: %v\n", err)
+		fmt.Fprintf(stderr, "nod: cannot check for changes made outside nod: %s\n", printable(err.Error()))
 		return
 	}
 	var removed []string
@@ -64,7 +64,7 @@ func warnChanges(dir *store.Dir, stderr io.Writer) {
 	// agent reads does not use the warning up.
 	if isTerminal(stderr) {
 		if err := dir.ForgetRemoved(removed); err != nil {
-			fmt.Fprintf(stderr, "nod: %v\n", err)
+			fmt.Fprintf(stderr, "nod: %s\n", printable(err.Error()))
 		}
 	}
 }

@@ -347,3 +347,12 @@ func TestReviewColorsOnATerminal(t *testing.T) {
 		}
 	}
 }
+
+func TestReviewEscapesTheFlaggedID(t *testing.T) {
+	dataDir := isolateHome(t)
+	appendEvents(t, dataDir, allowRequest("R1\x1b[2J", "2026-11-29T10:00:00.000Z", "make deploy", "make deploy"))
+	out, _, code := runCLI(t, "1\n\n", "review", "--no-learn")
+	if code != 0 || strings.Contains(out, "\x1b") || !strings.Contains(out, `Flagged R1\x1b[2J.`) {
+		t.Fatalf("code = %d, stdout = %q", code, out)
+	}
+}
