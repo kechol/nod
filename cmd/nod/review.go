@@ -127,6 +127,7 @@ func runReview(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		Now:    time.Now,
 		Escape: printable,
 		Width:  terminalWidth(stdout),
+		Color:  isTerminal(stdout) && os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "dumb",
 	}
 	evs, err := dir.LoadEvents()
 	if err != nil {

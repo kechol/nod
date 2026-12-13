@@ -322,3 +322,28 @@ func TestLearnProgressLines(t *testing.T) {
 		t.Fatalf("output:\n%q\nwant:\n%q", out.String(), want)
 	}
 }
+
+// Proposals are colored only on a terminal, without NO_COLOR and with a TERM
+// other than dumb.
+func TestReviewColorsOnATerminal(t *testing.T) {
+	dataDir := isolateHome(t)
+	isTerminal = func(any) bool { return true }
+	t.Cleanup(func() { isTerminal = terminal })
+	cases := []struct {
+		noColor, term string
+		colored       bool
+	}{
+		{"", "xterm-256color", true},
+		{"1", "xterm-256color", false},
+		{"", "dumb", false},
+	}
+	for _, c := range cases {
+		saveProposal(t, dataDir, "git push", "Push a work branch", "E1")
+		t.Setenv("NO_COLOR", c.noColor)
+		t.Setenv("TERM", c.term)
+		out, _, code := runCLI(t, "s\n", "review", "--no-learn")
+		if code != 0 || strings.Contains(out, "\x1b[1mProposal 1/1: git push\x1b[0m") != c.colored || strings.Contains(out, "\x1b[") != c.colored {
+			t.Errorf("NO_COLOR=%q TERM=%q: code = %d\n%q", c.noColor, c.term, code, out)
+		}
+	}
+}

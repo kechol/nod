@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -178,6 +179,42 @@ func TestCut(t *testing.T) {
 	for _, c := range cases {
 		if got := cut(c.in, c.width); got != c.want || columns(got) > max(c.width, columns(c.in)) {
 			t.Errorf("cut(%q, %d) = %q, want %q", c.in, c.width, got, c.want)
+		}
+	}
+}
+
+var sgr = regexp.MustCompile("\x1b\\[[0-9;]*m")
+
+// Colors wrap text that was escaped and cut first: recorded control
+// characters stay escaped, and the codes take no width.
+func TestColorAfterEscapingAndCutting(t *testing.T) {
+	s, out := newSession(t, "")
+	s.Color = true
+	s.Width = 40
+	s.Escape = func(t string) string { return strings.ReplaceAll(t, "\x1b", `\x1b`) }
+	p := &learn.Proposal{Key: "echo", Card: card.Card{Key: "echo", Allow: []string{"Print text"}}, Counts: learn.Counts{Allowed: 1, Denied: 1},
+		Evidence: []learn.Evidence{
+			evidence("E1", "echo \x1b[2J hello there, this is a long line", "allow", "", "user", ""),
+			evidence("E2", "echo secret", "ask", "no secrets", "user", ""),
+		}}
+	s.show(1, 1, p)
+	got := out.String()
+	for _, want := range []string{
+		"\x1b[1mProposal 1/1: echo\x1b[0m\n",
+		"  \x1b[31mask  \x1b[0m       echo secret — no secrets\n",
+		"  \x1b[32mallow\x1b[0m       echo \\x1b[2J hello there,…\n",
+		"\x1b[32m  + allow:\x1b[0m\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("output lacks %q", want)
+		}
+	}
+	for _, l := range strings.Split(sgr.ReplaceAllString(got, ""), "\n") {
+		if strings.Contains(l, "\x1b") {
+			t.Errorf("raw escape in %q", l)
+		}
+		if strings.HasPrefix(l, "  allow") && columns(l) > s.Width {
+			t.Errorf("%q is wider than %d", l, s.Width)
 		}
 	}
 }

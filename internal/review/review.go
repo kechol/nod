@@ -35,6 +35,8 @@ type Session struct {
 	// Width is the terminal width that evidence lines are cut to; 0 leaves
 	// them whole.
 	Width int
+	// Color adds terminal colors to proposals and the question.
+	Color bool
 }
 
 // Summary counts what a session did.
@@ -48,7 +50,7 @@ func (s *Session) Run(props []*learn.Proposal) (Summary, error) {
 	for i, p := range props {
 		s.show(i+1, len(props), p)
 		for {
-			fmt.Fprint(s.Out, "[a]pprove, [e]dit, [s]kip, [r]eject, [v]iew all evidence? ")
+			fmt.Fprint(s.Out, s.paint(bold, "[a]pprove, [e]dit, [s]kip, [r]eject, [v]iew all evidence?")+" ")
 			line, err := s.In.ReadString('\n')
 			choice := strings.ToLower(strings.TrimSpace(line))
 			if err != nil && choice == "" {
@@ -112,35 +114,44 @@ func (s *Session) esc(t string) string {
 const maxEvidenceShown = 5
 
 func (s *Session) show(n, total int, p *learn.Proposal) {
-	w := func(format string, a ...any) { fmt.Fprintln(s.Out, s.esc(fmt.Sprintf(format, a...))) }
-	w("Proposal %d/%d: %s", n, total, p.Key)
-	if p.Summary != "" {
-		w("  %s", p.Summary)
+	w := func(style, format string, a ...any) {
+		fmt.Fprintln(s.Out, s.paint(style, s.esc(fmt.Sprintf(format, a...))))
 	}
-	w("")
+	w(bold, "Proposal %d/%d: %s", n, total, p.Key)
+	if p.Summary != "" {
+		w("", "  %s", p.Summary)
+	}
+	w("", "")
 	s.showEvidence(p, false)
 	if len(p.Dropped) > 0 {
-		w("")
-		w("Allow rules removed by the hard-rule check:")
+		w("", "")
+		w(bold, "Allow rules removed by the hard-rule check:")
 		for _, d := range p.Dropped {
-			w("  %s (%s)", d.Rule, d.Why)
+			w(yellow, "  %s (%s)", d.Rule, d.Why)
 		}
 	}
-	w("")
+	w("", "")
 	current, err := (&card.Store{Root: s.Dir.Root}).Load(p.Key)
 	if err != nil {
-		w("The current card cannot be read: %v", err)
+		w(red, "The current card cannot be read: %v", err)
 	}
 	if current == nil {
-		w("New card:")
+		w(bold, "New card:")
 	} else {
-		w("Changes to the card:")
+		w(bold, "Changes to the card:")
 	}
 	for _, line := range Diff(ruleLines(current), ruleLines(&p.Card)) {
-		w("  %s", line)
+		style := dim
+		switch line[0] {
+		case '+':
+			style = green
+		case '-':
+			style = red
+		}
+		w(style, "  %s", line)
 	}
 	s.showExamples(current, merge(p.Card, current))
-	w("")
+	w("", "")
 }
 
 // showEvidence prints the evidence grouped by command, decision, reason and
@@ -159,15 +170,16 @@ func (s *Session) showEvidence(p *learn.Proposal, all bool) {
 		shown = groups[:maxEvidenceShown]
 		header = fmt.Sprintf("Evidence (%d allowed, %d denied; %d of %d shown, v shows all):", p.Counts.Allowed, p.Counts.Denied, len(shown), len(groups))
 	}
-	fmt.Fprintln(s.Out, s.esc(header))
+	fmt.Fprintln(s.Out, s.paint(bold, s.esc(header)))
 	for _, g := range shown {
 		count := ""
 		if len(g.Members) > 1 {
 			count = fmt.Sprintf("×%d", len(g.Members))
 		}
-		s.line("  " + padRight(label(g.Example), 5) + "  " + padLeft(count, 3) + "  " + exampleText(g.Cmd, g.Reason))
+		l := label(g.Example)
+		s.line(segment{"  ", ""}, segment{padRight(l, 5), labelStyle(l)}, segment{"  " + padLeft(count, 3) + "  ", ""}, segment{exampleText(g.Cmd, g.Reason), ""})
 		if all && g.Context != "" {
-			s.line(strings.Repeat(" ", 14) + "context: " + g.Context)
+			s.line(segment{strings.Repeat(" ", 14) + "context: ", dim}, segment{g.Context, dim})
 		}
 	}
 }
@@ -205,13 +217,55 @@ func (s *Session) showExamples(current *card.Card, next card.Card) {
 	}
 	fmt.Fprintln(s.Out, s.esc("  examples: "+strings.Join(parts, ", ")))
 	for _, e := range removed {
-		s.line("  - " + padRight(label(learn.Example{Decision: e.Decision, By: e.By}), 5) + "  " + exampleText(e.Cmd, e.Reason))
+		s.line(segment{"  - " + padRight(label(learn.Example{Decision: e.Decision, By: e.By}), 5) + "  ", red}, segment{exampleText(e.Cmd, e.Reason), red})
 	}
 }
 
-// line prints recorded text escaped and cut to the terminal width.
-func (s *Session) line(t string) {
-	fmt.Fprintln(s.Out, cut(s.esc(t), s.Width))
+// SGR styles for output to a terminal.
+const (
+	bold   = "1"
+	dim    = "2"
+	red    = "31"
+	green  = "32"
+	yellow = "33"
+)
+
+// segment is part of a line with its style.
+type segment struct{ text, style string }
+
+// line prints segments escaped, with the last one cut so that the line fits
+// the terminal width. Styles are added after escaping and cutting, so their
+// codes are not escaped and take no width.
+func (s *Session) line(segs ...segment) {
+	var b strings.Builder
+	used := 0
+	for i, sg := range segs {
+		t := s.esc(sg.text)
+		if i == len(segs)-1 && s.Width > 0 {
+			t = cut(t, max(1, s.Width-used))
+		}
+		used += columns(t)
+		b.WriteString(s.paint(sg.style, t))
+	}
+	fmt.Fprintln(s.Out, b.String())
+}
+
+// paint wraps t in style when the session colors its output.
+func (s *Session) paint(style, t string) string {
+	if !s.Color || style == "" || t == "" {
+		return t
+	}
+	return "\x1b[" + style + "m" + t + "\x1b[0m"
+}
+
+func labelStyle(label string) string {
+	switch label {
+	case card.DecisionAllow:
+		return green
+	case card.ByFlag:
+		return yellow
+	}
+	return red
 }
 
 // label names an example's decision; a flag is an ask the user reported.

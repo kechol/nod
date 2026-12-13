@@ -113,6 +113,7 @@ Runs three steps in order:
    of: `a` approve, `e` edit in `$VISUAL`, `$EDITOR` or `vi` (as `nod card edit`) and then apply, `s` keep for
    later, `r` reject (never proposed again from the same examples), `v` show every example with the message you
    sent before it, then ask again. End of input keeps the remaining proposals.
+   On a terminal the proposals and the question are colored, unless `NO_COLOR` is set to a non-empty value or `TERM` is `dumb`.
 
 It ends with the counts of approved, edited, kept and rejected proposals.
 
