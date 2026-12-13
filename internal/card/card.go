@@ -200,7 +200,7 @@ func (s *Store) Load(key string) (*Card, error) {
 }
 
 func (s *Store) save(c *Card) error {
-	c.UpdatedAt = s.now().Format(DateFormat)
+	c.UpdatedAt = s.now().Local().Format(DateFormat)
 	if err := c.Validate(); err != nil {
 		return err
 	}

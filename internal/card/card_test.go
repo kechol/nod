@@ -323,3 +323,18 @@ func TestAddAskExample(t *testing.T) {
 		t.Fatalf("a card was created for make: %+v", c)
 	}
 }
+
+func TestUpdatedAtIsTheLocalDate(t *testing.T) {
+	// 01:00 on Dec 7 at UTC+14 is still Dec 6 in every other time zone.
+	now := time.Date(2026, 12, 7, 1, 0, 0, 0, time.FixedZone("UTC+14", 14*3600))
+	s := &Store{Root: t.TempDir(), Now: func() time.Time { return now }}
+	if err := s.Update("make", func(*Card) (*Card, error) {
+		return &Card{Key: "make", Allow: []string{"make targets"}}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	c, err := s.Load("make")
+	if want := now.Local().Format(DateFormat); err != nil || c == nil || c.UpdatedAt != want {
+		t.Fatalf("updated_at = %+v (%v), want %s", c, err, want)
+	}
+}
