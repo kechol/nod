@@ -105,9 +105,14 @@ Runs three steps in order:
    its example count before the call, then `proposed`, `failed` or `nothing to propose` with the time taken. The
    errors of failed keys follow on stderr. `--no-learn` skips this step.
    When the backend cannot run, learning is skipped with a message and review goes on.
-3. Shows each proposal with a diff against the current card and the examples behind it, and asks for one of:
-   `a` approve, `e` edit in `$VISUAL`, `$EDITOR` or `vi` (as `nod card edit`) and then apply, `s` keep for later, `r` reject (never proposed again from the
-   same examples). End of input keeps the remaining proposals.
+3. Shows each proposal: its summary, then the examples behind it, then last the changes to the card, next to the
+   question. The examples with the same command, decision, reason and flag share a line with their count (`×3`);
+   at most five such lines are shown, asks and flags first and then the most frequent, and on a terminal each is
+   cut to its width. The changes to the card are a line diff of `key`, `allow`, `ask` and `notes`, and a line that
+   counts the examples kept, added and removed; every example the card would lose is listed. It then asks for one
+   of: `a` approve, `e` edit in `$VISUAL`, `$EDITOR` or `vi` (as `nod card edit`) and then apply, `s` keep for
+   later, `r` reject (never proposed again from the same examples), `v` show every example with the message you
+   sent before it, then ask again. End of input keeps the remaining proposals.
 
 It ends with the counts of approved, edited, kept and rejected proposals.
 

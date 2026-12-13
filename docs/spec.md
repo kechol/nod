@@ -409,8 +409,8 @@ Every proposal carries the list of examples it is based on and their counts (n a
 
 1. Flag wrong automatic allows (§9.3).
 2. Learn (§9.1). `--no-learn` skips this step; a backend that cannot run skips it with a message.
-3. Show proposals one at a time, with the diff against the current card and the examples behind them, and let the user choose:
-   - `a` approve (apply to the card) / `e` edit in `$VISUAL`, `$EDITOR` or `vi`, then apply / `s` hold for later / `r` reject (never proposed again from the same examples)
+3. Show proposals one at a time: the examples behind them grouped as in learning (§9.1) with their counts, at most five groups with asks first and then the most frequent, each cut to the terminal width; then last, next to the question, the diff of `key`, `allow`, `ask` and `notes` against the current card, with the examples counted as kept, added and removed and every removed one listed. Let the user choose:
+   - `a` approve (apply to the card) / `e` edit in `$VISUAL`, `$EDITOR` or `vi`, then apply / `s` hold for later / `r` reject (never proposed again from the same examples) / `v` show every group with its latest user message, then choose again
 
 ### 9.3 Flagging wrong allows
 

@@ -126,6 +126,7 @@ func runReview(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		Edit:   func(path string) error { return runEditor(path, stderr) },
 		Now:    time.Now,
 		Escape: printable,
+		Width:  terminalWidth(stdout),
 	}
 	evs, err := dir.LoadEvents()
 	if err != nil {

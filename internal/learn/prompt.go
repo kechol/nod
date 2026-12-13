@@ -97,49 +97,60 @@ type learnData struct {
 // (D-088).
 const MaxPromptExamples = 50
 
-// promptExample is one new example of the learning prompt: the evidence with
-// the same command, decision, reason and flag. Example is the newest of them
-// and members their 1-based numbers in the evidence.
-type promptExample struct {
+// EvidenceGroup is the evidence with the same command, decision, reason and
+// flag. Example is the newest of them and Members their 1-based numbers in the
+// evidence.
+type EvidenceGroup struct {
 	Example
-	members []int
+	Members []int
 }
 
-// groupEvidence groups the evidence and keeps at most MaxPromptExamples
-// groups, ask groups first and then those seen most often, in the order they
-// were first seen.
-func groupEvidence(evidence []Example) []promptExample {
+// GroupEvidence groups the evidence, in the order the groups were first seen.
+func GroupEvidence(evidence []Example) []EvidenceGroup {
 	type groupKey struct {
 		cmd, decision, reason string
 		flagged               bool
 	}
 	index := map[groupKey]int{}
-	var groups []promptExample
+	var groups []EvidenceGroup
 	for i, e := range evidence {
 		k := groupKey{e.Cmd, e.Decision, e.Reason, e.By == card.ByFlag}
 		j, ok := index[k]
 		if !ok {
 			j = len(groups)
 			index[k] = j
-			groups = append(groups, promptExample{})
+			groups = append(groups, EvidenceGroup{})
 		}
 		groups[j].Example = e
-		groups[j].members = append(groups[j].members, i+1)
+		groups[j].Members = append(groups[j].Members, i+1)
 	}
-	if len(groups) <= MaxPromptExamples {
-		return groups
-	}
-	slices.SortStableFunc(groups, func(a, b promptExample) int {
+	return groups
+}
+
+// SortByPriority puts ask groups first and then those seen most often,
+// keeping the order of groups that tie (D-088).
+func SortByPriority(groups []EvidenceGroup) {
+	slices.SortStableFunc(groups, func(a, b EvidenceGroup) int {
 		if aa, ba := a.Decision == card.DecisionAsk, b.Decision == card.DecisionAsk; aa != ba {
 			if aa {
 				return -1
 			}
 			return 1
 		}
-		return cmp.Compare(len(b.members), len(a.members))
+		return cmp.Compare(len(b.Members), len(a.Members))
 	})
+}
+
+// groupEvidence groups the evidence and keeps at most MaxPromptExamples
+// groups, chosen by SortByPriority, in the order they were first seen.
+func groupEvidence(evidence []Example) []EvidenceGroup {
+	groups := GroupEvidence(evidence)
+	if len(groups) <= MaxPromptExamples {
+		return groups
+	}
+	SortByPriority(groups)
 	groups = groups[:MaxPromptExamples]
-	slices.SortFunc(groups, func(a, b promptExample) int { return cmp.Compare(a.members[0], b.members[0]) })
+	slices.SortFunc(groups, func(a, b EvidenceGroup) int { return cmp.Compare(a.Members[0], b.Members[0]) })
 	return groups
 }
 
@@ -161,11 +172,11 @@ func BuildPrompt(key string, current *card.Card, evidence []Example, maxChars in
 	}
 	for i, g := range groupEvidence(evidence) {
 		count := 0
-		if len(g.members) > 1 {
-			count = len(g.members)
+		if len(g.Members) > 1 {
+			count = len(g.Members)
 		}
 		d.NewExamples = append(d.NewExamples, dataExample{Number: i + 1, Count: count, Cmd: g.Cmd, Context: cut(g.Context, maxChars), Decision: g.Decision, Reason: g.Reason, Flagged: g.By == card.ByFlag})
-		members = append(members, g.members)
+		members = append(members, g.Members)
 	}
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)

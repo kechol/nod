@@ -1,10 +1,15 @@
 package review
 
 import (
+	"bufio"
+	"bytes"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/kechol/nod/internal/card"
+	"github.com/kechol/nod/internal/learn"
 	"github.com/kechol/nod/internal/store"
 )
 
@@ -54,5 +59,125 @@ func TestAutoAllowsSkipsFlagged(t *testing.T) {
 	}
 	if allows, _ := autoAllows(evs, ""); len(allows) != 1 || allows[0].ID != "R2" {
 		t.Fatalf("allows = %+v", allows)
+	}
+}
+
+func newSession(t *testing.T, input string) (*Session, *bytes.Buffer) {
+	t.Helper()
+	d, err := store.Open(filepath.Join(t.TempDir(), "nod"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	return &Session{Dir: d, In: bufio.NewReader(strings.NewReader(input)), Out: &out}, &out
+}
+
+func evidence(id, cmd, decision, reason, by, context string) learn.Evidence {
+	return learn.Evidence{EventID: id, Tool: "Bash", Cmd: cmd, Context: context, Decision: decision, Reason: reason, By: by, At: "2026-12-01"}
+}
+
+// Nine groups of evidence: the five shown are the asks and then the allows
+// seen most often, and the card diff comes after them.
+func TestShowCapsEvidence(t *testing.T) {
+	p := &learn.Proposal{Key: "git push", Summary: "Learned", Card: card.Card{Key: "git push", Allow: []string{"Push a work branch"}, Ask: []string{}}, Counts: learn.Counts{Allowed: 15, Denied: 2}}
+	n := 0
+	add := func(cmd, decision, reason, by string, times int) {
+		for range times {
+			n++
+			p.Evidence = append(p.Evidence, evidence(fmt.Sprintf("E%d", n), cmd, decision, reason, by, "context of "+cmd))
+		}
+	}
+	add("git push origin a", "allow", "", "user", 1)
+	add("git push origin b", "allow", "", "user", 4)
+	add("git push --force origin a", "ask", "no force pushes", "user", 1)
+	add("git push origin c", "allow", "", "user", 1)
+	add("git push origin d", "allow", "", "user", 3)
+	add("git push upstream main", "ask", "upstream is not ours", "flag", 1)
+	add("git push origin e", "allow", "", "user", 1)
+	add("git push origin f", "allow", "", "user", 2)
+	add("git push origin g", "allow", "", "user", 2)
+
+	s, out := newSession(t, "v\ns\n")
+	if _, err := s.Run([]*learn.Proposal{p}); err != nil {
+		t.Fatal(err)
+	}
+	first, all, _ := strings.Cut(out.String(), "[v]iew all evidence? ")
+	want := "Evidence (15 allowed, 2 denied; 5 of 9 shown, v shows all):\n" +
+		"  ask         git push --force origin a — no force pushes\n" +
+		"  flag        git push upstream main — upstream is not ours\n" +
+		"  allow   ×4  git push origin b\n" +
+		"  allow   ×3  git push origin d\n" +
+		"  allow   ×2  git push origin f\n" +
+		"\nNew card:\n"
+	if !strings.Contains(first, want) || strings.Contains(first, "context of") {
+		t.Fatalf("first view:\n%s", first)
+	}
+	if strings.Index(first, "New card:") < strings.Index(first, "Evidence") {
+		t.Fatalf("card diff before the evidence:\n%s", first)
+	}
+	// v lists every group with its context, then asks again.
+	for _, w := range []string{"Evidence (15 allowed, 2 denied):\n", "  allow       git push origin e\n", "              context: context of git push origin e\n"} {
+		if !strings.Contains(all, w) {
+			t.Fatalf("all evidence lacks %q:\n%s", w, all)
+		}
+	}
+	if strings.Count(all, "[v]iew all evidence? ") != 1 || !strings.Contains(all, "Kept for later.") {
+		t.Fatalf("after v:\n%s", all)
+	}
+}
+
+// The examples are summarized, and every example that applying the proposal
+// pushes off the card is listed, as apply writes it.
+func TestShowListsRemovedExamples(t *testing.T) {
+	s, out := newSession(t, "")
+	current := card.Card{Key: "make test", Allow: []string{"Run the tests"}, Ask: []string{}}
+	for i := range card.MaxExamples {
+		current.Examples = append(current.Examples, card.Example{Cmd: fmt.Sprintf("make test N=%d", i), Decision: "allow", By: "user", At: fmt.Sprintf("2026-11-%02d", i+10)})
+	}
+	if err := (&card.Store{Root: s.Dir.Root}).Update("make test", func(*card.Card) (*card.Card, error) { return &current, nil }); err != nil {
+		t.Fatal(err)
+	}
+	p := &learn.Proposal{Key: "make test", Card: current, Counts: learn.Counts{Allowed: 2}}
+	for i := range 2 {
+		e := evidence(fmt.Sprintf("E%d", i), fmt.Sprintf("make test V=%d", i), "allow", "", "user", "")
+		p.Evidence = append(p.Evidence, e)
+		p.Card.AddExample(card.Example{Cmd: e.Cmd, Decision: e.Decision, By: e.By, At: "2026-12-01"}, card.MaxExamples)
+	}
+	s.show(1, 1, p)
+	want := "  examples: 6 kept, 2 added, 2 removed\n" +
+		"  - allow  make test N=0\n" +
+		"  - allow  make test N=1\n"
+	if !strings.Contains(out.String(), want) || strings.Contains(out.String(), "cmd:") {
+		t.Fatalf("output:\n%s", out.String())
+	}
+}
+
+func TestEvidenceIsCutToTheWidth(t *testing.T) {
+	s, out := newSession(t, "")
+	s.Width = 30
+	p := &learn.Proposal{Key: "echo", Card: card.Card{Key: "echo"}, Counts: learn.Counts{Allowed: 1},
+		Evidence: []learn.Evidence{evidence("E1", "echo 日本語のとても長いメッセージを出力する", "allow", "", "user", "")}}
+	s.show(1, 1, p)
+	if !strings.Contains(out.String(), "  allow       echo 日本語のと…\n") {
+		t.Fatalf("output:\n%s", out.String())
+	}
+}
+
+func TestCut(t *testing.T) {
+	cases := []struct {
+		in    string
+		width int
+		want  string
+	}{
+		{"abcdef", 0, "abcdef"},
+		{"abcdef", 6, "abcdef"},
+		{"abcdef", 5, "abcd…"},
+		{"ab日本語cd", 6, "ab日…"},
+		{"ab日本語cd", 7, "ab日本…"},
+	}
+	for _, c := range cases {
+		if got := cut(c.in, c.width); got != c.want || columns(got) > max(c.width, columns(c.in)) {
+			t.Errorf("cut(%q, %d) = %q, want %q", c.in, c.width, got, c.want)
+		}
 	}
 }

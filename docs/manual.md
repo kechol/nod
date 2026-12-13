@@ -102,8 +102,11 @@ When Claude Code's permission mode is `plan`, nod always lets the prompt through
    ask example on the card. Press Ctrl-D to stop and see the same list next time.
 2. **Learning.** It turns new answers and flags into card proposals with an AI model for learning. Allow rules are kept
    to the narrowest wording that explains what you allowed. Add `--no-learn` to skip this step.
-3. **Proposals.** For each proposal it shows the diff against the current card and the examples behind it.
-   Answer `a` to approve, `e` to edit it first, `s` to keep it for later or `r` to reject it. A rejected proposal is
+3. **Proposals.** For each proposal it shows the examples behind it, then the changes to the card. Repeated
+   examples share a line with their count, and only the first five lines are shown, denials and flags first; the
+   card's examples are counted rather than listed, except those the card would lose.
+   Answer `a` to approve, `e` to edit it first, `s` to keep it for later or `r` to reject it, or `v` to see every
+   example with your message before it. A rejected proposal is
    never made again from the same examples.
 
 Nothing that widens an allow takes effect until you approve it.

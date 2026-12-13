@@ -96,9 +96,11 @@ func TestReviewAllFourChoices(t *testing.T) {
 		"+   - Push a work branch",
 		"-   - Old rule",
 		"New card:",
-		"Evidence:",
-		"2026-11-29 allow: git push --example",
-		"Based on 2 allowed and 0 denied examples.",
+		"Evidence (1 allowed, 0 denied):",
+		"  allow       git push --example\n",
+		"  examples: 1 kept, 1 added\n",
+		"Evidence (2 allowed, 0 denied):",
+		"  allow   ×2  terraform plan --example\n",
 		"Approved 1, edited 1, kept 1, rejected 1.",
 	} {
 		if !strings.Contains(out, strings.TrimSuffix(want, "\n")) {
@@ -106,7 +108,7 @@ func TestReviewAllFourChoices(t *testing.T) {
 		}
 	}
 	// The unknown answer "x" was asked again rather than taken.
-	if strings.Count(out, "[a]pprove, [e]dit, [s]kip, [r]eject? ") != 5 {
+	if strings.Count(out, "[a]pprove, [e]dit, [s]kip, [r]eject, [v]iew all evidence? ") != 5 {
 		t.Errorf("prompts:\n%s", out)
 	}
 }

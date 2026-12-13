@@ -6,11 +6,15 @@ package review
 
 import (
 	"bufio"
+	"bytes"
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"time"
+
+	"gopkg.in/yaml.v3"
 
 	"github.com/kechol/nod/internal/card"
 	"github.com/kechol/nod/internal/learn"
@@ -28,6 +32,9 @@ type Session struct {
 	Edit   Editor
 	Now    func() time.Time
 	Escape func(string) string // makes untrusted text safe to print
+	// Width is the terminal width that evidence lines are cut to; 0 leaves
+	// them whole.
+	Width int
 }
 
 // Summary counts what a session did.
@@ -41,7 +48,7 @@ func (s *Session) Run(props []*learn.Proposal) (Summary, error) {
 	for i, p := range props {
 		s.show(i+1, len(props), p)
 		for {
-			fmt.Fprint(s.Out, "[a]pprove, [e]dit, [s]kip, [r]eject? ")
+			fmt.Fprint(s.Out, "[a]pprove, [e]dit, [s]kip, [r]eject, [v]iew all evidence? ")
 			line, err := s.In.ReadString('\n')
 			choice := strings.ToLower(strings.TrimSpace(line))
 			if err != nil && choice == "" {
@@ -80,6 +87,10 @@ func (s *Session) Run(props []*learn.Proposal) (Summary, error) {
 				sum.Rejected++
 				fmt.Fprintln(s.Out, "Rejected; these examples will not be proposed again.")
 				fmt.Fprintln(s.Out)
+			case "v":
+				s.showEvidence(p, true)
+				fmt.Fprintln(s.Out)
+				continue
 			default:
 				continue
 			}
@@ -96,47 +107,18 @@ func (s *Session) esc(t string) string {
 	return s.Escape(t)
 }
 
+// maxEvidenceShown bounds the evidence groups shown with a proposal, so that
+// the card diff stays on screen next to the question; v shows every group.
+const maxEvidenceShown = 5
+
 func (s *Session) show(n, total int, p *learn.Proposal) {
 	w := func(format string, a ...any) { fmt.Fprintln(s.Out, s.esc(fmt.Sprintf(format, a...))) }
 	w("Proposal %d/%d: %s", n, total, p.Key)
 	if p.Summary != "" {
 		w("  %s", p.Summary)
 	}
-	w("  Based on %d allowed and %d denied examples.", p.Counts.Allowed, p.Counts.Denied)
-	current, err := (&card.Store{Root: s.Dir.Root}).Load(p.Key)
-	if err != nil {
-		w("  The current card cannot be read: %v", err)
-	}
-	var before []byte
-	if current != nil {
-		before, _ = current.Marshal()
-	}
-	after, _ := p.Card.Marshal()
 	w("")
-	if current == nil {
-		w("New card:")
-	} else {
-		w("Changes to the card:")
-	}
-	for _, line := range Diff(lines(before), lines(after)) {
-		w("  %s", line)
-	}
-	w("")
-	w("Evidence:")
-	for _, e := range p.Evidence {
-		reason := ""
-		if e.Reason != "" {
-			reason = " (" + e.Reason + ")"
-		}
-		by := ""
-		if e.By == card.ByFlag {
-			by = " [flag]"
-		}
-		w("  %s %s: %s%s%s", e.At, e.Decision, e.Cmd, reason, by)
-		if e.Context != "" {
-			w("      context: %s", e.Context)
-		}
-	}
+	s.showEvidence(p, false)
 	if len(p.Dropped) > 0 {
 		w("")
 		w("Allow rules removed by the hard-rule check:")
@@ -145,25 +127,152 @@ func (s *Session) show(n, total int, p *learn.Proposal) {
 		}
 	}
 	w("")
+	current, err := (&card.Store{Root: s.Dir.Root}).Load(p.Key)
+	if err != nil {
+		w("The current card cannot be read: %v", err)
+	}
+	if current == nil {
+		w("New card:")
+	} else {
+		w("Changes to the card:")
+	}
+	for _, line := range Diff(ruleLines(current), ruleLines(&p.Card)) {
+		w("  %s", line)
+	}
+	s.showExamples(current, merge(p.Card, current))
+	w("")
 }
 
-// apply writes c as the card of p.Key under the lock. Examples added to the
-// card after the proposal was made (denials and flags) are kept, and the
-// proposal is removed.
+// showEvidence prints the evidence grouped by command, decision, reason and
+// flag, ask groups first and then those seen most often. Unless all is set it
+// shows at most maxEvidenceShown groups and leaves out the user's messages.
+func (s *Session) showEvidence(p *learn.Proposal, all bool) {
+	examples := make([]learn.Example, 0, len(p.Evidence))
+	for _, e := range p.Evidence {
+		examples = append(examples, learn.Example(e))
+	}
+	groups := learn.GroupEvidence(examples)
+	learn.SortByPriority(groups)
+	shown := groups
+	header := fmt.Sprintf("Evidence (%d allowed, %d denied):", p.Counts.Allowed, p.Counts.Denied)
+	if !all && len(groups) > maxEvidenceShown {
+		shown = groups[:maxEvidenceShown]
+		header = fmt.Sprintf("Evidence (%d allowed, %d denied; %d of %d shown, v shows all):", p.Counts.Allowed, p.Counts.Denied, len(shown), len(groups))
+	}
+	fmt.Fprintln(s.Out, s.esc(header))
+	for _, g := range shown {
+		count := ""
+		if len(g.Members) > 1 {
+			count = fmt.Sprintf("×%d", len(g.Members))
+		}
+		s.line("  " + padRight(label(g.Example), 5) + "  " + padLeft(count, 3) + "  " + exampleText(g.Cmd, g.Reason))
+		if all && g.Context != "" {
+			s.line(strings.Repeat(" ", 14) + "context: " + g.Context)
+		}
+	}
+}
+
+// showExamples summarizes how the card's examples change when the proposal
+// is applied, and lists every example it removes.
+func (s *Session) showExamples(current *card.Card, next card.Card) {
+	var before []card.Example
+	if current != nil {
+		before = current.Examples
+	}
+	kept := 0
+	for _, e := range next.Examples {
+		if slices.Contains(before, e) {
+			kept++
+		}
+	}
+	var removed []card.Example
+	for _, e := range before {
+		if !next.HasExample(e) {
+			removed = append(removed, e)
+		}
+	}
+	var parts []string
+	for _, c := range []struct {
+		n    int
+		what string
+	}{{kept, "kept"}, {len(next.Examples) - kept, "added"}, {len(removed), "removed"}} {
+		if c.n > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", c.n, c.what))
+		}
+	}
+	if len(parts) == 0 {
+		return
+	}
+	fmt.Fprintln(s.Out, s.esc("  examples: "+strings.Join(parts, ", ")))
+	for _, e := range removed {
+		s.line("  - " + padRight(label(learn.Example{Decision: e.Decision, By: e.By}), 5) + "  " + exampleText(e.Cmd, e.Reason))
+	}
+}
+
+// line prints recorded text escaped and cut to the terminal width.
+func (s *Session) line(t string) {
+	fmt.Fprintln(s.Out, cut(s.esc(t), s.Width))
+}
+
+// label names an example's decision; a flag is an ask the user reported.
+func label(e learn.Example) string {
+	if e.By == card.ByFlag {
+		return card.ByFlag
+	}
+	return e.Decision
+}
+
+func exampleText(cmd, reason string) string {
+	if reason == "" {
+		return cmd
+	}
+	return cmd + " — " + reason
+}
+
+// ruleLines renders the parts of a card a proposal changes line by line:
+// examples are summarized instead (showExamples).
+func ruleLines(c *card.Card) []string {
+	if c == nil {
+		return nil
+	}
+	var buf bytes.Buffer
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	err := enc.Encode(struct {
+		Key   string   `yaml:"key"`
+		Allow []string `yaml:"allow"`
+		Ask   []string `yaml:"ask"`
+		Notes string   `yaml:"notes,omitempty"`
+	}{c.Key, c.Allow, c.Ask, c.Notes})
+	if err != nil || enc.Close() != nil {
+		return nil
+	}
+	return lines(buf.Bytes())
+}
+
+// merge is the card that applying c writes over current: examples added to
+// the card after the proposal was made (denials and flags) are kept.
+func merge(c card.Card, current *card.Card) card.Card {
+	next := c
+	next.Examples = append([]card.Example(nil), c.Examples...)
+	if current != nil {
+		for _, e := range current.Examples {
+			if !next.HasExample(e) {
+				next.Examples = append(next.Examples, e)
+			}
+		}
+	}
+	next.TrimExamples(card.MaxExamples)
+	return next
+}
+
+// apply writes c as the card of p.Key under the lock, as merge combines it
+// with the card on disk, and removes the proposal.
 func (s *Session) apply(p *learn.Proposal, c card.Card) error {
 	store := &card.Store{Root: s.Dir.Root, Now: s.Now}
 	err := store.Update(p.Key, func(current *card.Card) (*card.Card, error) {
-		next := c
+		next := merge(c, current)
 		next.Key = p.Key
-		next.Examples = append([]card.Example(nil), c.Examples...)
-		if current != nil {
-			for _, e := range current.Examples {
-				if !next.HasExample(e) {
-					next.Examples = append(next.Examples, e)
-				}
-			}
-		}
-		next.TrimExamples(card.MaxExamples)
 		return &next, nil
 	})
 	if err != nil {
