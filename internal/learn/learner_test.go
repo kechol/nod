@@ -286,6 +286,34 @@ func TestSaveProposalKeepsAnotherKeysProposal(t *testing.T) {
 	}
 }
 
+func TestRemoveProposalKeepsARegeneratedOne(t *testing.T) {
+	root := t.TempDir()
+	shown := &Proposal{Key: "git push", Summary: "s", Card: card.Card{Key: "git push", Allow: []string{"x"}}, Evidence: []Evidence{{EventID: "E1"}}, CreatedAt: "2026-11-30"}
+	if err := SaveProposal(root, shown); err != nil {
+		t.Fatal(err)
+	}
+	regenerated := *shown
+	regenerated.Evidence = []Evidence{{EventID: "E1"}, {EventID: "E2"}}
+	if err := SaveProposal(root, &regenerated); err != nil {
+		t.Fatal(err)
+	}
+	if err := RemoveProposal(root, shown); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := LoadProposal(root, "git push"); err != nil || p == nil || len(p.Evidence) != 2 {
+		t.Fatalf("the regenerated proposal is %+v (%v)", p, err)
+	}
+	if err := RemoveProposal(root, &regenerated); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := LoadProposal(root, "git push"); err != nil || p != nil {
+		t.Fatalf("the reviewed proposal is still there: %+v (%v)", p, err)
+	}
+	if err := RemoveProposal(root, &regenerated); err != nil {
+		t.Fatalf("removing a missing proposal: %v", err)
+	}
+}
+
 func TestLearnDoesNotRepeatAnExampleTheCardHas(t *testing.T) {
 	d := learnDir(t)
 	// The denial with a reason added its ask example to the card when it
@@ -339,8 +367,14 @@ func TestLearnFailedKeyDoesNotRepeatOthers(t *testing.T) {
 		if _, err := newLearner(d, c).Run(context.Background()); err != nil {
 			t.Fatal(err)
 		}
-		if err := RemoveProposal(d.Root, "git push"); err != nil {
+		p, err := LoadProposal(d.Root, "git push")
+		if err != nil {
 			t.Fatal(err)
+		}
+		if p != nil {
+			if err := RemoveProposal(d.Root, p); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	if c.calls["git push"] != 1 || c.calls["make build"] != 1 {

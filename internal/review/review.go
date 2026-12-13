@@ -332,7 +332,7 @@ func (s *Session) apply(p *learn.Proposal, c card.Card) error {
 	if err != nil {
 		return err
 	}
-	return learn.RemoveProposal(s.Dir.Root, p.Key)
+	return learn.RemoveProposal(s.Dir.Root, p)
 }
 
 // edit lets the user change the proposed card. ok is false when the user

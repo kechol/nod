@@ -259,5 +259,5 @@ func Reject(dir *store.Dir, p *Proposal) error {
 	if err != nil {
 		return err
 	}
-	return RemoveProposal(dir.Root, p.Key)
+	return RemoveProposal(dir.Root, p)
 }

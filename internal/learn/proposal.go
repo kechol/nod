@@ -120,13 +120,46 @@ func SaveProposal(root string, p *Proposal) error {
 	})
 }
 
-// RemoveProposal deletes the proposal of key.
-func RemoveProposal(root, key string) error {
-	err := os.Remove(ProposalPath(root, key))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
+// RemoveProposal deletes p's file under the cards lock. A learning run may
+// have regenerated the proposal of p.Key after p was read, merging new
+// evidence into it; that file differs from p in its evidence and is kept, so
+// the new evidence is still reviewed. A file of another key is kept too.
+func RemoveProposal(root string, p *Proposal) error {
+	path := ProposalPath(root, p.Key)
+	return store.WithLock(store.CardsLockPath(root), func() error {
+		b, err := os.ReadFile(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if cur, err := ParseProposal(b); err == nil && (cur.Key != p.Key || !sameEvidence(cur.Evidence, p.Evidence)) {
+			return nil
+		}
+		err = os.Remove(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return err
+	})
+}
+
+// sameEvidence reports whether a and b hold the same event IDs.
+func sameEvidence(a, b []Evidence) bool {
+	if len(a) != len(b) {
+		return false
 	}
-	return err
+	ids := make(map[string]bool, len(a))
+	for _, e := range a {
+		ids[e.EventID] = true
+	}
+	for _, e := range b {
+		if !ids[e.EventID] {
+			return false
+		}
+	}
+	return true
 }
 
 // ListProposals returns every proposal in key order. Files that do not decode
