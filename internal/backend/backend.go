@@ -68,7 +68,7 @@ func New(kind, model string, timeout time.Duration, tool ToolSpec, autoFallback 
 }
 
 // AnthropicCaller calls the Messages API with one tool forced through
-// tool_choice (D-009), and returns that tool call's input. SDK retries are off.
+// tool_choice (D-054), and returns that tool call's input. SDK retries are off.
 type AnthropicCaller struct {
 	client    anthropic.Client
 	model     string

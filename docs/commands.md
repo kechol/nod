@@ -81,7 +81,9 @@ nod explain [--cwd DIR] [--judge] '<command>'
 
 Shows how nod would handle a Bash command, without recording anything: its units with their keys, argv, flags,
 redirections and directory; whether each key has a card; the hard rules that match; and, on the `Result` line, the
-decision and reason the hook would return in the configured mode.
+decision and reason the hook would return in the configured mode. A problem met while evaluating, such as an
+unreadable card or a backend that cannot run, is shown as an `Error:` line before `Result`, where the hook would log
+it, and does not change the exit status.
 
 | Option | Meaning |
 |---|---|

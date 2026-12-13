@@ -12,8 +12,8 @@ type Project struct {
 	Branch string // current branch; "" when detached or unknown
 }
 
-// FindProject looks for .git from cwd upward, reading files only (nod never
-// runs git). A .git file of a worktree is followed through its gitdir line.
+// FindProject looks for .git from cwd upward by reading files, without running
+// git (D-018). A .git file of a worktree is followed through its gitdir line.
 func FindProject(cwd string) Project {
 	if cwd == "" || !filepath.IsAbs(cwd) {
 		return Project{}
