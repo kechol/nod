@@ -36,23 +36,62 @@ func learnOnce(dir *store.Dir, cfg *config.Config, stdout, stderr io.Writer) err
 		Now:       time.Now,
 		HardCheck: learn.NewHardChecker(hard.Env{Home: home, DataDir: dir.Root, TmpDir: os.Getenv("TMPDIR")}, cfg.KeyTable(), cfg.HardRules()),
 	}
+	progress := &learnProgress{out: stdout, model: cfg.Learn.Model}
+	l.Progress = progress
 	res, err := l.Run(context.Background())
 	if err != nil {
 		return err
 	}
-	for _, k := range res.Proposed {
-		fmt.Fprintf(stdout, "Proposed a change to the card of %s.\n", printable(k))
-	}
 	for _, e := range res.Errors {
 		fmt.Fprintf(stderr, "nod: learn: %s\n", printable(e.Error()))
 	}
-	if len(res.Proposed) == 0 && len(res.Errors) == 0 {
+	if !progress.began {
 		fmt.Fprintln(stdout, "Nothing new to learn.")
 	}
 	if len(res.Errors) > 0 {
 		return fmt.Errorf("%d keys failed; their new examples are not learned again", len(res.Errors))
 	}
 	return nil
+}
+
+// learnProgress prints a line per key as learning goes. The key's name is
+// printed before its model call, which can take up to learnTimeout, so the
+// output shows which key the review is waiting on. Errors are printed after
+// the run, not in the middle of a line.
+type learnProgress struct {
+	out   io.Writer
+	model string
+	keys  int
+	began bool
+}
+
+func (p *learnProgress) Begin(keys, examples int) {
+	p.began = true
+	p.keys = keys
+	fmt.Fprintf(p.out, "Learning from %s for %s with %s (one model call per key, up to %d minutes each).\n",
+		plural(examples, "new example"), plural(keys, "key"), printable(p.model), int(learnTimeout.Minutes()))
+}
+
+func (p *learnProgress) KeyStart(n int, key string, examples int) {
+	fmt.Fprintf(p.out, "[%d/%d] %s (%s)... ", n, p.keys, printable(key), plural(examples, "example"))
+}
+
+func (p *learnProgress) KeyDone(_ string, outcome learn.KeyOutcome, took time.Duration) {
+	word := "proposed"
+	switch outcome {
+	case learn.KeyNoChange:
+		word = "nothing to propose"
+	case learn.KeyFailed:
+		word = "failed"
+	}
+	fmt.Fprintf(p.out, "%s (%s)\n", word, took.Round(time.Second))
+}
+
+func plural(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
 }
 
 func runReview(args []string, stdin io.Reader, stdout, stderr io.Writer) int {

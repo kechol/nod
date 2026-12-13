@@ -100,7 +100,10 @@ Runs three steps in order:
    and asks once for the numbers of the wrong ones, such as `2 5`; Enter means none. For each number it asks why,
    records a flag, and adds an ask example to the card of every key the allow was attributed to. Any answer moves
    the review position past the listed allows; end of input (Ctrl-D) keeps them for next time.
-2. Learns: turns new outcomes and flags into card proposals with the learning model. `--no-learn` skips this step.
+2. Learns: turns new outcomes and flags into card proposals with the learning model, one model call per key (up to
+   two minutes each). It first prints how many keys and examples it learns from, then a line per key: the key and
+   its example count before the call, then `proposed`, `failed` or `nothing to propose` with the time taken. The
+   errors of failed keys follow on stderr. `--no-learn` skips this step.
    When the backend cannot run, learning is skipped with a message and review goes on.
 3. Shows each proposal with a diff against the current card and the examples behind it, and asks for one of:
    `a` approve, `e` edit in `$VISUAL`, `$EDITOR` or `vi` (as `nod card edit`) and then apply, `s` keep for later, `r` reject (never proposed again from the

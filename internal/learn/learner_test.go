@@ -395,3 +395,82 @@ func TestLearnPostCheckReadsEveryGroupedExample(t *testing.T) {
 		t.Fatalf("proposal = %+v", p)
 	}
 }
+
+// progressLog records the Progress calls of a run as lines.
+type progressLog struct{ lines []string }
+
+func (p *progressLog) Begin(keys, examples int) {
+	p.lines = append(p.lines, fmt.Sprintf("begin %d keys %d examples", keys, examples))
+}
+
+func (p *progressLog) KeyStart(n int, key string, examples int) {
+	p.lines = append(p.lines, fmt.Sprintf("start %d %s %d", n, key, examples))
+}
+
+func (p *progressLog) KeyDone(key string, outcome KeyOutcome, took time.Duration) {
+	p.lines = append(p.lines, fmt.Sprintf("done %s %d %s", key, outcome, took))
+}
+
+func TestLearnReportsProgressPerKey(t *testing.T) {
+	d := learnDir(t)
+	push := bashReq("R1", "git push origin feat", "record", "git push")
+	build := bashReq("R2", "make build", "record", "make build")
+	writeEvents(t, d, push, build, outcomeEv("E1", "R1", "user_allowed", ""), outcomeEv("E2", "R2", "user_allowed", ""))
+	l := newLearner(d, &keyCaller{failKey: "make build", calls: map[string]int{}})
+	clock := time.Date(2026, 11, 30, 9, 0, 0, 0, time.Local)
+	l.Now = func() time.Time { clock = clock.Add(time.Second); return clock }
+	p := &progressLog{}
+	l.Progress = p
+	res, err := l.Run(context.Background())
+	if err != nil || len(res.Proposed) != 1 || len(res.Errors) != 1 {
+		t.Fatalf("result = %+v, %v", res, err)
+	}
+	// Each key is announced before its model call, and the key that failed
+	// is reported as failed. The clock ticks once more for the proposal's
+	// date, so a written proposal takes two ticks.
+	got := strings.Join(p.lines, "\n")
+	want := strings.Join([]string{
+		"begin 2 keys 2 examples",
+		"start 1 git push 1",
+		fmt.Sprintf("done git push %d 2s", KeyProposed),
+		"start 2 make build 1",
+		fmt.Sprintf("done make build %d 1s", KeyFailed),
+	}, "\n")
+	if got != want {
+		t.Fatalf("progress:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestLearnReportsNoChangeAndNothingToLearn(t *testing.T) {
+	d := learnDir(t)
+	writeEvents(t, d, pushRequests()...)
+	c := &recordingCaller{answer: proposeAnswer}
+	if _, err := newLearner(d, c).Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	prop, _ := LoadProposal(d.Root, "git push")
+	if err := Reject(d, prop); err != nil {
+		t.Fatal(err)
+	}
+	// The same events again, all rejected: the key is learned without a
+	// model call and nothing is written or counted as proposed.
+	if err := d.UpdateState(func(s *store.State) error { s.LearnPosition = ""; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	l := newLearner(d, c)
+	p := &progressLog{}
+	l.Progress = p
+	res, err := l.Run(context.Background())
+	if err != nil || len(res.Proposed) != 0 || len(res.Errors) != 0 || len(c.prompts) != 1 {
+		t.Fatalf("result = %+v, %v, %d calls", res, err, len(c.prompts))
+	}
+	if got := strings.Join(p.lines, "|"); got != fmt.Sprintf("begin 1 keys 2 examples|start 1 git push 2|done git push %d 0s", KeyNoChange) {
+		t.Fatalf("progress = %q", got)
+	}
+	// With nothing after the position, Progress hears nothing.
+	p = &progressLog{}
+	l.Progress = p
+	if _, err := l.Run(context.Background()); err != nil || len(p.lines) != 0 {
+		t.Fatalf("progress = %q, %v", p.lines, err)
+	}
+}

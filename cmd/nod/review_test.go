@@ -1,11 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kechol/nod/internal/card"
 	"github.com/kechol/nod/internal/learn"
@@ -147,7 +149,7 @@ func TestReviewRunsLearnFirst(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("code = %d, stderr = %q", code, errOut)
 	}
-	if calls.Load() != 1 || !strings.Contains(out, "Proposed a change to the card of make test.") || !strings.Contains(out, "New card for make test") {
+	if calls.Load() != 1 || !strings.Contains(out, "Learning from 1 new example for 1 key with claude-sonnet-5-5") || !strings.Contains(out, "[1/1] make test (1 example)... proposed (") || !strings.Contains(out, "New card for make test") {
 		t.Fatalf("calls = %d\n%s", calls.Load(), out)
 	}
 	c, _ := (&card.Store{Root: dataDir}).Load("make test")
@@ -177,7 +179,7 @@ func TestReviewLearnsThroughClaude(t *testing.T) {
 	appendEvents(t, dataDir, r, &store.Outcome{Type: "outcome", ID: "E1", RequestID: "R1", TS: "2026-11-29T10:01:00.000Z", Outcome: "user_allowed", Source: "post_tool_use"})
 	argsFile := fakeClaudeCommand(t, `{"is_error":false,"structured_output":{"allow":[{"rule":"Run the test target","based_on":[1]}],"ask":[],"notes":"","summary":"New card for make test"}}`)
 	out, errOut, code := runCLI(t, "a\n", "review")
-	if code != 0 || !strings.Contains(out, "Proposed a change to the card of make test.") {
+	if code != 0 || !strings.Contains(out, "[1/1] make test (1 example)... proposed (") {
 		t.Fatalf("code = %d, stderr = %q\n%s", code, errOut, out)
 	}
 	if c, _ := (&card.Store{Root: dataDir}).Load("make test"); c == nil || len(c.Allow) != 1 || c.Allow[0] != "Run the test target" {
@@ -297,5 +299,24 @@ func TestReviewFlagWithoutCard(t *testing.T) {
 	}
 	if evs := readEvents(t, dataDir); evs[len(evs)-1]["type"] != "flag" {
 		t.Fatal("flag not recorded")
+	}
+}
+
+func TestLearnProgressLines(t *testing.T) {
+	var out bytes.Buffer
+	p := &learnProgress{out: &out, model: "claude-sonnet-5-5"}
+	p.Begin(3, 15)
+	p.KeyStart(1, "git push", 12)
+	p.KeyDone("git push", learn.KeyProposed, 18400*time.Millisecond)
+	p.KeyStart(2, "gh pr create", 2)
+	p.KeyDone("gh pr create", learn.KeyFailed, 2*time.Minute)
+	p.KeyStart(3, "make\x1b[2Jtest", 1)
+	p.KeyDone("make test", learn.KeyNoChange, 0)
+	want := "Learning from 15 new examples for 3 keys with claude-sonnet-5-5 (one model call per key, up to 2 minutes each).\n" +
+		"[1/3] git push (12 examples)... proposed (18s)\n" +
+		"[2/3] gh pr create (2 examples)... failed (2m0s)\n" +
+		"[3/3] make" + printable("\x1b") + "[2Jtest (1 example)... nothing to propose (0s)\n"
+	if out.String() != want {
+		t.Fatalf("output:\n%q\nwant:\n%q", out.String(), want)
 	}
 }

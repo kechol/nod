@@ -23,7 +23,29 @@ type Learner struct {
 	// HardCheck runs the hard rules on an example; allow rules that rest only
 	// on matching examples are dropped. It must be set.
 	HardCheck HardChecker
+	// Progress, when set, hears about each key as it is learned.
+	Progress Progress
 }
+
+// Progress hears how a learning run goes, one key at a time, so that a
+// command can show it while the model calls run.
+type Progress interface {
+	// Begin is called once before the first key, only when there are keys.
+	Begin(keys, examples int)
+	// KeyStart is called before a key is learned; n counts from 1.
+	KeyStart(n int, key string, examples int)
+	// KeyDone is called after a key is learned.
+	KeyDone(key string, outcome KeyOutcome, took time.Duration)
+}
+
+// KeyOutcome is how learning one key ended.
+type KeyOutcome int
+
+const (
+	KeyProposed KeyOutcome = iota // a proposal was written
+	KeyNoChange                   // every new example was rejected before; nothing was written
+	KeyFailed                     // the key failed; its error is in RunResult.Errors
+)
 
 // RunResult reports one learn run.
 type RunResult struct {
@@ -46,12 +68,32 @@ func (l *Learner) Run(ctx context.Context) (*RunResult, error) {
 	}
 	batches, last := Collect(evs, pos)
 	res := &RunResult{}
-	for _, b := range batches {
-		if err := l.propose(ctx, b); err != nil {
-			res.Errors = append(res.Errors, fmt.Errorf("%s: %w", b.Key, err))
-			continue
+	if l.Progress != nil && len(batches) > 0 {
+		examples := 0
+		for _, b := range batches {
+			examples += len(b.Examples)
 		}
-		res.Proposed = append(res.Proposed, b.Key)
+		l.Progress.Begin(len(batches), examples)
+	}
+	for i, b := range batches {
+		start := l.now()
+		if l.Progress != nil {
+			l.Progress.KeyStart(i+1, b.Key, len(b.Examples))
+		}
+		outcome := KeyProposed
+		written, err := l.propose(ctx, b)
+		switch {
+		case err != nil:
+			res.Errors = append(res.Errors, fmt.Errorf("%s: %w", b.Key, err))
+			outcome = KeyFailed
+		case written:
+			res.Proposed = append(res.Proposed, b.Key)
+		default:
+			outcome = KeyNoChange
+		}
+		if l.Progress != nil {
+			l.Progress.KeyDone(b.Key, outcome, l.now().Sub(start))
+		}
 	}
 	if err := Advance(l.Dir, last); err != nil {
 		return res, err
@@ -66,16 +108,17 @@ func (l *Learner) now() time.Time {
 	return l.Now()
 }
 
-// propose writes the proposal of one key. An unprocessed proposal for the
-// key is rebuilt with its evidence and the new evidence combined.
-func (l *Learner) propose(ctx context.Context, b Batch) error {
+// propose writes the proposal of one key and reports whether it wrote one. An
+// unprocessed proposal for the key is rebuilt with its evidence and the new
+// evidence combined.
+func (l *Learner) propose(ctx context.Context, b Batch) (bool, error) {
 	current, err := (&card.Store{Root: l.Dir.Root}).Load(b.Key)
 	if err != nil {
-		return err
+		return false, err
 	}
 	existing, err := LoadProposal(l.Dir.Root, b.Key)
 	if err != nil {
-		return err
+		return false, err
 	}
 	var evidence []Evidence
 	if existing != nil {
@@ -83,7 +126,7 @@ func (l *Learner) propose(ctx context.Context, b Batch) error {
 	}
 	st, err := l.Dir.LoadState()
 	if err != nil {
-		return err
+		return false, err
 	}
 	rejected := map[string]bool{}
 	for _, id := range st.Rejected[b.Key] {
@@ -97,24 +140,24 @@ func (l *Learner) propose(ctx context.Context, b Batch) error {
 	}
 	evidence = mergeEvidence(evidence, fresh)
 	if len(evidence) == 0 {
-		return nil
+		return false, nil
 	}
 	prompt, members, err := BuildPrompt(b.Key, current, evidenceExamples(evidence), l.MaxChars)
 	if err != nil {
-		return err
+		return false, err
 	}
 	raw, err := l.Caller.Call(ctx, prompt)
 	if err != nil {
-		return err
+		return false, err
 	}
 	var out Proposed
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&out); err != nil {
-		return fmt.Errorf("decode learning output: %w", err)
+		return false, fmt.Errorf("decode learning output: %w", err)
 	}
 	if l.HardCheck == nil {
-		return fmt.Errorf("learner has no hard rule check")
+		return false, fmt.Errorf("learner has no hard rule check")
 	}
 	// based_on numbers the prompt's examples; the post-check reads every
 	// piece of evidence each of them stands for.
@@ -142,7 +185,10 @@ func (l *Learner) propose(ctx context.Context, b Batch) error {
 	}
 	next.TrimExamples(card.MaxExamples)
 	p := &Proposal{Key: b.Key, Summary: strings.TrimSpace(out.Summary), Card: next, Evidence: evidence, Counts: countEvidence(evidence), Dropped: dropped, CreatedAt: l.now().Local().Format(card.DateFormat)}
-	return SaveProposal(l.Dir.Root, p)
+	if err := SaveProposal(l.Dir.Root, p); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // mergeEvidence appends the new examples that are not already in have.
