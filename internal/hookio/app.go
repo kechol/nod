@@ -234,10 +234,11 @@ func (a *App) findAnswer(path string, p *store.Pending) (transcript.Answer, stri
 		var in struct {
 			Command string `json:"command"`
 		}
-		if p.ToolName != "Bash" || json.Unmarshal(p.ToolInput, &in) != nil {
+		asked, err := time.Parse(time.RFC3339Nano, p.TS)
+		if p.ToolName != "Bash" || err != nil || json.Unmarshal(p.ToolInput, &in) != nil {
 			return transcript.NotFound, "", nil
 		}
-		answer, err := transcript.CodexFind(path, in.Command)
+		answer, err := transcript.CodexFind(path, in.Command, asked)
 		return answer, "", err
 	}
 	if p.AgentID != nil {

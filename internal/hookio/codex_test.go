@@ -124,11 +124,12 @@ func TestCodexDoesNotReadAClaudeTranscriptAsItsRollout(t *testing.T) {
 }
 
 // codexRollout is a Codex rollout in which the user asked for two commands:
-// make test ran, and git push --force was refused.
+// make test ran, and git push --force was refused. Both come after denyNow,
+// when the test's requests are made.
 const codexRollout = `{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","content":[{"type":"text","text":"Test, then force-push"}]}}}
 {"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"<environment_context>cwd /w</environment_context>"}]}}
-{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","command":["/bin/zsh","-lc","make test"],"status":"completed","exit_code":0}}}
-{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","command":["/bin/zsh","-lc","git push --force"],"status":"declined"}}}
+{"timestamp":"2026-12-01T00:00:01.000Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","command":["/bin/zsh","-lc","make test"],"status":"completed","exit_code":0}}}
+{"timestamp":"2026-12-01T00:00:02.000Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","command":["/bin/zsh","-lc","git push --force"],"status":"declined"}}}
 `
 
 func TestCodexStopSettlesFromTheRollout(t *testing.T) {

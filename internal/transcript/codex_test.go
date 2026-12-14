@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 )
 
 var rollout = filepath.Join("testdata", "rollout.jsonl")
@@ -22,34 +23,49 @@ func TestCodexUserMessagesReadsOnlyUserMessageItems(t *testing.T) {
 	}
 }
 
-func TestCodexFind(t *testing.T) {
-	cases := []struct {
-		command string
-		want    Answer
-	}{
-		{"make test", Allowed},
-		// The latest run of git push was declined, after an earlier one ran.
-		{"git push", NotFound},
-		{"git push --force", NotFound},
-		// Its payload is a string, not the object the reader knows.
-		{"make deploy", NotFound},
-		{"make", NotFound},
-		{"rm -rf build", NotFound},
-	}
-	for _, c := range cases {
-		got, err := CodexFind(rollout, c.command)
+func TestCodexFindReadsTheFirstRunAfterTheRequest(t *testing.T) {
+	at := func(clock string) time.Time {
+		t.Helper()
+		ts, err := time.Parse(time.RFC3339Nano, "2026-12-14T"+clock+"Z")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got != c.want {
-			t.Errorf("CodexFind(%q) = %v, want %v", c.command, got, c.want)
-		}
+		return ts
+	}
+	cases := []struct {
+		name    string
+		command string
+		asked   string
+		want    Answer
+	}{
+		{"ran", "make test", "10:00:14.000", Allowed},
+		{"the earlier of two runs", "git push", "10:00:03.000", Allowed},
+		{"declined", "git push", "10:00:15.500", NotFound},
+		{"only runs before the request", "git push", "10:00:17.000", NotFound},
+		{"only an earlier run that completed", "make test", "10:00:16.000", NotFound},
+		// The model ran it again in the sandbox after the user refused.
+		{"declined, then run again", "git push --force", "10:00:11.000", NotFound},
+		{"payload is a string", "make deploy", "10:00:00.000", NotFound},
+		{"no timestamp", "make lint", "10:00:00.000", NotFound},
+		{"only a prefix", "make", "10:00:00.000", NotFound},
+		{"never run", "rm -rf build", "10:00:00.000", NotFound},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := CodexFind(rollout, c.command, at(c.asked))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != c.want {
+				t.Errorf("CodexFind(%q, %s) = %v, want %v", c.command, c.asked, got, c.want)
+			}
+		})
 	}
 }
 
 func TestCodexMissingRolloutIsNotFound(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "none.jsonl")
-	if got, err := CodexFind(missing, "git push"); err != nil || got != NotFound {
+	if got, err := CodexFind(missing, "git push", time.Time{}); err != nil || got != NotFound {
 		t.Fatalf("CodexFind = %v, %v", got, err)
 	}
 	if got, err := CodexUserMessages(missing, 3, 500); err != nil || got != nil {

@@ -7,6 +7,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"time"
 )
 
 // Codex's rollout is JSONL whose lines carry "type" and an object "payload".
@@ -26,8 +27,9 @@ const (
 )
 
 type rolloutLine struct {
-	Type    string `json:"type"`
-	Payload struct {
+	Timestamp string `json:"timestamp"`
+	Type      string `json:"type"`
+	Payload   struct {
 		Type string `json:"type"`
 		Item struct {
 			Type    string          `json:"type"`
@@ -88,12 +90,16 @@ func CodexUserMessages(path string, n, maxChars int) ([]string, error) {
 	return msgs, nil
 }
 
-// CodexFind reads how the latest run of command, a Bash call's
-// tool_input.command, ended in the rollout: a CommandExecution whose command
-// ends with it and whose status is completed is Allowed. Anything else is
-// NotFound, declined included: Codex writes declined when the user refuses,
-// but it is not yet known that nothing else writes it (spec §7.2; P7).
-func CodexFind(path, command string) (Answer, error) {
+// CodexFind reads how the run of command, a Bash call's
+// tool_input.command, that Codex asked about at asked ended in the rollout.
+// That run is the first CommandExecution of command written at or after
+// asked: a run before it was another call, and a later one may be the model
+// running the command again inside the sandbox after the user refused. Its
+// status completed is Allowed. Anything else is NotFound: a run without a
+// readable timestamp, no run, and declined, which Codex writes when the user
+// refuses but which is not yet known to come from nothing else (spec §7.2;
+// P7).
+func CodexFind(path, command string, asked time.Time) (Answer, error) {
 	if path == "" || command == "" {
 		return NotFound, nil
 	}
@@ -103,16 +109,25 @@ func CodexFind(path, command string) (Answer, error) {
 		if !ok {
 			return false
 		}
+		ts, err := time.Parse(time.RFC3339Nano, l.Timestamp)
+		if err != nil {
+			return false
+		}
+		if ts.Before(asked) {
+			return true
+		}
 		// The command is the shell, its options and the command the model
 		// gave, such as ["/bin/zsh", "-lc", "git push"].
 		var argv []string
 		if json.Unmarshal(l.Payload.Item.Command, &argv) != nil || len(argv) == 0 || argv[len(argv)-1] != command {
 			return false
 		}
+		// Reading backwards, the run met last is the first after asked.
+		answer = NotFound
 		if l.Payload.Item.Status == statusCompleted {
 			answer = Allowed
 		}
-		return true
+		return false
 	})
 	if errors.Is(err, os.ErrNotExist) {
 		return NotFound, nil
