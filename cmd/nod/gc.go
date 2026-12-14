@@ -1,7 +1,6 @@
 package main
 
 import (
-	"flag"
 	"fmt"
 	"io"
 	"time"
@@ -10,15 +9,12 @@ import (
 )
 
 func runGC(args []string, _ io.Reader, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("gc", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	fs.Usage = func() { fmt.Fprintln(stderr, "Usage: nod gc") }
-	if err := fs.Parse(args); err != nil {
-		return 2
+	fs := newFlagSet("gc")
+	if code, ok := parseArgs(fs, args, stdout, stderr); !ok {
+		return code
 	}
 	if fs.NArg() != 0 {
-		fs.Usage()
-		return 2
+		return usageError(stderr, "gc", "")
 	}
 	dir, err := openDataDir()
 	if err != nil {

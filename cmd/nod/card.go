@@ -17,9 +17,18 @@ import (
 )
 
 func runCard(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	fs := newFlagSet("card")
+	if code, ok := parseArgs(fs, args, stdout, stderr); !ok {
+		return code
+	}
+	args = fs.Args()
+	// No key is spelled -h or --help, so nod card edit --help asks for the help.
+	if len(args) == 2 && args[0] == "edit" && (args[1] == "-h" || args[1] == "-help" || args[1] == "--help") {
+		printHelp(stdout, "card", fs)
+		return 0
+	}
 	if len(args) != 2 || args[0] != "edit" || strings.TrimSpace(args[1]) == "" {
-		fmt.Fprintln(stderr, "Usage: nod card edit '<key>'")
-		return 2
+		return usageError(stderr, "card", "")
 	}
 	return cardEdit(args[1], stdin, stdout, stderr)
 }

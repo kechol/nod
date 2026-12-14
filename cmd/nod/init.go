@@ -43,9 +43,12 @@ const settingsSnippet = `{
 }`
 
 func runInit(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	if len(args) != 0 {
-		fmt.Fprintln(stderr, "Usage: nod init")
-		return 2
+	fs := newFlagSet("init")
+	if code, ok := parseArgs(fs, args, stdout, stderr); !ok {
+		return code
+	}
+	if fs.NArg() != 0 {
+		return usageError(stderr, "init", "")
 	}
 	root, err := store.DefaultRoot()
 	if err != nil {

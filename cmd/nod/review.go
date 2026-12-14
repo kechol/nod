@@ -3,7 +3,6 @@ package main
 import (
 	"bufio"
 	"context"
-	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -95,19 +94,13 @@ func plural(n int, noun string) string {
 }
 
 func runReview(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("review", flag.ContinueOnError)
-	fs.SetOutput(stderr)
+	fs := newFlagSet("review")
 	noLearn := fs.Bool("no-learn", false, "review without learning from new outcomes first")
-	fs.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: nod review [--no-learn]")
-		fs.PrintDefaults()
-	}
-	if err := fs.Parse(args); err != nil {
-		return 2
+	if code, ok := parseArgs(fs, args, stdout, stderr); !ok {
+		return code
 	}
 	if fs.NArg() != 0 {
-		fs.Usage()
-		return 2
+		return usageError(stderr, "review", "")
 	}
 	dir, err := openDataDir()
 	if err != nil {

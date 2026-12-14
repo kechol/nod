@@ -18,22 +18,32 @@ func main() {
 
 type command struct {
 	name    string
+	usage   string // the arguments after "nod <name>" on the usage line
 	summary string
 	run     func(args []string, stdin io.Reader, stdout, stderr io.Writer) int
 }
 
 func commands() []command {
 	return []command{
-		{"hook", "Handle one Claude Code hook event from stdin", runHook},
-		{"card", "Edit the card of a key: nod card edit <key>", runCard},
-		{"explain", "Show how a command is split into units, keys and hard rules", runExplain},
-		{"gc", "Remove event files older than retention_days", runGC},
-		{"init", "Create the data directory and config.yaml, and print the settings snippet", runInit},
-		{"log", "List recent requests with their outcomes", runLog},
-		{"review", "Flag wrong automatic allows, learn, then approve, edit, keep or reject card proposals", runReview},
-		{"stats", "Count requests by key, reason and permission mode", runStats},
-		{"version", "Print the version", runVersion},
+		{"hook", "", "Handle one Claude Code hook event from stdin", runHook},
+		{"card", "edit '<key>'", "Edit the card of a key: nod card edit <key>", runCard},
+		{"explain", "[--cwd DIR] [--judge] '<command>'", "Show how a command is split into units, keys and hard rules", runExplain},
+		{"gc", "", "Remove event files older than retention_days", runGC},
+		{"init", "", "Create the data directory and config.yaml, and print the settings snippet", runInit},
+		{"log", "[--key KEY] [--decision DECISION] [-n N]", "List recent requests with their outcomes", runLog},
+		{"review", "[--no-learn]", "Flag wrong automatic allows, learn, then approve, edit, keep or reject card proposals", runReview},
+		{"stats", "[--since WINDOW]", "Count requests by key, reason and permission mode", runStats},
+		{"version", "", "Print the version", runVersion},
 	}
+}
+
+func lookupCommand(name string) (command, bool) {
+	for _, c := range commands() {
+		if c.name == name {
+			return c, true
+		}
+	}
+	return command{}, false
 }
 
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
@@ -43,15 +53,40 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	switch args[0] {
 	case "help", "-h", "-help", "--help":
+		if args[0] == "help" && len(args) > 1 {
+			return runHelp(args[1:], stdin, stdout, stderr)
+		}
 		usage(stdout)
 		return 0
+	case "-v", "-version", "--version":
+		return runVersion(args[1:], stdin, stdout, stderr)
 	}
-	for _, c := range commands() {
-		if c.name == args[0] {
-			return c.run(args[1:], stdin, stdout, stderr)
-		}
+	if c, ok := lookupCommand(args[0]); ok {
+		return c.run(args[1:], stdin, stdout, stderr)
 	}
-	fmt.Fprintf(stderr, "nod: unknown command %q\n\n", args[0])
+	return unknownCommand(stderr, args[0])
+}
+
+// runHelp answers nod help <command> as <command> --help would. nod hook
+// reads an event from stdin and takes no options, so its help is printed here.
+func runHelp(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(args) != 1 {
+		fmt.Fprintln(stderr, "Usage: nod help <command>")
+		return 2
+	}
+	c, ok := lookupCommand(args[0])
+	if !ok {
+		return unknownCommand(stderr, args[0])
+	}
+	if c.name == "hook" {
+		printHelp(stdout, c.name, nil)
+		return 0
+	}
+	return c.run([]string{"--help"}, stdin, stdout, stderr)
+}
+
+func unknownCommand(stderr io.Writer, name string) int {
+	fmt.Fprintf(stderr, "nod: unknown command %q\n\n", name)
 	usage(stderr)
 	return 2
 }
@@ -63,12 +98,17 @@ func usage(w io.Writer) {
 	for _, c := range commands() {
 		fmt.Fprintf(w, "  %-12s %s\n", c.name, c.summary)
 	}
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, `Run "nod help <command>" for the options of a command.`)
 }
 
 func runVersion(args []string, _ io.Reader, stdout, stderr io.Writer) int {
-	if len(args) != 0 {
-		fmt.Fprintln(stderr, "Usage: nod version")
-		return 2
+	fs := newFlagSet("version")
+	if code, ok := parseArgs(fs, args, stdout, stderr); !ok {
+		return code
+	}
+	if fs.NArg() != 0 {
+		return usageError(stderr, "version", "")
 	}
 	fmt.Fprintf(stdout, "nod %s\n", resolveVersion())
 	return 0

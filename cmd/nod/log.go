@@ -1,7 +1,6 @@
 package main
 
 import (
-	"flag"
 	"fmt"
 	"io"
 	"slices"
@@ -13,27 +12,23 @@ import (
 )
 
 func runLog(args []string, _ io.Reader, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("log", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	key := fs.String("key", "", "show only requests with a unit of this key")
-	decision := fs.String("decision", "", "show only requests with this decision (allow, fallthrough)")
-	n := fs.Int("n", 20, "number of requests to show")
-	fs.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: nod log [--key K] [--decision D] [-n N]")
-		fs.PrintDefaults()
+	fs := newFlagSet("log")
+	key := fs.String("key", "", "show only requests with a unit whose key is `KEY`")
+	decision := fs.String("decision", "", "show only requests with this `DECISION`: allow or fallthrough")
+	n := fs.Int("n", 20, "show at most `N` requests")
+	if code, ok := parseArgs(fs, args, stdout, stderr); !ok {
+		return code
 	}
-	if err := fs.Parse(args); err != nil {
-		return 2
+	if fs.NArg() != 0 {
+		return usageError(stderr, "log", "")
 	}
-	if fs.NArg() != 0 || *n < 1 {
-		fs.Usage()
-		return 2
+	if *n < 1 {
+		return usageError(stderr, "log", "-n must be at least 1")
 	}
 	switch *decision {
 	case "", store.DecisionAllow, store.DecisionFallthrough:
 	default:
-		fmt.Fprintf(stderr, "nod: unknown decision %q (want allow or fallthrough)\n", *decision)
-		return 2
+		return usageError(stderr, "log", fmt.Sprintf("unknown decision %q (want allow or fallthrough)", *decision))
 	}
 	dir, err := openDataDir()
 	if err != nil {

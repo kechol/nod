@@ -1,7 +1,6 @@
 package main
 
 import (
-	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -20,24 +19,17 @@ import (
 var statsNow = time.Now
 
 func runStats(args []string, _ io.Reader, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("stats", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	since := fs.String("since", "", "only requests in this window: 7d, 12h, 2w, or a date such as 2026-11-01")
-	fs.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: nod stats [--since 7d]")
-		fs.PrintDefaults()
-	}
-	if err := fs.Parse(args); err != nil {
-		return 2
+	fs := newFlagSet("stats")
+	since := fs.String("since", "", "count only requests in this `WINDOW`, such as 12h, 7d or 2w, or since a date such as 2026-11-01")
+	if code, ok := parseArgs(fs, args, stdout, stderr); !ok {
+		return code
 	}
 	if fs.NArg() != 0 {
-		fs.Usage()
-		return 2
+		return usageError(stderr, "stats", "")
 	}
 	start, ok := stats.ParseSince(*since, statsNow())
 	if !ok {
-		fmt.Fprintf(stderr, "nod: cannot read --since %q\n", *since)
-		return 2
+		return usageError(stderr, "stats", fmt.Sprintf("cannot read --since %q (want a window such as 12h, 7d or 2w, or a date such as 2026-11-01)", *since))
 	}
 	dir, err := openDataDir()
 	if err != nil {

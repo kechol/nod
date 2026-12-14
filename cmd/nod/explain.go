@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -18,20 +17,18 @@ import (
 )
 
 func runExplain(args []string, _ io.Reader, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("explain", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	cwd := fs.String("cwd", "", "directory the command would run in (default: the current directory)")
+	fs := newFlagSet("explain")
+	cwd := fs.String("cwd", "", "explain the command as run in `DIR` (default: the current directory)")
 	withJudge := fs.Bool("judge", false, "also ask the judge, in any mode, without your recent messages (one model call)")
-	fs.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: nod explain [--cwd DIR] [--judge] '<command>'")
-		fs.PrintDefaults()
+	if code, ok := parseArgs(fs, args, stdout, stderr); !ok {
+		return code
 	}
-	if err := fs.Parse(args); err != nil {
-		return 2
-	}
-	if fs.NArg() != 1 {
-		fs.Usage()
-		return 2
+	switch fs.NArg() {
+	case 0:
+		return usageError(stderr, "explain", "give the command to explain")
+	case 1:
+	default:
+		return usageError(stderr, "explain", "give the command as one argument, in quotes")
 	}
 	command := fs.Arg(0)
 	if *cwd == "" {

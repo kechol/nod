@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"os"
 	"strings"
 	"testing"
 )
@@ -54,5 +55,83 @@ func TestHelp(t *testing.T) {
 	out, _, code := runCLI(t, "", "help")
 	if code != 0 || !strings.Contains(out, "version") {
 		t.Fatalf("code = %d, stdout = %q; want 0 and the command list", code, out)
+	}
+}
+
+func TestEveryCommandAnswersHelpOnStdout(t *testing.T) {
+	isolateHome(t)
+	for _, c := range commands() {
+		if c.name == "hook" {
+			continue
+		}
+		for _, flag := range []string{"-h", "--help"} {
+			out, errOut, code := runCLI(t, "", c.name, flag)
+			if code != 0 || errOut != "" || !strings.HasPrefix(out, c.summary+"\n") || !strings.Contains(out, "Usage: nod "+c.name) {
+				t.Errorf("nod %s %s: code = %d, stderr = %q, stdout = %q", c.name, flag, code, errOut, out)
+			}
+		}
+	}
+	if out, _, code := runCLI(t, "", "card", "edit", "--help"); code != 0 || !strings.Contains(out, "Usage: nod card edit") {
+		t.Errorf("nod card edit --help: code = %d, stdout = %q", code, out)
+	}
+}
+
+func TestHelpListsOptionsWithTheirValues(t *testing.T) {
+	isolateHome(t)
+	out, _, code := runCLI(t, "", "log", "--help")
+	for _, want := range []string{"Usage: nod log [--key KEY] [--decision DECISION] [-n N]", "\n  --decision DECISION  ", "\n  --key KEY  ", "\n  -n N  ", "(default 20)"} {
+		if code != 0 || !strings.Contains(out, want) {
+			t.Errorf("code = %d, stdout lacks %q:\n%s", code, want, out)
+		}
+	}
+}
+
+func TestHelpCommandAnswersForACommand(t *testing.T) {
+	dataDir := isolateHome(t)
+	viaHelp, _, code := runCLI(t, "", "help", "log")
+	viaFlag, _, _ := runCLI(t, "", "log", "--help")
+	if code != 0 || viaHelp != viaFlag {
+		t.Errorf("nod help log: code = %d, stdout = %q, want %q", code, viaHelp, viaFlag)
+	}
+	out, _, code := runCLI(t, `{"hook_event_name":"Stop"}`, "help", "hook")
+	if code != 0 || !strings.Contains(out, "Usage: nod hook") {
+		t.Errorf("nod help hook: code = %d, stdout = %q", code, out)
+	}
+	if _, err := os.Stat(dataDir); !os.IsNotExist(err) {
+		t.Errorf("nod help hook ran the hook: stat data directory: %v", err)
+	}
+	if _, errOut, code := runCLI(t, "", "help", "nope"); code != 2 || !strings.Contains(errOut, `unknown command "nope"`) {
+		t.Errorf("nod help nope: code = %d, stderr = %q", code, errOut)
+	}
+}
+
+func TestVersionFlagsPrintTheVersion(t *testing.T) {
+	want, _, _ := runCLI(t, "", "version")
+	for _, flag := range []string{"--version", "-v"} {
+		if out, _, code := runCLI(t, "", flag); code != 0 || out != want {
+			t.Errorf("nod %s: code = %d, stdout = %q, want %q", flag, code, out, want)
+		}
+	}
+}
+
+func TestWrongArgumentsNameTheProblem(t *testing.T) {
+	isolateHome(t)
+	cases := []struct {
+		args []string
+		want string
+	}{
+		{[]string{"log", "-n", "abc"}, `nod: invalid value "abc" for flag -n`},
+		{[]string{"log", "-n", "0"}, "nod: -n must be at least 1"},
+		{[]string{"stats", "--since", "3x"}, "(want a window such as 12h, 7d or 2w, or a date such as 2026-11-01)"},
+		{[]string{"explain", "a", "b"}, "nod: give the command as one argument, in quotes"},
+		{[]string{"gc", "--bogus"}, "nod: flag provided but not defined: -bogus"},
+	}
+	for _, c := range cases {
+		out, errOut, code := runCLI(t, "", c.args...)
+		usage := "Usage: nod " + c.args[0]
+		hint := `Run "nod ` + c.args[0] + ` --help" for more.`
+		if code != 2 || out != "" || !strings.HasPrefix(errOut, "nod: ") || !strings.Contains(errOut, c.want) || !strings.Contains(errOut, usage) || !strings.Contains(errOut, hint) {
+			t.Errorf("nod %v: code = %d, stdout = %q, stderr = %q", c.args, code, out, errOut)
+		}
 	}
 }

@@ -3,7 +3,9 @@
 Every `nod` command, its arguments and what it prints. For how to use them together, see the
 [user manual](manual.md); for why nod behaves as it does, see the [design spec](spec.md).
 
-`nod help` (also `-h`, `-help`, `--help`) prints the list of commands.
+`nod help` (also `-h`, `-help`, `--help`) prints the list of commands. `nod <command> --help` (also `-h`, `-help`),
+and `nod help <command>`, print what the command does, its usage line and its options, then exit 0. An option is
+written `--name VALUE`, or `-n N` for a one-letter option; a single dash works for every option too.
 
 ## Exit status
 
@@ -11,13 +13,13 @@ Every `nod` command, its arguments and what it prints. For how to use them toget
 |---|---|
 | 0 | Done |
 | 1 | An error, such as an unreadable data directory or a card that could not be written |
-| 2 | Wrong arguments; the usage line is printed to standard error |
+| 2 | Wrong arguments; standard error gets a `nod: ` line naming the problem when there is one, the usage line and a pointer to `--help` |
 
 `nod hook` is the exception: it always exits 0, so that a failure in nod never changes what Claude Code does.
 
 ## Data directory
 
-Every command except `nod version` works on `~/.claude/nod/` and creates it (permissions 0700) when it is missing.
+Every command except `nod version` and the help works on `~/.claude/nod/` and creates it (permissions 0700) when it is missing.
 `nod explain`, `nod review`, `nod stats`, `nod gc` and `nod hook` read `config.yaml`. One that does not load is
 reported on standard error and the command runs with the default settings, except `nod gc`, which stops instead of
 removing anything.
@@ -42,7 +44,7 @@ never edits `settings.json` itself.
 ### `nod log`
 
 ```text
-nod log [--key K] [--decision D] [-n N]
+nod log [--key KEY] [--decision DECISION] [-n N]
 ```
 
 Lists the most recent requests, oldest first, with columns `TIME`, `ID`, `KEY`, `DECISION`, `REASON` and
@@ -51,8 +53,8 @@ outcome.
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--key K` | all | Only requests with a unit whose key is `K` |
-| `--decision D` | all | Only requests with decision `allow` or `fallthrough` |
+| `--key KEY` | all | Only requests with a unit whose key is `KEY` |
+| `--decision DECISION` | all | Only requests with decision `allow` or `fallthrough` |
 | `-n N` | 20 | Show at most `N` requests (at least 1) |
 
 ### `nod stats`
@@ -145,7 +147,7 @@ undone.
 nod version
 ```
 
-Prints the version of the binary.
+Prints the version of the binary. `nod --version` and `nod -v` do the same.
 
 ## Command for Claude Code
 
