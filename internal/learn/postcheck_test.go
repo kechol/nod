@@ -10,7 +10,7 @@ import (
 	"github.com/kechol/nod/internal/hard"
 )
 
-var checkEnv = hard.Env{Home: "/home/u", DataDir: "/home/u/.claude/nod", TmpDir: "/var/tmp/x"}
+var checkEnv = hard.Env{Home: "/home/u", DataDirs: []string{"/home/u/.claude/nod"}, TmpDir: "/var/tmp/x"}
 
 func allowEx(cmd string) Example {
 	return Example{Tool: "Bash", Cwd: "/home/u/proj", ProjectRoot: "/home/u/proj", Cmd: cmd, Decision: "allow", By: "user"}

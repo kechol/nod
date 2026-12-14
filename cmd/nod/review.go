@@ -33,7 +33,7 @@ func learnOnce(dir *store.Dir, cfg *config.Config, stdout, stderr io.Writer) err
 		Caller:    caller,
 		MaxChars:  judge.MaxMessageChars,
 		Now:       time.Now,
-		HardCheck: learn.NewHardChecker(hard.Env{Home: home, DataDir: dir.Root, TmpDir: os.Getenv("TMPDIR")}, cfg.KeyTable(), cfg.HardRules()),
+		HardCheck: learn.NewHardChecker(hard.Env{Home: home, DataDirs: append([]string{dir.Root}, store.DataRoots(home)...), TmpDir: os.Getenv("TMPDIR")}, cfg.KeyTable(), cfg.HardRules()),
 	}
 	progress := &learnProgress{out: stdout, model: cfg.Learn.Model}
 	l.Progress = progress
@@ -96,18 +96,22 @@ func plural(n int, noun string) string {
 func runReview(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := newFlagSet("review")
 	noLearn := fs.Bool("no-learn", false, "review without learning from new outcomes first")
+	agent := addAgentFlag(fs)
 	if code, ok := parseArgs(fs, args, stdout, stderr); !ok {
+		return code
+	}
+	if code, ok := checkAgent(stderr, "review", *agent); !ok {
 		return code
 	}
 	if fs.NArg() != 0 {
 		return usageError(stderr, "review", "")
 	}
-	dir, err := openDataDir()
+	dir, err := openDataDir(*agent)
 	if err != nil {
 		fmt.Fprintf(stderr, "nod: %s\n", printableLines(err.Error()))
 		return 1
 	}
-	warnChanges(dir, stderr)
+	warnChanges(dir, *agent, stderr)
 	cfg, err := config.Load(dir.Path("config.yaml"))
 	if err != nil {
 		fmt.Fprintf(stderr, "nod: %s\n", printableLines(err.Error()))

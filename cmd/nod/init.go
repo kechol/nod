@@ -42,15 +42,31 @@ const settingsSnippet = `{
   }
 }`
 
+// codexHooksSnippet is the hooks.json fragment of spec §4.1 for Codex. Codex
+// has no rule that keeps its file tools out of a directory, so there is no
+// counterpart to permissions.deny (spec §10.2).
+const codexHooksSnippet = `{
+  "hooks": {
+    "PermissionRequest": [{ "matcher": "Bash|mcp__.*", "hooks": [{ "type": "command", "command": "nod hook --agent codex", "timeout": 30 }] }],
+    "PostToolUse":       [{ "matcher": "Bash|mcp__.*", "hooks": [{ "type": "command", "command": "nod hook --agent codex", "timeout": 5 }] }],
+    "Stop":              [{ "hooks": [{ "type": "command", "command": "nod hook --agent codex", "timeout": 10 }] }],
+    "SessionEnd":        [{ "hooks": [{ "type": "command", "command": "nod hook --agent codex", "timeout": 3 }] }]
+  }
+}`
+
 func runInit(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := newFlagSet("init")
+	agent := addAgentFlag(fs)
 	if code, ok := parseArgs(fs, args, stdout, stderr); !ok {
 		return code
 	}
 	if fs.NArg() != 0 {
 		return usageError(stderr, "init", "")
 	}
-	root, err := store.DefaultRoot()
+	if code, ok := checkAgent(stderr, "init", *agent); !ok {
+		return code
+	}
+	root, err := store.DefaultRoot(*agent)
 	if err != nil {
 		fmt.Fprintf(stderr, "nod: %s\n", printableLines(err.Error()))
 		return 1
@@ -90,6 +106,14 @@ func runInit(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "Kept the existing %s.\n", cfgPath)
 	}
 	fmt.Fprintln(stdout)
+	if *agent == store.AgentCodex {
+		fmt.Fprintln(stdout, "Merge this into ~/.codex/hooks.json yourself; nod never edits that file:")
+		fmt.Fprintln(stdout)
+		fmt.Fprintln(stdout, codexHooksSnippet)
+		fmt.Fprintln(stdout)
+		fmt.Fprintln(stdout, "Codex runs the hooks only after you trust them in /hooks.")
+		return 0
+	}
 	fmt.Fprintln(stdout, "Merge this into ~/.claude/settings.json yourself; nod never edits that file:")
 	fmt.Fprintln(stdout)
 	fmt.Fprintln(stdout, settingsSnippet)

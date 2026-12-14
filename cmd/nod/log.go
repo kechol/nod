@@ -19,7 +19,11 @@ func runLog(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	key := fs.String("key", "", "show only requests with a unit whose key is `KEY`")
 	decision := fs.String("decision", "", "show only requests with this `DECISION`: allow or fallthrough")
 	n := fs.Int("n", 20, "show at most `N` requests")
+	agent := addAgentFlag(fs)
 	if code, ok := parseArgs(fs, args, stdout, stderr); !ok {
+		return code
+	}
+	if code, ok := checkAgent(stderr, "log", *agent); !ok {
 		return code
 	}
 	if fs.NArg() != 0 {
@@ -33,12 +37,12 @@ func runLog(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	default:
 		return usageError(stderr, "log", fmt.Sprintf("unknown decision %q (want allow or fallthrough)", *decision))
 	}
-	dir, err := openDataDir()
+	dir, err := openDataDir(*agent)
 	if err != nil {
 		fmt.Fprintf(stderr, "nod: %s\n", printableLines(err.Error()))
 		return 1
 	}
-	warnNotSetUp(dir, stderr)
+	warnNotSetUp(dir, *agent, stderr)
 	evs, err := dir.LoadEvents()
 	if err != nil {
 		fmt.Fprintf(stderr, "nod: %s\n", printableLines(err.Error()))
@@ -116,8 +120,8 @@ func displayTime(ts string) string {
 	return t.Local().Format("2006-01-02 15:04:05")
 }
 
-func openDataDir() (*store.Dir, error) {
-	root, err := store.DefaultRoot()
+func openDataDir(agent string) (*store.Dir, error) {
+	root, err := store.DefaultRoot(agent)
 	if err != nil {
 		return nil, err
 	}

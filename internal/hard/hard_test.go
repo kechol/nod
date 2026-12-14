@@ -11,7 +11,7 @@ import (
 var testEnv = Env{
 	Home:        "/home/u",
 	ProjectRoot: "/home/u/proj",
-	DataDir:     "/home/u/.claude/nod",
+	DataDirs:    []string{"/home/u/.claude/nod", "/home/u/.agents/nod"},
 	TmpDir:      "/var/folders/xy/T",
 }
 
@@ -179,12 +179,30 @@ func TestRootAtOrAboveHomeIsNoProject(t *testing.T) {
 
 func TestDataDirOutsideClaude(t *testing.T) {
 	e := testEnv
-	e.DataDir = "/srv/nod-data"
+	e.DataDirs = []string{"/srv/nod-data"}
 	if got := rulesFor(t, "cat /srv/nod-data/config.yaml", projCwd, e); !got[RuleSensitivePath] {
 		t.Fatal("data directory not sensitive")
 	}
 	if got := rulesFor(t, "cat /srv/other", projCwd, e); got[RuleSensitivePath] {
 		t.Fatal("unrelated path sensitive")
+	}
+}
+
+func TestEveryAgentsDataDirectoryAndConfigurationIsSensitive(t *testing.T) {
+	for _, cmd := range []string{
+		"cat /home/u/.agents/nod/config.yaml",
+		"cp x /home/u/.agents/nod/cards/git-push.yaml",
+		"echo x > ~/.agents/nod/state.json",
+		"cat /home/u/.claude/nod/config.yaml",
+		"cat ~/.codex/hooks.json",
+		"echo x >> /home/u/.codex/config.toml",
+	} {
+		if got := rulesFor(t, cmd, projCwd, testEnv); !got[RuleSensitivePath] {
+			t.Errorf("%q: sensitive-path did not match", cmd)
+		}
+	}
+	if got := rulesFor(t, "cat /home/u/.agents/skills/x/SKILL.md", projCwd, testEnv); got[RuleSensitivePath] {
+		t.Error("~/.agents outside nod's data directory matched sensitive-path")
 	}
 }
 
@@ -244,7 +262,7 @@ func TestSymlinkedPaths(t *testing.T) {
 	symlink(t, "sub", filepath.Join(proj, "inner"))
 	symlink(t, proj, filepath.Join(base, "projlink"))
 	symlink(t, tmpReal, filepath.Join(base, "tmplink"))
-	e := Env{Home: home, ProjectRoot: filepath.Join(base, "projlink"), DataDir: filepath.Join(home, ".claude", "nod"), TmpDir: filepath.Join(base, "tmplink")}
+	e := Env{Home: home, ProjectRoot: filepath.Join(base, "projlink"), DataDirs: []string{filepath.Join(home, ".claude", "nod")}, TmpDir: filepath.Join(base, "tmplink")}
 
 	for _, c := range []struct {
 		cmd  string

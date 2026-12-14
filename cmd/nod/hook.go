@@ -3,9 +3,11 @@ package main
 import (
 	"bytes"
 	"context"
+	"flag"
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/kechol/nod/internal/backend"
@@ -15,15 +17,32 @@ import (
 	"github.com/kechol/nod/internal/store"
 )
 
-// runHook is the entry point Claude Code calls. It always exits 0 (spec P6).
+// newHookFlagSet returns the flag set of nod hook and where it keeps --agent.
+func newHookFlagSet() (*flag.FlagSet, *string) {
+	fs := newFlagSet("hook")
+	return fs, addAgentFlag(fs)
+}
+
+// runHook is the entry point the agent calls. It always exits 0 (spec P6).
 func runHook(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	now := time.Now
-	if len(args) != 0 {
-		logHookError(stderr, now, fmt.Errorf("nod hook takes no arguments, got %q", args))
+	fs, agentFlag := newHookFlagSet()
+	err := fs.Parse(args)
+	if err == nil && fs.NArg() != 0 {
+		err = fmt.Errorf("nod hook takes no arguments but --agent, got %q", fs.Args())
+	}
+	if err == nil && !slices.Contains(store.Agents, *agentFlag) {
+		err = fmt.Errorf("unknown agent %q (want claude or codex)", *agentFlag)
+	}
+	if err != nil {
+		// The arguments choose the data directory, so with wrong ones there
+		// is no errors.log to write to.
+		fmt.Fprintf(stderr, "nod: %s\n", printableLines(err.Error()))
 		return 0
 	}
-	logErr := func(err error) { logHookError(stderr, now, err) }
-	root, err := store.DefaultRoot()
+	agent := *agentFlag
+	logErr := func(err error) { logHookError(stderr, agent, now, err) }
+	root, err := store.DefaultRoot(agent)
 	if err != nil {
 		logErr(err)
 		return 0
@@ -65,11 +84,11 @@ func newJudgeCaller(kind, model string, timeout time.Duration) (backend.Caller, 
 	return backend.New(kind, model, timeout, judge.JudgeTool(), false)
 }
 
-// logHookError writes err to stderr and, when the data directory is usable,
-// to errors.log.
-func logHookError(stderr io.Writer, now func() time.Time, err error) {
+// logHookError writes err to stderr and, when the data directory of agent is
+// usable, to its errors.log.
+func logHookError(stderr io.Writer, agent string, now func() time.Time, err error) {
 	fmt.Fprintf(stderr, "nod: %s\n", printableLines(err.Error()))
-	root, rerr := store.DefaultRoot()
+	root, rerr := store.DefaultRoot(agent)
 	if rerr != nil {
 		return
 	}

@@ -5,8 +5,11 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"text/tabwriter"
+
+	"github.com/kechol/nod/internal/store"
 )
 
 // newFlagSet returns the flag set of the command name. It prints nothing
@@ -33,6 +36,21 @@ func parseArgs(fs *flag.FlagSet, args []string, stdout, stderr io.Writer) (int, 
 	return 0, true
 }
 
+// addAgentFlag registers --agent, which chooses the agent and so the data
+// directory a command works on (D-097).
+func addAgentFlag(fs *flag.FlagSet) *string {
+	return fs.String("agent", store.AgentClaude, "work on the data directory of `AGENT`: claude or codex")
+}
+
+// checkAgent reports an --agent value other than an agent's name as wrong
+// arguments of the command name.
+func checkAgent(stderr io.Writer, name, agent string) (int, bool) {
+	if slices.Contains(store.Agents, agent) {
+		return 0, true
+	}
+	return usageError(stderr, name, fmt.Sprintf("unknown agent %q (want claude or codex)", agent)), false
+}
+
 // usageError prints problem, when there is one, the usage line of the command
 // name and where to read more, all to stderr, and returns the exit status for
 // wrong arguments.
@@ -50,15 +68,12 @@ func usageLine(name string) string {
 	return strings.TrimSpace("nod " + name + " " + c.usage)
 }
 
-// printHelp prints the summary, the usage line and, when fs has any, the
-// options of the command name. A value name comes from backquotes in the
+// printHelp prints the summary, the usage line and the options of the
+// command name. A value name comes from backquotes in the
 // option's usage text (flag.UnquoteUsage).
 func printHelp(w io.Writer, name string, fs *flag.FlagSet) {
 	c, _ := lookupCommand(name)
 	fmt.Fprintf(w, "%s\n\nUsage: %s\n", c.summary, usageLine(name))
-	if fs == nil {
-		return
-	}
 	first := true
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	fs.VisitAll(func(f *flag.Flag) {

@@ -26,14 +26,52 @@ const (
 	errorsLog = "errors.log"
 )
 
-// DefaultRoot returns the data directory, ~/.claude/nod. The home directory
-// comes from os.UserHomeDir, so tests isolate the directory through HOME.
-func DefaultRoot() (string, error) {
+// The agents whose calls nod judges, as --agent names them (D-097).
+const (
+	AgentClaude = "claude"
+	AgentCodex  = "codex"
+)
+
+// Agents lists every agent, the default first.
+var Agents = []string{AgentClaude, AgentCodex}
+
+// ErrUnknownAgent means an agent name other than those in Agents.
+var ErrUnknownAgent = errors.New("unknown agent")
+
+// agentRoots are the data directories under the home directory. Each agent
+// has its own, and nothing is shared between them (spec §8.1, D-097).
+var agentRoots = map[string][]string{
+	AgentClaude: {".claude", "nod"},
+	AgentCodex:  {".agents", "nod"},
+}
+
+// DefaultRoot returns the data directory of agent: ~/.claude/nod for Claude
+// Code and ~/.agents/nod for Codex. The home directory comes from
+// os.UserHomeDir, so tests isolate the directory through HOME.
+func DefaultRoot(agent string) (string, error) {
+	rel, ok := agentRoots[agent]
+	if !ok {
+		return "", fmt.Errorf("%w %q", ErrUnknownAgent, agent)
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", fmt.Errorf("resolve home directory: %w", err)
 	}
-	return filepath.Join(home, ".claude", "nod"), nil
+	return filepath.Join(append([]string{home}, rel...)...), nil
+}
+
+// DataRoots returns the data directories of every agent under home, which
+// the hard rules keep every agent away from (spec §6.1, §10.2).
+// It returns nothing when home is unknown.
+func DataRoots(home string) []string {
+	if home == "" {
+		return nil
+	}
+	roots := make([]string, 0, len(Agents))
+	for _, a := range Agents {
+		roots = append(roots, filepath.Join(append([]string{home}, agentRoots[a]...)...))
+	}
+	return roots
 }
 
 // Dir is an opened data directory.

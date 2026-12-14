@@ -26,11 +26,11 @@ const (
 
 // Env is what the rules need to know about where a command runs.
 type Env struct {
-	Home        string // the user's home directory, for ~ and sensitive paths
-	ProjectRoot string // the git root, or the request's cwd outside a repository
-	DataDir     string // nod's data directory
-	TmpDir      string // $TMPDIR, if set
-	Path        string // $PATH, for facts about programs given by a path
+	Home        string   // the user's home directory, for ~ and sensitive paths
+	ProjectRoot string   // the git root, or the request's cwd outside a repository
+	DataDirs    []string // the data directories of every agent (spec §6.1)
+	TmpDir      string   // $TMPDIR, if set
+	Path        string   // $PATH, for facts about programs given by a path
 
 	// Set by Check: the project root and the scratch directories with
 	// their symbolic links followed, and what earlier ln, mv and cp units
@@ -370,7 +370,7 @@ func candidates(a string) []string {
 	return out
 }
 
-var sensitiveNames = []string{".ssh", ".aws", ".gnupg", ".netrc", ".claude"}
+var sensitiveNames = []string{".ssh", ".aws", ".gnupg", ".netrc", ".claude", ".codex"}
 
 func (e Env) sensitiveDirs() []string {
 	var dirs []string
@@ -380,8 +380,10 @@ func (e Env) sensitiveDirs() []string {
 		}
 		dirs = append(dirs, filepath.Join(e.Home, ".config", "gcloud"))
 	}
-	if e.DataDir != "" {
-		dirs = append(dirs, filepath.Clean(e.DataDir))
+	for _, d := range e.DataDirs {
+		if d != "" {
+			dirs = append(dirs, filepath.Clean(d))
+		}
 	}
 	return dirs
 }
@@ -473,8 +475,10 @@ func CheckCommand(command string, e Env) []Match {
 			return []Match{{Rule: RuleSensitivePath, Unit: -1, Detail: "the command names " + word}}
 		}
 	}
-	if e.DataDir != "" && strings.Contains(lower, strings.ToLower(filepath.Clean(e.DataDir))) {
-		return []Match{{Rule: RuleSensitivePath, Unit: -1, Detail: "the command names the nod data directory"}}
+	for _, d := range e.DataDirs {
+		if d != "" && strings.Contains(lower, strings.ToLower(filepath.Clean(d))) {
+			return []Match{{Rule: RuleSensitivePath, Unit: -1, Detail: "the command names a nod data directory"}}
+		}
 	}
 	return nil
 }

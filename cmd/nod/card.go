@@ -18,19 +18,27 @@ import (
 
 func runCard(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := newFlagSet("card")
+	agent := addAgentFlag(fs)
 	if code, ok := parseArgs(fs, args, stdout, stderr); !ok {
 		return code
 	}
 	args = fs.Args()
-	// No key is spelled -h or --help, so nod card edit --help asks for the help.
-	if len(args) == 2 && args[0] == "edit" && (args[1] == "-h" || args[1] == "-help" || args[1] == "--help") {
-		printHelp(stdout, "card", fs)
-		return 0
-	}
-	if len(args) != 2 || args[0] != "edit" || strings.TrimSpace(args[1]) == "" {
+	if len(args) == 0 || args[0] != "edit" {
 		return usageError(stderr, "card", "")
 	}
-	return cardEdit(args[1], stdin, stdout, stderr)
+	// Options may also follow edit, as in nod card edit --agent codex
+	// 'git push' or nod card edit --help. No key starts with "-".
+	if code, ok := parseArgs(fs, args[1:], stdout, stderr); !ok {
+		return code
+	}
+	args = fs.Args()
+	if len(args) != 1 || strings.TrimSpace(args[0]) == "" {
+		return usageError(stderr, "card", "")
+	}
+	if code, ok := checkAgent(stderr, "card", *agent); !ok {
+		return code
+	}
+	return cardEdit(*agent, args[0], stdin, stdout, stderr)
 }
 
 func cardTemplate(key string) []byte {
@@ -43,8 +51,8 @@ func cardTemplate(key string) []byte {
 `), b...)
 }
 
-func cardEdit(key string, stdin io.Reader, stdout, stderr io.Writer) int {
-	dir, err := openDataDir()
+func cardEdit(agent, key string, stdin io.Reader, stdout, stderr io.Writer) int {
+	dir, err := openDataDir(agent)
 	if err != nil {
 		fmt.Fprintf(stderr, "nod: %s\n", printableLines(err.Error()))
 		return 1

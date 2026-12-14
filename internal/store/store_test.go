@@ -2,10 +2,12 @@ package store
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -130,12 +132,27 @@ func TestOpenRejectsRelative(t *testing.T) {
 func TestDefaultRootUsesHome(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	got, err := DefaultRoot()
-	if err != nil {
-		t.Fatal(err)
+	for agent, want := range map[string]string{
+		AgentClaude: filepath.Join(home, ".claude", "nod"),
+		AgentCodex:  filepath.Join(home, ".agents", "nod"),
+	} {
+		got, err := DefaultRoot(agent)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("DefaultRoot(%q) = %q, want %q", agent, got, want)
+		}
 	}
-	if want := filepath.Join(home, ".claude", "nod"); got != want {
-		t.Fatalf("DefaultRoot = %q, want %q", got, want)
+	if got, want := DataRoots(home), []string{filepath.Join(home, ".claude", "nod"), filepath.Join(home, ".agents", "nod")}; !slices.Equal(got, want) {
+		t.Errorf("DataRoots = %q, want %q", got, want)
+	}
+}
+
+func TestDefaultRootRejectsAnUnknownAgent(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	if _, err := DefaultRoot("gemini"); !errors.Is(err, ErrUnknownAgent) {
+		t.Fatalf("DefaultRoot(gemini) error = %v, want ErrUnknownAgent", err)
 	}
 }
 

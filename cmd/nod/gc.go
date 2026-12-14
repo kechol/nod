@@ -10,13 +10,17 @@ import (
 
 func runGC(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	fs := newFlagSet("gc")
+	agent := addAgentFlag(fs)
 	if code, ok := parseArgs(fs, args, stdout, stderr); !ok {
+		return code
+	}
+	if code, ok := checkAgent(stderr, "gc", *agent); !ok {
 		return code
 	}
 	if fs.NArg() != 0 {
 		return usageError(stderr, "gc", "")
 	}
-	dir, err := openDataDir()
+	dir, err := openDataDir(*agent)
 	if err != nil {
 		fmt.Fprintf(stderr, "nod: %s\n", printableLines(err.Error()))
 		return 1

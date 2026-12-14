@@ -20,7 +20,11 @@ func runExplain(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	fs := newFlagSet("explain")
 	cwd := fs.String("cwd", "", "explain the command as run in `DIR` (default: the current directory)")
 	withJudge := fs.Bool("judge", false, "also ask the judge, in any mode, without your recent messages (one model call)")
+	agent := addAgentFlag(fs)
 	if code, ok := parseArgs(fs, args, stdout, stderr); !ok {
+		return code
+	}
+	if code, ok := checkAgent(stderr, "explain", *agent); !ok {
 		return code
 	}
 	switch fs.NArg() {
@@ -39,7 +43,7 @@ func runExplain(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 		}
 		*cwd = wd
 	}
-	dir, err := openDataDir()
+	dir, err := openDataDir(*agent)
 	if err != nil {
 		fmt.Fprintf(stderr, "nod: %s\n", printableLines(err.Error()))
 		return 1

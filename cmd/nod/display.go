@@ -48,18 +48,26 @@ func unprintable(r rune) bool {
 	return unicode.IsControl(r) || unicode.Is(unicode.Cf, r)
 }
 
+// initCommand is how the user runs nod init for agent.
+func initCommand(agent string) string {
+	if agent == store.AgentClaude {
+		return "nod init"
+	}
+	return "nod init --agent " + agent
+}
+
 // warnNotSetUp points to nod init when config.yaml does not exist, which
-// usually means nod init never ran.
-func warnNotSetUp(dir *store.Dir, stderr io.Writer) {
+// usually means nod init never ran for agent.
+func warnNotSetUp(dir *store.Dir, agent string, stderr io.Writer) {
 	path := dir.Path("config.yaml")
 	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
-		fmt.Fprintf(stderr, "nod: %s does not exist; run nod init to set up nod\n", printable(path))
+		fmt.Fprintf(stderr, "nod: %s does not exist; run %s to set up nod\n", printable(path), initCommand(agent))
 	}
 }
 
 // warnChanges reports cards and config.yaml that nod did not write as they
 // are now (spec §10.2, layer 3).
-func warnChanges(dir *store.Dir, stderr io.Writer) {
+func warnChanges(dir *store.Dir, agent string, stderr io.Writer) {
 	changes, err := dir.Changes()
 	if err != nil {
 		fmt.Fprintf(stderr, "nod: cannot check for changes made outside nod: %s\n", printableLines(err.Error()))
@@ -79,7 +87,7 @@ func warnChanges(dir *store.Dir, stderr io.Writer) {
 		}
 		next := ""
 		if c.Path == "config.yaml" {
-			next = ", then run nod init in a terminal to record it"
+			next = ", then run " + initCommand(agent) + " in a terminal to record it"
 		}
 		fmt.Fprintf(stderr, "nod: warning: %s %s; check that the change is yours%s\n", printable(c.Path), what, next)
 	}

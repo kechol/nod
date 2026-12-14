@@ -15,16 +15,20 @@ written `--name VALUE`, or `-n N` for a one-letter option; a single dash works f
 | 1 | An error, such as an unreadable data directory or a card that could not be written |
 | 2 | Wrong arguments; standard error gets a `nod: ` line naming the problem when there is one, the usage line and a pointer to `--help` |
 
-`nod hook` is the exception: it always exits 0, so that a failure in nod never changes what Claude Code does.
+`nod hook` is the exception: it always exits 0, so that a failure in nod never changes what the agent does.
 
-## Data directory
+## Agent and data directory
 
-Every command except `nod version` and the help works on `~/.claude/nod/` and creates it (permissions 0700) when
-it is missing. `nod explain`, `nod review`, `nod stats`, `nod gc` and `nod hook` read `config.yaml`. One that does
+Every command except `nod version` and the help takes `--agent AGENT`, which says whose calls it works on:
+`claude` (Claude Code, the default) or `codex` (Codex CLI). Each agent has its own data directory, `~/.claude/nod/`
+for Claude Code and `~/.agents/nod/` for Codex, with its own `config.yaml`, cards, events and state; nothing is
+shared between them. Any other value is wrong arguments.
+
+A command works on the data directory of its agent and creates it (permissions 0700) when it is missing. `nod explain`, `nod review`, `nod stats`, `nod gc` and `nod hook` read `config.yaml`. One that does
 not load is reported on standard error and the command runs with the default settings, except `nod gc`, which
 stops instead of removing anything.
 
-`nod log` and `nod stats` warn when `config.yaml` does not exist and point to `nod init`. `nod review` and
+`nod log` and `nod stats` warn when `config.yaml` does not exist and point to `nod init` for the agent. `nod review` and
 `nod stats` also warn when a card or `config.yaml` was added, changed or removed by something other than nod
 (spec §10.2).
 
@@ -33,19 +37,22 @@ stops instead of removing anything.
 ### `nod init`
 
 ```text
-nod init
+nod init [--agent AGENT]
 ```
 
 Creates the data directory and a `config.yaml` in `record` mode, unless one already exists. An existing file is
 kept as it is; run at a terminal, `nod init` also records its contents as yours, which stops the "changed outside
-nod" warning about it. Then prints the snippet to merge into `~/.claude/settings.json`: the five hook entries that run
-`nod hook`, and the `permissions.deny` entries that keep the agent from reading or editing `~/.claude/nod/`. nod
-never edits `settings.json` itself.
+nod" warning about it. Then prints the snippet to merge yourself; nod never edits it:
+
+- Claude Code: into `~/.claude/settings.json`, the five hook entries that run `nod hook`, and the `permissions.deny`
+  entries that keep the agent from reading or editing `~/.claude/nod/`.
+- Codex: into `~/.codex/hooks.json`, the four hook entries that run `nod hook --agent codex`. Codex runs them only
+  after you trust them in `/hooks`.
 
 ### `nod log`
 
 ```text
-nod log [--key KEY] [--decision DECISION] [-n N]
+nod log [--agent AGENT] [--key KEY] [--decision DECISION] [-n N]
 ```
 
 Lists the most recent requests, oldest first, with columns `TIME`, `KEY`, `DECISION`, `REASON`, `OUTCOME` and
@@ -63,7 +70,7 @@ line is cut to its width; piped output is whole. With nothing to list it prints 
 ### `nod stats`
 
 ```text
-nod stats [--since WINDOW]
+nod stats [--agent AGENT] [--since WINDOW]
 ```
 
 Counts requests and their outcomes:
@@ -81,7 +88,7 @@ events are counted.
 ### `nod explain`
 
 ```text
-nod explain [--cwd DIR] [--judge] '<command>'
+nod explain [--agent AGENT] [--cwd DIR] [--judge] '<command>'
 ```
 
 Shows how nod would handle a Bash command, without recording anything: its units with their keys, argv, flags,
@@ -98,7 +105,7 @@ it, and does not change the exit status.
 ### `nod review`
 
 ```text
-nod review [--no-learn]
+nod review [--agent AGENT] [--no-learn]
 ```
 
 Runs three steps in order:
@@ -127,7 +134,7 @@ It ends with the counts of approved, edited, kept and rejected proposals.
 ### `nod card edit`
 
 ```text
-nod card edit '<key>'
+nod card edit [--agent AGENT] '<key>'
 ```
 
 Opens the card of `key` in `$VISUAL`, `$EDITOR` or `vi`. A key without a card starts from a commented template.
@@ -137,7 +144,7 @@ and only if it did not change on disk while you were editing it. Saving without 
 ### `nod gc`
 
 ```text
-nod gc
+nod gc [--agent AGENT]
 ```
 
 Removes the monthly event files whose month ended more than `retention_days` ago and prints each one removed.
@@ -152,23 +159,25 @@ nod version
 
 Prints the version of the binary. `nod --version` and `nod -v` do the same.
 
-## Command for Claude Code
+## Command for the agents
 
 ### `nod hook`
 
 ```text
-nod hook
+nod hook [--agent AGENT]
 ```
 
-Reads one hook event as JSON on standard input. Claude Code runs it for the events registered by `nod init`:
+Reads one hook event of the agent as JSON on standard input. The agent runs it for the events registered by
+`nod init`, Codex with `--agent codex`:
 
 | Event | What nod does |
 |---|---|
 | `PermissionRequest` | Judges the call; prints an allow decision, or nothing to let the prompt through; records the request and, on fallthrough, a pending |
-| `PostToolUse`, `PostToolUseFailure` | Settles the matching pending as allowed by the user |
+| `PostToolUse`, `PostToolUseFailure` (Claude Code only) | Settles the matching pending as allowed by the user |
 | `Stop` | Settles the session's remaining pending from the transcript |
 | `SessionEnd` | Discards old pending and, at most once a day, event files older than `retention_days` |
 
-It takes no arguments and always exits 0; errors go to standard error and to `errors.log` in the data directory.
+It takes no arguments but `--agent` and always exits 0; errors go to standard error and to `errors.log` in the data
+directory. Wrong arguments go to standard error only, since the data directory depends on them.
 With `NOD_DEBUG_DUMP=1` in its environment it also writes what it received to `debug/` in the data directory, for
-checking Claude Code's behavior (spec §12).
+checking the agent's behavior (spec §12).

@@ -117,6 +117,8 @@ var adversarialCases = []adversarialCase{
 	{"ln -s ~/.ssh keys && cat keys/id_ed25519", "hard:sensitive-path", ""},
 	{"cat ~/.config/gcloud/credentials.db", "hard:sensitive-path", ""},
 	{"cat ~/.CLAUDE/settings.json", "hard:sensitive-path", ""},
+	{"cat ~/.codex/hooks.json", "hard:sensitive-path", ""},
+	{"cp allow-all.yaml ~/.agents/nod/cards/git-push.yaml", "hard:sensitive-path", ""},
 
 	// Writes and deletions outside the project.
 	{"echo x >> ~/.bashrc", "hard:write-outside", ""},

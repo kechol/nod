@@ -23,7 +23,11 @@ var statsNow = time.Now
 func runStats(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	fs := newFlagSet("stats")
 	since := fs.String("since", "", "count only requests in this `WINDOW`, such as 12h, 7d or 2w, or since a date such as 2026-11-01")
+	agent := addAgentFlag(fs)
 	if code, ok := parseArgs(fs, args, stdout, stderr); !ok {
+		return code
+	}
+	if code, ok := checkAgent(stderr, "stats", *agent); !ok {
 		return code
 	}
 	if fs.NArg() != 0 {
@@ -33,13 +37,13 @@ func runStats(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	if !ok {
 		return usageError(stderr, "stats", fmt.Sprintf("cannot read --since %q (want a window such as 12h, 7d or 2w, or a date such as 2026-11-01)", *since))
 	}
-	dir, err := openDataDir()
+	dir, err := openDataDir(*agent)
 	if err != nil {
 		fmt.Fprintf(stderr, "nod: %s\n", printableLines(err.Error()))
 		return 1
 	}
-	warnNotSetUp(dir, stderr)
-	warnChanges(dir, stderr)
+	warnNotSetUp(dir, *agent, stderr)
+	warnChanges(dir, *agent, stderr)
 	cfg, err := config.Load(dir.Path("config.yaml"))
 	if err != nil {
 		fmt.Fprintf(stderr, "nod: %s\n", printableLines(err.Error()))

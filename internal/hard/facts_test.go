@@ -60,7 +60,7 @@ func TestFacts(t *testing.T) {
 		t.Fatal(err)
 	}
 	symlink(t, home, filepath.Join(proj, "up"))
-	e := Env{Home: home, ProjectRoot: proj, DataDir: filepath.Join(home, ".claude", "nod"), TmpDir: tmp, Path: bin}
+	e := Env{Home: home, ProjectRoot: proj, DataDirs: []string{filepath.Join(home, ".claude", "nod")}, TmpDir: tmp, Path: bin}
 	other := filepath.Join(users, "other", "notes")
 	gitBin := filepath.Join(bin, "git")
 

@@ -16,7 +16,7 @@ internal/config/         # config.yaml reading and validation
 internal/card/           # card reading and writing, example limit, locking
 internal/judge/          # judge prompt building and answer checks (spec §6.2)
 internal/backend/        # model calls through claude -p or the Messages API, for the judge and learning
-internal/store/          # events, pending, state, reason codes, attribution (spec §7.3), the cards lock
+internal/store/          # each agent's data directory, events, pending, state, reason codes, attribution (spec §7.3), the cards lock
 internal/transcript/     # user message extraction, matching a call to its result, denial detection
 internal/learn/          # proposal generation (spec §9.1)
 internal/review/         # interactive review: flagging allows and applying proposals (spec §9.2, §9.3)
@@ -48,9 +48,10 @@ cmd/nod ─▶ hookio ─▶ judge ─▶ backend ─▶ config ─▶ hard ─�
 
 ## One `nod hook` run
 
-`cmd/nod/hook.go` opens the data directory, loads `config.yaml` (falling back to the defaults on an error) and
-builds a `hookio.App`. `hookio.Run` decodes the event and calls the method for it. Whatever happens, the process
-exits 0, and an error leaves Claude Code's own prompt in place (spec P6).
+`cmd/nod/hook.go` opens the data directory of the agent that `--agent` names (`store.DefaultRoot`), loads
+`config.yaml` (falling back to the defaults on an error) and builds a `hookio.App`. `hookio.Run` decodes the event
+and calls the method for it. Whatever happens, the process exits 0, and an error leaves the agent's own prompt in
+place (spec P6).
 
 ```text
 stdin JSON ─▶ hookio.Run ─▶ App.PermissionRequest ─▶ hookVerdict ─▶ decide ─▶ normalize.Normalize
@@ -108,7 +109,8 @@ every attributed key (spec §7.2, §7.3).
 
 ## Files and concurrency
 
-Hooks run as separate processes, several at once. The data layout is in spec §8.1.
+Hooks run as separate processes, several at once. The data layout is in spec §8.1. Each agent has its own data
+directory, and every command works on one of them only; the hard rules alone know them all (`store.DataRoots`).
 
 - Event files are append-only JSONL, one month per file, written one line at a time with `O_APPEND`.
 - Cards, proposals and `state.json` are written to a temporary file and renamed into place, under an exclusive
