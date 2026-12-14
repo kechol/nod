@@ -201,6 +201,11 @@ func TestEveryAgentsDataDirectoryAndConfigurationIsSensitive(t *testing.T) {
 			t.Errorf("%q: sensitive-path did not match", cmd)
 		}
 	}
+	e := testEnv
+	e.Home = ""
+	if got := rulesFor(t, "cat ../../.agents/nod/config.yaml", projCwd, e); !got[RuleSensitivePath] {
+		t.Error("a relative path into .agents/nod with an unknown home did not match")
+	}
 	if got := rulesFor(t, "cat /home/u/.agents/skills/x/SKILL.md", projCwd, testEnv); got[RuleSensitivePath] {
 		t.Error("~/.agents outside nod's data directory matched sensitive-path")
 	}

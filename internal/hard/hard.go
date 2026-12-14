@@ -421,7 +421,10 @@ func sensitiveText(clean string) bool {
 			return true
 		}
 	}
-	return strings.Contains(clean, ".config/gcloud")
+	// Codex's data directory is named like .claude's, by its components, so
+	// that a path whose base nod cannot resolve still matches. Only the pair
+	// is sensitive: a project may have a directory of its own named .agents.
+	return strings.Contains(clean, ".config/gcloud") || strings.Contains(clean, ".agents/nod")
 }
 
 // dynamicSensitive reports a dynamic word that may expand into a sensitive
