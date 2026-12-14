@@ -1,0 +1,124 @@
+package transcript
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"os"
+	"slices"
+	"strings"
+)
+
+// Codex's rollout is JSONL whose lines carry "type" and an object "payload".
+// nod reads only the item_completed events: a UserMessage item is a message
+// the user sent, and a CommandExecution item is a command that ran or was
+// refused (spec §12.2 C3, C4). Codex documents the rollout as no stable
+// interface, so a line in any other shape is skipped.
+
+const (
+	rolloutEvent    = "event_msg"
+	itemCompleted   = "item_completed"
+	itemUserMessage = "UserMessage"
+	itemCommand     = "CommandExecution"
+	// statusCompleted is a command that ran, which the user allowed when
+	// Codex asked.
+	statusCompleted = "completed"
+)
+
+type rolloutLine struct {
+	Type    string `json:"type"`
+	Payload struct {
+		Type string `json:"type"`
+		Item struct {
+			Type    string          `json:"type"`
+			Command json.RawMessage `json:"command"`
+			Status  string          `json:"status"`
+			Content []struct {
+				Type string `json:"type"`
+				Text string `json:"text"`
+			} `json:"content"`
+		} `json:"item"`
+	} `json:"payload"`
+}
+
+// rolloutItem decodes raw as an item_completed event with an item of kind,
+// or reports false. The byte check only skips lines that cannot be one.
+func rolloutItem(raw []byte, kind string) (rolloutLine, bool) {
+	var l rolloutLine
+	if !bytes.Contains(raw, []byte(`"`+kind+`"`)) || json.Unmarshal(raw, &l) != nil {
+		return l, false
+	}
+	return l, l.Type == rolloutEvent && l.Payload.Type == itemCompleted && l.Payload.Item.Type == kind
+}
+
+// CodexUserMessages returns the last n messages the user sent in a Codex
+// session, oldest first, each cut to maxChars characters. The message items
+// with the user role also hold text Codex writes itself, so only UserMessage
+// items are read (spec §6.2). A missing rollout gives no messages.
+func CodexUserMessages(path string, n, maxChars int) ([]string, error) {
+	if n <= 0 || path == "" {
+		return nil, nil
+	}
+	var msgs []string
+	err := eachLineBackward(path, func(raw []byte) bool {
+		l, ok := rolloutItem(raw, itemUserMessage)
+		if !ok {
+			return false
+		}
+		var parts []string
+		for _, c := range l.Payload.Item.Content {
+			if c.Type == "text" {
+				parts = append(parts, c.Text)
+			}
+		}
+		msg := strings.TrimSpace(strings.Join(parts, "\n"))
+		if msg == "" {
+			return false
+		}
+		msgs = append(msgs, cut(msg, maxChars))
+		return len(msgs) == n
+	})
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	slices.Reverse(msgs)
+	return msgs, nil
+}
+
+// CodexFind reads how the latest run of command, a Bash call's
+// tool_input.command, ended in the rollout: a CommandExecution whose command
+// ends with it and whose status is completed is Allowed. Anything else is
+// NotFound, declined included: Codex writes declined when the user refuses,
+// but it is not yet known that nothing else writes it (spec §7.2; P7).
+func CodexFind(path, command string) (Answer, error) {
+	if path == "" || command == "" {
+		return NotFound, nil
+	}
+	answer := NotFound
+	err := eachLineBackward(path, func(raw []byte) bool {
+		l, ok := rolloutItem(raw, itemCommand)
+		if !ok {
+			return false
+		}
+		// The command is the shell, its options and the command the model
+		// gave, such as ["/bin/zsh", "-lc", "git push"].
+		var argv []string
+		if json.Unmarshal(l.Payload.Item.Command, &argv) != nil || len(argv) == 0 || argv[len(argv)-1] != command {
+			return false
+		}
+		if l.Payload.Item.Status == statusCompleted {
+			answer = Allowed
+		}
+		return true
+	})
+	if errors.Is(err, os.ErrNotExist) {
+		return NotFound, nil
+	}
+	if err != nil {
+		return NotFound, err
+	}
+	return answer, nil
+}

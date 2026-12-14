@@ -1,5 +1,6 @@
-// Package transcript reads the Claude Code session transcript: the text the
-// human typed, and how a tool call was answered (spec §6.2, §7.2).
+// Package transcript reads the session transcript of the agent: the text the
+// human typed, and how a tool call was answered (spec §6.2, §7.2). This file
+// reads Claude Code's transcript, and codex.go Codex's rollout.
 //
 // The transcript format is not documented. The reader expects JSONL whose
 // lines carry "type" ("user" or "assistant") and "message" with "role" and
@@ -171,10 +172,7 @@ func UserMessages(path string, n, maxChars int) ([]string, error) {
 		if msg == "" || strings.HasPrefix(msg, "<") && isCommandTag(msg) {
 			return false
 		}
-		if r := []rune(msg); maxChars > 0 && len(r) > maxChars {
-			msg = string(r[:maxChars]) + "…"
-		}
-		msgs = append(msgs, msg)
+		msgs = append(msgs, cut(msg, maxChars))
 		return len(msgs) == n
 	})
 	if errors.Is(err, os.ErrNotExist) {
@@ -185,6 +183,14 @@ func UserMessages(path string, n, maxChars int) ([]string, error) {
 	}
 	slices.Reverse(msgs)
 	return msgs, nil
+}
+
+// cut shortens msg to maxChars characters, marking the cut with "…".
+func cut(msg string, maxChars int) string {
+	if r := []rune(msg); maxChars > 0 && len(r) > maxChars {
+		return string(r[:maxChars]) + "…"
+	}
+	return msg
 }
 
 // isCommandTag reports text that Claude Code writes on the user's behalf

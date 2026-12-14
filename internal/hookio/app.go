@@ -48,15 +48,13 @@ func (a *App) PermissionRequest(ctx context.Context, in *PermissionRequest) (*De
 	a.expire(now)
 	in.ToolInput = a.toolInput(in.ToolName, in.ToolInput)
 	proj := FindProject(in.Cwd)
-	var msgs []string
-	// Codex's rollout is not read until T-085, so the judge gets no user
-	// messages for Codex rather than misread ones.
-	if a.Agent != store.AgentCodex {
-		var err error
-		msgs, err = transcript.UserMessages(in.TranscriptPath, a.Config.Context.UserMessages, judge.MaxMessageChars)
-		if err != nil {
-			a.logError(fmt.Errorf("read user messages: %w", err))
-		}
+	userMessages := transcript.UserMessages
+	if a.Agent == store.AgentCodex {
+		userMessages = transcript.CodexUserMessages
+	}
+	msgs, err := userMessages(in.TranscriptPath, a.Config.Context.UserMessages, judge.MaxMessageChars)
+	if err != nil {
+		a.logError(fmt.Errorf("read user messages: %w", err))
 	}
 	v := a.hookVerdict(ctx, in, proj, msgs)
 	for _, err := range v.errs {
@@ -197,26 +195,10 @@ func (a *App) Stop(ctx context.Context, in *Stop) error {
 		if p == nil {
 			continue // left to expire
 		}
-		answer, reason := transcript.NotFound, ""
-		// Codex's rollout is not read until T-085: its pending is closed as
-		// unknown, which learning skips (P7).
-		if a.Agent != store.AgentCodex {
-			path := in.TranscriptPath
-			if p.AgentID != nil {
-				path = transcript.SubagentPath(path, *p.AgentID)
-			}
-			var err error
-			answer, reason, err = transcript.Find(path, p.ToolName, p.ToolInput, func(b []byte) ([]byte, error) {
-				return store.CanonicalJSON(json.RawMessage(b))
-			})
-			// A subagent may not have written its transcript yet.
-			if err != nil && p.AgentID != nil && (path == "" || errors.Is(err, fs.ErrNotExist)) {
-				err = nil
-			}
-			if err != nil {
-				errs = append(errs, fmt.Errorf("read transcript: %w", err))
-				answer = transcript.NotFound
-			}
+		answer, reason, err := a.findAnswer(in.TranscriptPath, p)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("read transcript: %w", err))
+			answer = transcript.NotFound
 		}
 		outcome, source := "", ""
 		switch {
@@ -242,6 +224,33 @@ func (a *App) Stop(ctx context.Context, in *Stop) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// findAnswer reads how the user answered p from the transcript at path: for
+// Claude Code, the main conversation's or its subagent's (spec §7.2); for
+// Codex, the rollout, where only a Bash command that ran settles anything.
+func (a *App) findAnswer(path string, p *store.Pending) (transcript.Answer, string, error) {
+	if a.Agent == store.AgentCodex {
+		var in struct {
+			Command string `json:"command"`
+		}
+		if p.ToolName != "Bash" || json.Unmarshal(p.ToolInput, &in) != nil {
+			return transcript.NotFound, "", nil
+		}
+		answer, err := transcript.CodexFind(path, in.Command)
+		return answer, "", err
+	}
+	if p.AgentID != nil {
+		path = transcript.SubagentPath(path, *p.AgentID)
+	}
+	answer, reason, err := transcript.Find(path, p.ToolName, p.ToolInput, func(b []byte) ([]byte, error) {
+		return store.CanonicalJSON(json.RawMessage(b))
+	})
+	// A subagent may not have written its transcript yet.
+	if err != nil && p.AgentID != nil && (path == "" || errors.Is(err, fs.ErrNotExist)) {
+		err = nil
+	}
+	return answer, reason, err
 }
 
 // toolInput returns the tool_input nod works with. Codex adds description,

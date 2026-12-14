@@ -87,7 +87,8 @@ Codex has no `permissions.deny` for its file tools, so keep its sandbox on: with
 can then write only inside the workspace and temporary directories, not `~/.agents/nod/`. Commands that touch
 `~/.codex` or either agent's data always prompt.
 
-nod settles a Codex call you allowed from Codex's PostToolUse. A call you refuse is recorded with an unknown outcome,
+nod settles a Codex call you allowed from Codex's PostToolUse, or at the end of the turn from Codex's session log
+(the rollout), where it also reads your recent messages for the judge. A call you refuse is recorded with an unknown outcome,
 since nod cannot yet tell your refusal from one by Codex itself. With `shadow`, `enforce` and `nod review`, commands
 and messages from Codex sessions go to Anthropic through the backend, in addition to OpenAI.
 

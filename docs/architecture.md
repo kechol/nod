@@ -43,8 +43,8 @@ cmd/nod ─▶ hookio ─▶ judge ─▶ backend ─▶ config ─▶ hard ─�
   and the path of the cards lock. Other packages use these instead of spelling them (D-067).
 - `backend` is the only package that talks to a model. `judge` and `learn` give it a prompt and the tool the model
   must call, and get back that tool's input as JSON (D-068).
-- `transcript` reads Claude Code's undocumented transcript format and is kept apart from everything else, so a
-  format change touches one package.
+- `transcript` reads Claude Code's undocumented transcript format and Codex's rollout, which Codex calls no stable
+  interface, and is kept apart from everything else, so a format change touches one package.
 
 ## One `nod hook` run
 
@@ -90,7 +90,9 @@ canonical input (spec §7.1). It is settled by the first of:
 
 - PostToolUse or PostToolUseFailure with the same hash: the tool ran, so the user allowed it.
 - Stop: `transcript.Find` looks for the call in the transcript, or in the subagent's own transcript for a pending
-  with `agent_id`. The line's `toolDenialKind` tells a user's rejection from one by Claude Code itself (D-074).
+  with `agent_id`. The line's `toolDenialKind` tells a user's rejection from one by Claude Code itself (D-074). For
+  Codex, `transcript.CodexFind` reads the rollout's `CommandExecution` items, where only a command that ran settles
+  anything (D-097).
 - Being discarded as `unknown` after 24 hours, by any later hook run.
 
 A settled pending becomes an outcome event; a denial with a reason also becomes an ask example on the card of

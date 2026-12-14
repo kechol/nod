@@ -174,7 +174,7 @@ Reads one hook event of the agent as JSON on standard input. The agent runs it f
 |---|---|
 | `PermissionRequest` | Judges the call; prints an allow decision, or nothing to let the prompt through; records the request and, on fallthrough, a pending |
 | `PostToolUse`, `PostToolUseFailure` (Claude Code only) | Settles the matching pending as allowed by the user |
-| `Stop` | Settles the session's remaining pending from the transcript |
+| `Stop` | Settles the session's remaining pending from the transcript (Codex's rollout for Codex) |
 | `SessionEnd` | Discards old pending and, at most once a day, event files older than `retention_days` |
 
 It takes no arguments but `--agent` and always exits 0; errors go to standard error and to `errors.log` in the data

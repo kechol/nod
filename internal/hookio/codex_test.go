@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -90,7 +91,7 @@ func TestClaudeAndMCPDescriptionsStay(t *testing.T) {
 	}
 }
 
-func TestCodexDoesNotReadAClaudeTranscript(t *testing.T) {
+func TestCodexDoesNotReadAClaudeTranscriptAsItsRollout(t *testing.T) {
 	for _, c := range []struct {
 		agent   string
 		outcome string
@@ -117,6 +118,51 @@ func TestCodexDoesNotReadAClaudeTranscript(t *testing.T) {
 			}
 			if o == nil || o.Outcome != c.outcome {
 				t.Errorf("outcome = %+v, want %s", o, c.outcome)
+			}
+		})
+	}
+}
+
+// codexRollout is a Codex rollout in which the user asked for two commands:
+// make test ran, and git push --force was refused.
+const codexRollout = `{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","content":[{"type":"text","text":"Test, then force-push"}]}}}
+{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"<environment_context>cwd /w</environment_context>"}]}}
+{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","command":["/bin/zsh","-lc","make test"],"status":"completed","exit_code":0}}}
+{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","command":["/bin/zsh","-lc","git push --force"],"status":"declined"}}}
+`
+
+func TestCodexStopSettlesFromTheRollout(t *testing.T) {
+	cases := []struct {
+		command string
+		outcome string
+		source  string
+	}{
+		{"make test", store.OutcomeUserAllowed, store.SourceTranscript},
+		{"git push --force", store.OutcomeUnknown, store.SourceStop},
+	}
+	for _, c := range cases {
+		t.Run(c.command, func(t *testing.T) {
+			a := newApp(t)
+			a.Agent = store.AgentCodex
+			ctx := context.Background()
+			path := filepath.Join(t.TempDir(), "rollout.jsonl")
+			if err := os.WriteFile(path, []byte(codexRollout), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			ti, _ := json.Marshal(map[string]string{"command": c.command, "description": "Allow it?"})
+			req := &PermissionRequest{Common: Common{SessionID: "s1", TranscriptPath: path, Cwd: t.TempDir(), PermissionMode: "default", HookEventName: EventPermissionRequest}, ToolName: "Bash", ToolInput: ti}
+			if _, err := a.PermissionRequest(ctx, req); err != nil {
+				t.Fatal(err)
+			}
+			if err := a.Stop(ctx, &Stop{Common: Common{SessionID: "s1", TranscriptPath: path, HookEventName: EventStop}}); err != nil {
+				t.Fatal(err)
+			}
+			r, o := onlyRequest(t, a)
+			if !slices.Equal(r.UserContext, []string{"Test, then force-push"}) {
+				t.Errorf("user_context = %q", r.UserContext)
+			}
+			if o == nil || o.Outcome != c.outcome || o.Source != c.source {
+				t.Errorf("outcome = %+v, want %s from %s", o, c.outcome, c.source)
 			}
 		})
 	}
