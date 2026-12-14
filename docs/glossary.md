@@ -42,19 +42,21 @@
 
 | Term | Definition | Code | Avoid | Former name |
 |---|---|---|---|---|
-| ask | Claude Code's permission prompt that waits for the user's answer | - | confirmation, dialog | - |
-| permission mode | Claude Code's own mode for handling permissions, received in the hook input | `permission_mode` | mode | - |
-| transcript | The session log file whose path Claude Code passes to the hook | `transcript_path`, `internal/transcript` | - | - |
+| ask | The agent's permission prompt that waits for the user's answer | - | confirmation, dialog | - |
+| permission mode | The agent's own mode for handling permissions, received in the hook input | `permission_mode` | mode | - |
+| transcript | The session log file whose path the agent passes to the hook, which Codex calls the rollout | `transcript_path`, `internal/transcript` | session log | - |
 
 ## nod
 
 | Term | Definition | Code | Avoid | Former name |
 |---|---|---|---|---|
+| agent | The coding agent whose calls nod judges, Claude Code or Codex CLI, chosen by `--agent` on every command; a subagent of Claude Code is not an agent in this sense | `--agent`, `claude`, `codex` | harness, client, assistant | - |
 | backend | How nod reaches the model for the judge and learning, either the user's own `claude -p` or the Messages API with an API key | `backend`, `internal/backend` | provider, transport | - |
 | card | The YAML file for one key that holds its allow rules, ask rules, notes and examples | `internal/card`, `cards/<slug>.yaml` | rule file, policy | - |
 | example | A past command with its context and decision, kept in a card | `examples` | sample, case | - |
+| data directory | The directory that holds one agent's `config.yaml`, cards, proposals, events, pending and state, `~/.claude/nod` for Claude Code and `~/.agents/nod` for Codex | `store.Dir`, `store.DefaultRoot` | data dir, state directory | - |
 | fact | A deterministic observation about a unit that the judge receives with it, such as the zone of a path or an option no allowed request used before; a fact never decides on its own | `Fact` | signal, hint | - |
-| fallthrough | The hook returning no decision, so that Claude Code shows its normal ask | `fallthrough` | pass, skip, defer | - |
+| fallthrough | The hook returning no decision, so that the agent shows its normal ask | `fallthrough` | pass, skip, defer | - |
 | flag | A human report, made in `nod review`, that an automatic allow was wrong | `flag` | - | - |
 | hard rule | A deterministic check in Go that runs before cards and the judge and that nothing can override | `internal/hard`, `hard:` | fixed rule, static rule | - |
 | judge | The LLM call that decides allow or ask for every unit against its card | `internal/judge` | classifier, evaluator | - |
