@@ -19,13 +19,14 @@ written `--name VALUE`, or `-n N` for a one-letter option; a single dash works f
 
 ## Data directory
 
-Every command except `nod version` and the help works on `~/.claude/nod/` and creates it (permissions 0700) when it is missing.
-`nod explain`, `nod review`, `nod stats`, `nod gc` and `nod hook` read `config.yaml`. One that does not load is
-reported on standard error and the command runs with the default settings, except `nod gc`, which stops instead of
-removing anything.
+Every command except `nod version` and the help works on `~/.claude/nod/` and creates it (permissions 0700) when
+it is missing. `nod explain`, `nod review`, `nod stats`, `nod gc` and `nod hook` read `config.yaml`. One that does
+not load is reported on standard error and the command runs with the default settings, except `nod gc`, which
+stops instead of removing anything.
 
-`nod review` and `nod stats` also warn when a card or `config.yaml` was added, changed or removed by something
-other than nod (spec §10.2).
+`nod log` and `nod stats` warn when `config.yaml` does not exist and point to `nod init`. `nod review` and
+`nod stats` also warn when a card or `config.yaml` was added, changed or removed by something other than nod
+(spec §10.2).
 
 ## Commands for people
 
@@ -47,9 +48,11 @@ never edits `settings.json` itself.
 nod log [--key KEY] [--decision DECISION] [-n N]
 ```
 
-Lists the most recent requests, oldest first, with columns `TIME`, `ID`, `KEY`, `DECISION`, `REASON` and
-`OUTCOME`. The outcome is `(pending)` until it is settled; a denial with a reason shows the reason after the
-outcome.
+Lists the most recent requests, oldest first, with columns `TIME`, `KEY`, `DECISION`, `REASON`, `OUTCOME` and
+`COMMAND`. The outcome is `(pending)` until it is settled; a denial with a reason shows the reason after the
+outcome. The command is the Bash command, the URL of a WebFetch, or the input of an MCP tool. On a terminal each
+line is cut to its width; piped output is whole. With nothing to list it prints `No requests recorded.`, or
+`No requests match.` when `--key` or `--decision` is given.
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -70,7 +73,7 @@ Counts requests and their outcomes:
 - judge calls, latency p50 and p95, shadow allows and the shadow agreement rate (shadow allows the user then
   allowed, out of the settled ones);
 - fallthroughs by reason code and requests by Claude Code permission mode;
-- a table per key.
+- a table per key, the keys with the most requests first.
 
 `--since` takes a window such as `12h`, `7d` or `2w`, or a date such as `2026-11-01`. Without it, all retained
 events are counted.

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"slices"
@@ -8,6 +9,8 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/kechol/nod/internal/learn"
+	"github.com/kechol/nod/internal/review"
 	"github.com/kechol/nod/internal/store"
 )
 
@@ -35,6 +38,7 @@ func runLog(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "nod: %s\n", printableLines(err.Error()))
 		return 1
 	}
+	warnNotSetUp(dir, stderr)
 	evs, err := dir.LoadEvents()
 	if err != nil {
 		fmt.Fprintf(stderr, "nod: %s\n", printableLines(err.Error()))
@@ -55,29 +59,45 @@ func runLog(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 		rows = rows[len(rows)-*n:]
 	}
 
-	tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "TIME\tID\tKEY\tDECISION\tREASON\tOUTCOME")
-	for _, r := range rows {
-		outcome := "(pending)"
-		if o := evs.Outcomes[r.ID]; o != nil {
-			outcome = o.Outcome
-			if o.DenyReason != nil && *o.DenyReason != "" {
-				outcome += ": " + *o.DenyReason
-			}
-		}
-		fields := []string{displayTime(r.TS), r.ID, requestKeys(r), r.Decision, r.Reason, outcome}
-		for i := range fields {
-			fields[i] = printable(fields[i])
-		}
-		fmt.Fprintln(tw, strings.Join(fields, "\t"))
-	}
-	if err := tw.Flush(); err != nil {
-		return 1
+	switch {
+	case len(rows) > 0:
+		printLog(stdout, rows, evs.Outcomes)
+	case *key != "" || *decision != "":
+		fmt.Fprintln(stdout, "No requests match.")
+	default:
+		fmt.Fprintln(stdout, "No requests recorded.")
 	}
 	if evs.Skipped > 0 {
 		fmt.Fprintf(stderr, "nod: skipped %d unreadable event lines\n", evs.Skipped)
 	}
 	return 0
+}
+
+// printLog prints a row per request. On a terminal each line is cut to its
+// width, since COMMAND, the last column, is often long; piped output is whole.
+func printLog(stdout io.Writer, rows []*store.Request, outcomes map[string]*store.Outcome) {
+	var buf bytes.Buffer
+	tw := tabwriter.NewWriter(&buf, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(tw, "TIME\tKEY\tDECISION\tREASON\tOUTCOME\tCOMMAND")
+	for _, r := range rows {
+		outcome := "(pending)"
+		if o := outcomes[r.ID]; o != nil {
+			outcome = o.Outcome
+			if o.DenyReason != nil && *o.DenyReason != "" {
+				outcome += ": " + *o.DenyReason
+			}
+		}
+		fields := []string{displayTime(r.TS), requestKeys(r), r.Decision, r.Reason, outcome, learn.CommandText(r)}
+		for i := range fields {
+			fields[i] = printable(fields[i])
+		}
+		fmt.Fprintln(tw, strings.Join(fields, "\t"))
+	}
+	tw.Flush()
+	width := terminalWidth(stdout)
+	for line := range strings.Lines(buf.String()) {
+		fmt.Fprintln(stdout, review.Cut(strings.TrimRight(line, " \n"), width))
+	}
 }
 
 // requestKeys names the units of r, or its tool when it has none.

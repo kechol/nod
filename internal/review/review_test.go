@@ -177,8 +177,8 @@ func TestCut(t *testing.T) {
 		{"ab日本語cd", 7, "ab日本…"},
 	}
 	for _, c := range cases {
-		if got := cut(c.in, c.width); got != c.want || columns(got) > max(c.width, columns(c.in)) {
-			t.Errorf("cut(%q, %d) = %q, want %q", c.in, c.width, got, c.want)
+		if got := Cut(c.in, c.width); got != c.want || columns(got) > max(c.width, columns(c.in)) {
+			t.Errorf("Cut(%q, %d) = %q, want %q", c.in, c.width, got, c.want)
 		}
 	}
 }

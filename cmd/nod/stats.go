@@ -5,8 +5,10 @@ import (
 	"io"
 	"os"
 	"sort"
-	"text/tabwriter"
+	"strconv"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/kechol/nod/internal/config"
 	"github.com/kechol/nod/internal/normalize"
@@ -36,6 +38,7 @@ func runStats(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "nod: %s\n", printableLines(err.Error()))
 		return 1
 	}
+	warnNotSetUp(dir, stderr)
 	warnChanges(dir, stderr)
 	cfg, err := config.Load(dir.Path("config.yaml"))
 	if err != nil {
@@ -90,12 +93,40 @@ func printReport(w io.Writer, rep *stats.Report) {
 	printCounts(w, rep.ByPermissionMode)
 	p("")
 	p("By key:")
-	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "  KEY\tREQUESTS\tALLOW\tFALLTHROUGH\tUSER ALLOWED\tUSER DENIED\tUNKNOWN\tPENDING")
-	for _, k := range rep.Keys {
-		fmt.Fprintf(tw, "  %s\t%d\t%d\t%d\t%d\t%d\t%d\t%d\n", printable(k.Key), k.Requests, k.Allow, k.Fallthrough, k.UserAllowed, k.UserDenied, k.Unknown, k.Pending)
+	if len(rep.Keys) == 0 {
+		fmt.Fprintln(w, "  (none)")
+		return
 	}
-	tw.Flush()
+	rows := [][]string{{"KEY", "REQUESTS", "ALLOW", "FALLTHROUGH", "USER ALLOWED", "USER DENIED", "UNKNOWN", "PENDING"}}
+	for _, k := range rep.Keys {
+		rows = append(rows, []string{printable(k.Key), strconv.Itoa(k.Requests), strconv.Itoa(k.Allow), strconv.Itoa(k.Fallthrough), strconv.Itoa(k.UserAllowed), strconv.Itoa(k.UserDenied), strconv.Itoa(k.Unknown), strconv.Itoa(k.Pending)})
+	}
+	printTable(w, rows)
+}
+
+// printTable prints rows indented by two spaces with two spaces between
+// columns: the first column, a name, left-aligned and the others, counts,
+// right-aligned.
+func printTable(w io.Writer, rows [][]string) {
+	widths := make([]int, len(rows[0]))
+	for _, r := range rows {
+		for i, cell := range r {
+			widths[i] = max(widths[i], utf8.RuneCountInString(cell))
+		}
+	}
+	for _, r := range rows {
+		var b strings.Builder
+		b.WriteString("  ")
+		for i, cell := range r {
+			pad := strings.Repeat(" ", widths[i]-utf8.RuneCountInString(cell))
+			if i == 0 {
+				b.WriteString(cell + pad)
+			} else {
+				b.WriteString("  " + pad + cell)
+			}
+		}
+		fmt.Fprintln(w, b.String())
+	}
 }
 
 func rate(r float64, ok bool) string {
@@ -128,9 +159,9 @@ func printCounts(w io.Writer, m map[string]int) {
 		}
 		return names[i] < names[j]
 	})
-	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	rows := make([][]string, 0, len(names))
 	for _, n := range names {
-		fmt.Fprintf(tw, "  %s\t%d\n", printable(n), m[n])
+		rows = append(rows, []string{printable(n), strconv.Itoa(m[n])})
 	}
-	tw.Flush()
+	printTable(w, rows)
 }

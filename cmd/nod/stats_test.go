@@ -24,6 +24,7 @@ func bashRequest(id, ts, command, reason string, keys ...string) *store.Request 
 func TestStatsOutput(t *testing.T) {
 	useUTC(t)
 	dataDir := isolateHome(t)
+	initNod(t)
 	appendEvents(t, dataDir,
 		bashRequest("R1", "2026-11-20T10:00:00.000Z", "git push origin feat", "record", "git"),
 		bashRequest("R2", "2026-11-29T10:00:00.000Z", "git push origin x", "no_card:git push", "git push"),
@@ -62,6 +63,21 @@ func TestStatsOutput(t *testing.T) {
 	if got := strings.Join(row(out, "git push"), " "); got != "2 0 2 1 0 0 1" {
 		t.Errorf("git push row = %q\n%s", got, out)
 	}
+	var header, gitPush string
+	for _, line := range strings.Split(out, "\n") {
+		switch {
+		case strings.HasPrefix(line, "  KEY "):
+			header = line
+		case strings.HasPrefix(line, "  git push "):
+			gitPush = line
+		}
+	}
+	for _, label := range []string{"REQUESTS", "ALLOW", "FALLTHROUGH", "USER ALLOWED", "USER DENIED", "UNKNOWN", "PENDING"} {
+		end := strings.Index(header, label) + len(label)
+		if end > len(gitPush) || gitPush[end-1] < '0' || gitPush[end-1] > '9' || end < len(gitPush) && gitPush[end] != ' ' {
+			t.Errorf("the count under %s is not right-aligned:\n%s\n%s", label, header, gitPush)
+		}
+	}
 
 	out, _, code = runCLI(t, "", "stats", "--since", "7d")
 	if code != 0 || !strings.Contains(out, "Requests: 2 (since 2026-11-23 00:00)") {
@@ -84,7 +100,7 @@ func TestStatsBadArguments(t *testing.T) {
 func TestStatsEmpty(t *testing.T) {
 	isolateHome(t)
 	out, _, code := runCLI(t, "", "stats")
-	if code != 0 || !strings.Contains(out, "Requests: 0") || !strings.Contains(out, "(none)") {
+	if code != 0 || !strings.Contains(out, "Requests: 0") || !strings.HasSuffix(out, "By key:\n  (none)\n") {
 		t.Fatalf("code = %d\n%s", code, out)
 	}
 }

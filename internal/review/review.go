@@ -242,7 +242,7 @@ func (s *Session) line(segs ...segment) {
 	for i, sg := range segs {
 		t := s.esc(sg.text)
 		if i == len(segs)-1 && s.Width > 0 {
-			t = cut(t, max(1, s.Width-used))
+			t = Cut(t, max(1, s.Width-used))
 		}
 		used += columns(t)
 		b.WriteString(s.paint(sg.style, t))

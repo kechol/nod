@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -29,8 +30,18 @@ func appendEvents(t *testing.T, dataDir string, evs ...any) {
 	}
 }
 
+// initNod runs nod init, which writes config.yaml and records it as nod's own.
+func initNod(t *testing.T) {
+	t.Helper()
+	if _, errOut, code := runCLI(t, "", "init"); code != 0 {
+		t.Fatalf("nod init: code = %d, stderr = %q", code, errOut)
+	}
+}
+
+// testRequest makes a Bash request whose command is "echo <id>".
 func testRequest(id, ts, decision, reason string, keys ...string) *store.Request {
-	r := &store.Request{Type: store.TypeRequest, ID: id, TS: ts, SessionID: "s1", ToolName: "Bash", Decision: decision, Reason: reason, Mode: "record"}
+	ti, _ := json.Marshal(map[string]string{"command": "echo " + id})
+	r := &store.Request{Type: store.TypeRequest, ID: id, TS: ts, SessionID: "s1", ToolName: "Bash", ToolInput: ti, Decision: decision, Reason: reason, Mode: "record"}
 	for _, k := range keys {
 		r.Units = append(r.Units, shell.Unit{Key: k})
 	}
@@ -44,6 +55,7 @@ func testOutcome(id, requestID, outcome string, reason *string) *store.Outcome {
 func logFixture(t *testing.T) {
 	t.Helper()
 	dataDir := isolateHome(t)
+	initNod(t)
 	denyReason := "use a new branch"
 	appendEvents(t, dataDir,
 		testRequest("R1", "2026-11-30T09:00:00.000Z", "fallthrough", "no_card:git push", "git push"),
@@ -51,7 +63,7 @@ func logFixture(t *testing.T) {
 		testOutcome("O1", "R1", "user_allowed", nil),
 		testRequest("R3", "2026-11-30T09:02:00.000Z", "allow", "judge_allow", "git push", "make"),
 		testRequest("R4", "2026-11-30T09:03:00.000Z", "fallthrough", "hard:no-npm-publish", "npm"),
-		&store.Request{Type: store.TypeRequest, ID: "R5", TS: "2026-11-30T09:04:00.000Z", ToolName: "WebFetch", Decision: "fallthrough", Reason: "record"},
+		&store.Request{Type: store.TypeRequest, ID: "R5", TS: "2026-11-30T09:04:00.000Z", ToolName: "WebFetch", ToolInput: json.RawMessage(`{"url":"https://example.com/R5"}`), Decision: "fallthrough", Reason: "record"},
 		testOutcome("O2", "R4", "user_denied", &denyReason),
 	)
 }
@@ -77,11 +89,11 @@ func TestLogListsRequestsWithOutcomes(t *testing.T) {
 		t.Fatalf("rows = %q", rows)
 	}
 	want := [][]string{
-		{"2026-11-30 09:00:00", "R1", "git push", "fallthrough", "no_card:git push", "user_allowed"},
-		{"2026-11-30 09:01:00", "R2", "make", "fallthrough", "record", "(pending)"},
-		{"2026-11-30 09:02:00", "R3", "git push, make", "allow", "judge_allow", "(pending)"},
-		{"2026-11-30 09:03:00", "R4", "npm", "fallthrough", "hard:no-npm-publish", "user_denied: use a new branch"},
-		{"2026-11-30 09:04:00", "R5", "WebFetch", "fallthrough", "record", "(pending)"},
+		{"2026-11-30 09:00:00", "git push", "fallthrough", "no_card:git push", "user_allowed", "echo R1"},
+		{"2026-11-30 09:01:00", "make", "fallthrough", "record", "(pending)", "echo R2"},
+		{"2026-11-30 09:02:00", "git push, make", "allow", "judge_allow", "(pending)", "echo R3"},
+		{"2026-11-30 09:03:00", "npm", "fallthrough", "hard:no-npm-publish", "user_denied: use a new branch", "echo R4"},
+		{"2026-11-30 09:04:00", "WebFetch", "fallthrough", "record", "(pending)", "https://example.com/R5"},
 	}
 	for i, cols := range want {
 		for _, c := range cols {
@@ -96,7 +108,7 @@ func TestLogLimitKeepsNewest(t *testing.T) {
 	useUTC(t)
 	logFixture(t)
 	rows := logRows(t, "-n", "2")
-	if len(rows) != 2 || !strings.Contains(rows[0], "R4") || !strings.Contains(rows[1], "R5") {
+	if len(rows) != 2 || !strings.HasSuffix(rows[0], "echo R4") || !strings.HasSuffix(rows[1], "/R5") {
 		t.Fatalf("rows = %q", rows)
 	}
 }
@@ -107,7 +119,8 @@ func TestLogFilters(t *testing.T) {
 	ids := func(rows []string) string {
 		var got []string
 		for _, r := range rows {
-			got = append(got, strings.Fields(r)[2])
+			command := strings.Fields(r)[len(strings.Fields(r))-1]
+			got = append(got, command[len(command)-2:])
 		}
 		return strings.Join(got, ",")
 	}
@@ -120,8 +133,8 @@ func TestLogFilters(t *testing.T) {
 	if got := ids(logRows(t, "--key", "make", "--decision", "allow")); got != "R3" {
 		t.Errorf("--key make --decision allow: %s", got)
 	}
-	if rows := logRows(t, "--key", "kubectl"); len(rows) != 0 {
-		t.Errorf("--key kubectl: %q", rows)
+	if out, _, code := runCLI(t, "", "log", "--key", "kubectl"); code != 0 || out != "No requests match.\n" {
+		t.Errorf("--key kubectl: code = %d, stdout = %q", code, out)
 	}
 }
 
@@ -146,14 +159,42 @@ func TestLogSkipsBrokenLines(t *testing.T) {
 
 func TestLogEmpty(t *testing.T) {
 	isolateHome(t)
-	if rows := logRows(t); len(rows) != 0 {
-		t.Fatalf("rows = %q", rows)
+	initNod(t)
+	if out, errOut, code := runCLI(t, "", "log"); code != 0 || errOut != "" || out != "No requests recorded.\n" {
+		t.Fatalf("code = %d, stdout = %q, stderr = %q", code, out, errOut)
+	}
+}
+
+func TestLogAndStatsPointToInitWithoutConfig(t *testing.T) {
+	isolateHome(t)
+	for _, cmd := range []string{"log", "stats"} {
+		if _, errOut, code := runCLI(t, "", cmd); code != 0 || !strings.Contains(errOut, "config.yaml does not exist; run nod init to set up nod") {
+			t.Errorf("nod %s: code = %d, stderr = %q", cmd, code, errOut)
+		}
+	}
+}
+
+func TestLogCutsLinesToTheTerminalWidth(t *testing.T) {
+	useUTC(t)
+	logFixture(t)
+	old := terminalWidth
+	terminalWidth = func(any) int { return 60 }
+	t.Cleanup(func() { terminalWidth = old })
+	rows := logRows(t)
+	for _, r := range rows {
+		if n := len([]rune(r)); n > 60 {
+			t.Errorf("row has %d columns, want at most 60: %q", n, r)
+		}
+	}
+	if !strings.HasSuffix(rows[0], "…") {
+		t.Errorf("row 0 = %q, want it cut", rows[0])
 	}
 }
 
 func TestLogEscapesControlCharacters(t *testing.T) {
 	useUTC(t)
 	dataDir := isolateHome(t)
+	initNod(t)
 	reason := "no\x1b[2J\nR9 forged\trow"
 	appendEvents(t, dataDir,
 		testRequest("R1", "2026-11-30T09:00:00.000Z", "fallthrough", "record", "evil\x1b]0;title\x07"),

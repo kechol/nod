@@ -1,8 +1,11 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"os"
 	"strconv"
 	"strings"
 	"unicode"
@@ -43,6 +46,15 @@ func printableLines(s string) string {
 
 func unprintable(r rune) bool {
 	return unicode.IsControl(r) || unicode.Is(unicode.Cf, r)
+}
+
+// warnNotSetUp points to nod init when config.yaml does not exist, which
+// usually means nod init never ran.
+func warnNotSetUp(dir *store.Dir, stderr io.Writer) {
+	path := dir.Path("config.yaml")
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+		fmt.Fprintf(stderr, "nod: %s does not exist; run nod init to set up nod\n", printable(path))
+	}
 }
 
 // warnChanges reports cards and config.yaml that nod did not write as they

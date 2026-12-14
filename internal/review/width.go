@@ -5,9 +5,9 @@ import (
 	"unicode"
 )
 
-// cut shortens t to width terminal columns, ending it with "…" when it was
+// Cut shortens t to width terminal columns, ending it with "…" when it was
 // longer. A width of 0 or less leaves t whole.
-func cut(t string, width int) string {
+func Cut(t string, width int) string {
 	if width <= 0 || columns(t) <= width {
 		return t
 	}
