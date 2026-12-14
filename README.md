@@ -2,11 +2,12 @@
 
 [日本語](README.ja.md)
 
-nod answers Claude Code's "may I run this command?" permission prompts for you. It answers only when you allowed the same kind of operation before and this call stays within that range. Otherwise you see the prompt as usual.
+nod answers the "may I run this command?" permission prompts of Claude Code and Codex CLI for you. It answers only when you allowed the same kind of operation before and this call stays within that range. Otherwise you see the prompt as usual.
 
-nod runs as a Claude Code hook (a command Claude Code calls at set points). It handles only the prompts that got past Claude Code's allow list (`permissions.allow`) and Auto Mode and would reach you.
+nod runs as a hook of the agent (a command Claude Code or Codex calls at set points). It handles only the prompts that got past the agent's own rules (Claude Code's allow list `permissions.allow` and Auto Mode, Codex's sandbox and approval policy) and would reach you.
 
-- Claude Code only, on macOS and Linux, as a single Go binary.
+- Claude Code and Codex CLI, on macOS and Linux, as a single Go binary.
+- Each agent has its own cards and records: what you allow in one does not carry over to the other.
 - Not a security boundary: when nod breaks, the worst that happens is that you see a prompt.
 
 ## Why use it
@@ -56,7 +57,21 @@ nod calls an AI model (Claude) to decide whether to allow a call and to write pr
 with `backend` in `config.yaml`. While nod only records, you need neither.
 
 - `backend: claude` (the default): the `claude` command on `PATH`, signed in with your own Claude plan. nod runs `claude -p` with your tools, MCP servers, settings, CLAUDE.md and hooks turned off. nod never reads or stores your plan's credentials.
-- `backend: api`: an Anthropic API key in `NOD_ANTHROPIC_API_KEY` (or `ANTHROPIC_API_KEY`) in the environment Claude Code runs hooks in.
+- `backend: api`: an Anthropic API key in `NOD_ANTHROPIC_API_KEY` (or `ANTHROPIC_API_KEY`) in the environment the agent runs hooks in.
+
+### With Codex CLI
+
+1. Run `nod init --agent codex`. It creates Codex's own data directory `~/.agents/nod/` and prints what to add to
+   `~/.codex/hooks.json`: the `hooks` entries that call `nod hook --agent codex` at four points: PermissionRequest,
+   PostToolUse, Stop and SessionEnd.
+2. Add them to `~/.codex/hooks.json` yourself, then trust them in Codex's `/hooks`; Codex runs a new hook only
+   after you do.
+3. Start a new Codex session, and give `--agent codex` to every nod command for it, such as
+   `nod review --agent codex`.
+
+Codex has no counterpart of `permissions.deny` for its file tools. Keep its sandbox on, so that the agent cannot
+write `~/.agents/nod/` without asking you. nod calls the same backend for Codex, so with `shadow` or `enforce` and
+in `nod review`, commands and messages from Codex sessions also go to Anthropic.
 
 ## How it works
 
@@ -89,23 +104,23 @@ outside the project, force pushes to `main` and arguments that touch `~/.ssh` or
 - **Widening needs you.** Learning only proposes; allow rules change when you approve them. Denials with a reason and allows you mark as wrong in `nod review` tighten a card at once.
 - **The model sees only the command, where it runs (directory, project root and branch), what nod observed about its paths, programs, options and environment variable names, your own recent messages and the cards.** Tool output, file contents and assistant messages are never sent, which limits prompt injection through them. Instructions hidden in text you pasted yourself can still reach it.
 - **Failures fall through.** Errors, timeouts, unparsable commands and a model nod cannot reach all leave the normal prompt in place.
-- **Self-modification.** Commands that touch `~/.claude` always prompt, the `permissions.deny` entries from the quick start keep file tools out of nod's data, and `nod stats` and `nod review` warn when cards or `config.yaml` changed outside nod.
+- **Self-modification.** Commands that touch `~/.claude`, `~/.codex` or nod's data of either agent always prompt, the `permissions.deny` entries from the quick start keep Claude Code's file tools out of nod's data, and `nod stats` and `nod review` warn when cards or `config.yaml` changed outside nod.
 
 Limits:
 
 - nod is not a sandbox. Use `permissions.deny`, sandboxes and managed settings for what must never happen.
 - A card whose allow text is too broad leads to allows that are too broad. Read proposals before approving them.
 - nod's shell parser (mvdan/sh) may read some commands differently from your shell. Syntax nod does not support, such as `if` and `for`, always prompts.
-- Only Bash, WebFetch and MCP tools are judged. File tools such as Edit and Write are left to Claude Code's own prompts.
-- Esc and a plain "No" look the same in the transcript, so both are recorded as a denial without a reason.
+- Only Bash, WebFetch and MCP tools are judged. File tools such as Edit and Write, and Codex's `apply_patch`, are left to the agent's own prompts.
+- Esc and a plain "No" look the same in Claude Code's transcript, so both are recorded as a denial without a reason. A call you refuse in Codex is recorded with an unknown outcome.
 
 ## Data and privacy
 
-Everything lives in `~/.claude/nod/`: `config.yaml`, `cards/`, `proposals/`, monthly event logs in `events/`, `pending/`, `state.json` and `errors.log`. Files are created with mode 0600.
+Everything for Claude Code lives in `~/.claude/nod/`, and everything for Codex in `~/.agents/nod/`: `config.yaml`, `cards/`, `proposals/`, monthly event logs in `events/`, `pending/`, `state.json` and `errors.log`. Files are created with mode 0600.
 
 Events keep full commands and short excerpts of your recent messages. They are kept for `retention_days` (180 by default; `0` keeps them forever) and removed a month at a time by `nod gc` and at the end of a session. `context.user_messages: 0` stops nod from storing and sending your messages.
 
-With `backend: claude`, the judge and learning send the command, where it runs, the card and your recent messages to Claude through your own plan; with `backend: api`, through the Messages API with your key. That is no more than Claude Code itself already sends.
+With `backend: claude`, the judge and learning send the command, where it runs, the card and your recent messages to Claude through your own plan; with `backend: api`, through the Messages API with your key. For Claude Code that is no more than Claude Code itself already sends; for Codex it goes to Anthropic in addition to OpenAI.
 
 ## Documentation
 

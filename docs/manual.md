@@ -20,7 +20,7 @@ overview and installation are in the [README](../README.md); every command and o
 
 ## Overview
 
-nod is called each time Claude Code is about to show a "may I run this command?" permission prompt, and checks
+nod is called each time the agent, Claude Code or Codex CLI, is about to show a "may I run this command?" permission prompt, and checks
 whether it may allow the call for you. It allows the call only when it can say for sure that it may, and otherwise
 shows the prompt as usual. It records how you answered each prompt, and later grows the range it may allow from
 those records.
@@ -67,9 +67,29 @@ Every prompt then adds a line to `nod log`. To see how nod would handle a comman
 - `backend: claude` (the default) runs your own `claude -p`, signed in with your plan, with your tools, MCP
   servers, settings, CLAUDE.md and hooks turned off.
 - `backend: api` uses an Anthropic API key from `NOD_ANTHROPIC_API_KEY`, or `ANTHROPIC_API_KEY` when that is unset,
-  in the environment Claude Code runs hooks in.
+  in the environment the agent runs hooks in.
 
 `record` mode calls no model and needs neither.
+
+### With Codex CLI
+
+Codex has its own data directory, `~/.agents/nod/`, with its own cards and records; nothing carries over between the
+agents. Every path in this manual is the one for Claude Code: for Codex, read `~/.agents/nod/` for `~/.claude/nod/`,
+and give `--agent codex` to every command, such as `nod review --agent codex`.
+
+1. Run `nod init --agent codex`. It creates `~/.agents/nod/` with a `config.yaml` in `record` mode and prints a snippet.
+2. Merge the snippet into `~/.codex/hooks.json` yourself: the `hooks` entries for PermissionRequest, PostToolUse, Stop
+   and SessionEnd, all running `nod hook --agent codex`. Then trust them in Codex's `/hooks`; Codex runs a new or
+   changed hook only after you do.
+3. Start a new Codex session.
+
+Codex has no `permissions.deny` for its file tools, so keep its sandbox on: without an approval from you, the agent
+can then write only inside the workspace and temporary directories, not `~/.agents/nod/`. Commands that touch
+`~/.codex` or either agent's data always prompt.
+
+nod settles a Codex call you allowed from Codex's PostToolUse. A call you refuse is recorded with an unknown outcome,
+since nod cannot yet tell your refusal from one by Codex itself. With `shadow`, `enforce` and `nod review`, commands
+and messages from Codex sessions go to Anthropic through the backend, in addition to OpenAI.
 
 ## Hand prompts over step by step
 
@@ -91,7 +111,7 @@ A suggested path:
 4. **enforce.** Run `nod review` now and then. It starts by listing the automatic allows since the last review;
    name the wrong ones and their cards get an ask example at once.
 
-When Claude Code's permission mode is `plan`, nod always lets the prompt through, whatever the mode.
+When the agent's permission mode is `plan`, nod always lets the prompt through, whatever the mode.
 
 ## Reviewing
 
@@ -293,7 +313,7 @@ now. The reason codes:
 | `card_ask:<key>` | The card has no allow rule |
 | `hard:<rule>` | A hard rule matched |
 | `trivial` | Only commands that need no card |
-| `plan_mode` | Claude Code's permission mode was `plan` |
+| `plan_mode` | The agent's permission mode was `plan` |
 | `unsupported_syntax` | Shell syntax nod does not handle, such as `if` or `for` |
 | `invalid_url` | A WebFetch URL that could not be read |
 | `input_too_large` | An MCP input over 2 KB |
@@ -307,7 +327,9 @@ now. The reason codes:
   prints the error.
 - With `shadow` or `enforce` and no usable backend (no API key, no `claude` on `PATH`), nod behaves like `record`
   and logs it once a day. `nod explain --judge '<command>'` shows the error at once.
-- Hooks registered in `settings.json` apply only to sessions started afterwards.
+- Hooks registered in `settings.json` or `hooks.json` apply only to sessions started afterwards, and Codex runs them
+  only after you trust them in `/hooks`.
+- For Codex, every command needs `--agent codex`; without it, a command shows Claude Code's data.
 
 ### "changed outside nod" warnings
 
@@ -317,8 +339,8 @@ example to change the mode, run `nod init` in a terminal: it keeps the file and 
 the warning stops. If you edited a card yourself, the warning stops after
 nod next writes that card. If you did not make the change, check what changed: it may have been the agent.
 
-### Checking what Claude Code sends
+### Checking what the agent sends
 
-With `NOD_DEBUG_DUMP=1` in the environment Claude Code runs hooks in, `nod hook` writes what it received to
-`~/.claude/nod/debug/`. It records whether the API key variables are set, never their values. Turn it off when you
+With `NOD_DEBUG_DUMP=1` in the environment the agent runs hooks in, `nod hook` writes what it received to `debug/` in
+the agent's data directory, such as `~/.claude/nod/debug/`. It records whether the API key variables are set, never their values. Turn it off when you
 are done: the dumps hold full commands.

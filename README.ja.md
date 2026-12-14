@@ -2,11 +2,12 @@
 
 [English](README.md)
 
-nod は、Claude Code が出す「このコマンドを実行してよいですか」という確認画面に、あなたの代わりに答えるツールです。答えるのは、あなたが以前に同じ種類の操作を許可していて、今回もその範囲に収まるときだけです。それ以外は、いつもどおり確認画面が出ます。
+nod は、Claude Code と Codex CLI が出す「このコマンドを実行してよいですか」という確認画面に、あなたの代わりに答えるツールです。答えるのは、あなたが以前に同じ種類の操作を許可していて、今回もその範囲に収まるときだけです。それ以外は、いつもどおり確認画面が出ます。
 
-nod は Claude Code の hook（決まったタイミングで Claude Code が呼び出すコマンド）として動きます。扱うのは、Claude Code の許可リスト（`permissions.allow`）や Auto Mode を通り抜けて、あなたに届く確認画面だけです。
+nod はエージェントの hook（決まったタイミングで Claude Code や Codex が呼び出すコマンド）として動きます。扱うのは、エージェント自身の規則（Claude Code の許可リスト `permissions.allow` と Auto Mode、Codex の sandbox と承認の方針）を通り抜けて、あなたに届く確認画面だけです。
 
-- 対象は Claude Code だけで、macOS と Linux で動く 1 つの Go のバイナリです。
+- 対象は Claude Code と Codex CLI で、macOS と Linux で動く 1 つの Go のバイナリです。
+- カードと記録はエージェントごとに別々です。一方で許可したことは、もう一方には引き継がれません。
 - セキュリティの境界ではありません。nod が壊れても、最悪でも確認画面が出るだけです。
 
 ## こんなときに役立つ
@@ -46,7 +47,15 @@ nod は Claude Code の hook（決まったタイミングで Claude Code が呼
 nod は、許可するかを判断するときと、案を作るときに、AI のモデル（Claude）を呼びます。その呼び方を、`config.yaml` の `backend` で次のどちらかから選びます。記録するだけの間は、どちらも要りません。
 
 - `backend: claude`（既定）：`PATH` 上に `claude` コマンドがあり、あなた自身の Claude のプランでログインしていること。nod は `claude -p` を、ツール・MCP サーバー・設定・CLAUDE.md・hook を切った状態で動かします。プランの認証情報を nod が読んだり保存したりすることはありません。
-- `backend: api`：Claude Code が hook を動かす環境に、Anthropic の API キーが `NOD_ANTHROPIC_API_KEY`（または `ANTHROPIC_API_KEY`）として入っていること。
+- `backend: api`：エージェントが hook を動かす環境に、Anthropic の API キーが `NOD_ANTHROPIC_API_KEY`（または `ANTHROPIC_API_KEY`）として入っていること。
+
+### Codex CLI で使う
+
+1. `nod init --agent codex` を実行します。Codex 用のデータのディレクトリ `~/.agents/nod/` を作り、`~/.codex/hooks.json` に足す内容を表示します。中身は、PermissionRequest・PostToolUse・Stop・SessionEnd の 4 つのタイミングで `nod hook --agent codex` を呼ぶ `hooks` の設定です。
+2. 表示された内容を自分で `~/.codex/hooks.json` に足し、Codex の `/hooks` で信頼します。Codex は、信頼された hook しか動かしません。
+3. Codex のセッションを新しく始めます。Codex 用に nod のコマンドを使うときは、`nod review --agent codex` のように、毎回 `--agent codex` を付けます。
+
+Codex には、ファイル操作のツールに対する `permissions.deny` にあたる設定がありません。sandbox を有効にしたままにして、エージェントがあなたに確認せずに `~/.agents/nod/` へ書き込めないようにしてください。また、nod は Codex のときも同じ backend を呼びます。`shadow` や `enforce` のときと `nod review` では、Codex のセッションのコマンドやメッセージも Anthropic に送られます。
 
 ## 仕組み
 
@@ -77,23 +86,23 @@ nod は次のように動きます。
 - **広げるにはあなたの承認が要る。** 学習は案を出すだけで、allow の規則はあなたが承認したときに変わる。理由つきの拒否と、`nod review` で「誤りだった」と印を付けた許可は、カードをすぐに狭める。
 - **モデルに渡すのは、コマンド・それを実行する場所（ディレクトリ・プロジェクトのルート・ブランチ）・nod がパス・プログラム・オプション・環境変数の名前について調べた事実・あなた自身の最近の発言・カードだけ。** ツールの出力・ファイルの中身・アシスタントの発言は送らないので、それらを通したプロンプトインジェクションは起きにくい。あなた自身が貼り付けた文章に隠れた指示は、モデルに届きうる。
 - **失敗したら確認画面に戻る。** エラー、タイムアウト、解析できないコマンド、モデルを呼べないときは、どれもいつもの確認画面のままにする。
-- **自分自身の書き換えへの備え。** `~/.claude` に触れるコマンドは必ず確認画面を出す。クイックスタートの `permissions.deny` で、ファイル操作のツールを nod のデータから遠ざける。カードや `config.yaml` が nod の外で変わったときは、`nod stats` と `nod review` が警告する。
+- **自分自身の書き換えへの備え。** `~/.claude`・`~/.codex`・どちらのエージェントのものも含む nod のデータに触れるコマンドは、必ず確認画面を出す。クイックスタートの `permissions.deny` で、Claude Code のファイル操作のツールを nod のデータから遠ざける。カードや `config.yaml` が nod の外で変わったときは、`nod stats` と `nod review` が警告する。
 
 限界：
 
 - nod はサンドボックスではない。決して起きてはいけないことには、`permissions.deny`、サンドボックス、管理者向けの設定を使う。
 - allow の文言が広すぎるカードは、広すぎる許可につながる。変更案は読んでから承認する。
 - nod のシェルの解析（mvdan/sh）は、あなたのシェルと違う読み方をすることがある。`if` や `for` など、nod が対応していない構文は必ず確認画面を出す。
-- 判定するのは Bash・WebFetch・MCP のツールだけ。Edit や Write などのファイル操作のツールは、Claude Code 自身の確認に任せる。
-- Esc と、理由のない「No」は記録の上で同じに見えるので、どちらも理由なしの拒否として記録する。
+- 判定するのは Bash・WebFetch・MCP のツールだけ。Edit や Write などのファイル操作のツールと Codex の `apply_patch` は、エージェント自身の確認に任せる。
+- Claude Code の記録では、Esc と理由のない「No」が同じに見えるので、どちらも理由なしの拒否として記録する。Codex で拒否した呼び出しは、結果が不明なものとして記録する。
 
 ## データとプライバシー
 
-すべて `~/.claude/nod/` に置きます。中身は `config.yaml`、`cards/`、`proposals/`、月ごとのイベントの記録 `events/`、`pending/`、`state.json`、`errors.log` です。ファイルは権限 0600 で作ります。
+Claude Code の分はすべて `~/.claude/nod/` に、Codex の分はすべて `~/.agents/nod/` に置きます。中身は `config.yaml`、`cards/`、`proposals/`、月ごとのイベントの記録 `events/`、`pending/`、`state.json`、`errors.log` です。ファイルは権限 0600 で作ります。
 
 イベントには、コマンドの全文と、最近の発言の短い抜粋が入ります。保存期間は `retention_days`（既定は 180 日、`0` なら消さない）です。`nod gc` を実行したときと、セッションの終わりに、月単位で消します。`context.user_messages: 0` にすると、発言を保存も送信もしなくなります。
 
-`backend: claude` では、判定と学習のために、コマンド・それを実行する場所・カード・最近の発言を、あなた自身のプランを通して Claude に送ります。`backend: api` では、あなたのキーで Messages API に送ります。どちらも、Claude Code 自身がすでに送っている以上のものは送りません。
+`backend: claude` では、判定と学習のために、コマンド・それを実行する場所・カード・最近の発言を、あなた自身のプランを通して Claude に送ります。`backend: api` では、あなたのキーで Messages API に送ります。Claude Code の場合、Claude Code 自身がすでに送っている以上のものは送りません。Codex の場合は、OpenAI に加えて Anthropic にも送ることになります。
 
 ## ドキュメント
 

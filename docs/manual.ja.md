@@ -17,7 +17,7 @@ nod を入れてから確認画面への答えを任せるまでの進め方、�
 
 ## 全体像
 
-nod は、Claude Code が「このコマンドを実行してよいですか」という確認画面を出そうとするたびに呼ばれ、あなたの代わりに許可してよいかを調べます。許可してよいと言い切れるときだけ許可し、それ以外は確認画面をそのまま出します。あなたが確認画面にどう答えたかは記録しておき、あとでその記録から、許可してよい範囲を育てます。
+nod は、エージェント（Claude Code か Codex CLI）が「このコマンドを実行してよいですか」という確認画面を出そうとするたびに呼ばれ、あなたの代わりに許可してよいかを調べます。許可してよいと言い切れるときだけ許可し、それ以外は確認画面をそのまま出します。あなたが確認画面にどう答えたかは記録しておき、あとでその記録から、許可してよい範囲を育てます。
 
 この手引きでは、次の言葉を使います。
 
@@ -56,9 +56,21 @@ nod が実際に許可するのは、モードが `enforce` のときだけで�
 `shadow` と `enforce` では判定役を、`nod review` では学習のモデルを使います。そのために、`config.yaml` で backend を選びます。
 
 - `backend: claude`（既定）：あなた自身のプランでログインした `claude -p` を使います。ツール・MCP サーバー・設定・CLAUDE.md・hook は切った状態で動かします。
-- `backend: api`：Claude Code が hook を動かす環境の `NOD_ANTHROPIC_API_KEY`（ないときは `ANTHROPIC_API_KEY`）の API キーを使います。
+- `backend: api`：エージェントが hook を動かす環境の `NOD_ANTHROPIC_API_KEY`（ないときは `ANTHROPIC_API_KEY`）の API キーを使います。
 
 `record` モードはモデルを呼ばないので、どちらも要りません。
+
+### Codex CLI で使う
+
+Codex には専用のデータのディレクトリ `~/.agents/nod/` があり、カードも記録も別々です。エージェントの間で引き継がれるものはありません。この手引きのパスはすべて Claude Code のものです。Codex では `~/.claude/nod/` を `~/.agents/nod/` と読み替え、`nod review --agent codex` のように、どのコマンドにも `--agent codex` を付けてください。
+
+1. `nod init --agent codex` を実行します。`~/.agents/nod/` を作り、`record` モードの `config.yaml` を置いて、設定の断片を表示します。
+2. 表示された断片を、自分で `~/.codex/hooks.json` に足します。中身は、PermissionRequest・PostToolUse・Stop・SessionEnd の 4 つに `nod hook --agent codex` を動かす `hooks` の設定です。そのあと、Codex の `/hooks` で信頼します。Codex は、新しい hook や変わった hook を、信頼されるまで動かしません。
+3. Codex のセッションを新しく始めます。
+
+Codex には、ファイル操作のツールに対する `permissions.deny` がありません。sandbox を有効にしたままにしてください。そうすれば、あなたが承認しない限り、エージェントが書き込めるのはワークスペースと一時ディレクトリの中だけになり、`~/.agents/nod/` には書き込めません。`~/.codex` や、どちらのエージェントのものも含む nod のデータに触れるコマンドは、必ず確認画面を出します。
+
+Codex で許可した呼び出しは、Codex の PostToolUse から確定します。拒否した呼び出しは、結果が不明なものとして記録します。今はまだ、あなたの拒否と Codex 自身による拒否を見分けられないためです。`shadow`・`enforce` と `nod review` では、Codex のセッションのコマンドやメッセージが、OpenAI に加えて、backend を通して Anthropic にも送られます。
 
 ## 段階的に任せる
 
@@ -77,7 +89,7 @@ nod が実際に許可するのは、モードが `enforce` のときだけで�
 3. **shadow。** `nod stats` の shadow での一致率で、判定役が許可したはずのものを、あなたがどれだけ許可したかが分かります。判定役が許可したのにあなたが拒否したものがあれば、カードが広すぎるしるしです。先に進む前に狭めてください。
 4. **enforce。** ときどき `nod review` を実行します。最初に、前回のレビュー以降の自動の許可を一覧にします。誤りだったものを答えると、そのカードに ask の例がすぐ足されます。
 
-Claude Code の permission mode が `plan` のときは、nod はモードにかかわらず必ず確認画面を出します。
+エージェントの permission mode が `plan` のときは、nod はモードにかかわらず必ず確認画面を出します。
 
 ## レビュー
 
@@ -249,7 +261,7 @@ keys:
 | `card_ask:<key>` | カードに allow の規則がない |
 | `hard:<rule>` | ハードルールに当てはまった |
 | `trivial` | カードの要らないコマンドだけだった |
-| `plan_mode` | Claude Code の permission mode が `plan` だった |
+| `plan_mode` | エージェントの permission mode が `plan` だった |
 | `unsupported_syntax` | `if` や `for` など、nod が扱わないシェルの構文 |
 | `invalid_url` | WebFetch の URL を読めなかった |
 | `input_too_large` | MCP の入力が 2 KB を超えた |
@@ -261,12 +273,13 @@ keys:
 - `~/.claude/nod/errors.log` を見てください。hook のエラーはここに出ます。そのときの呼び出しは、必ず確認画面に回ります。
 - `config.yaml` が読めないと、nod は `record` モードのままです。`nod stats` など、設定を読むコマンドがエラーを表示します。
 - `shadow` や `enforce` なのに backend が使えない（API キーがない、`PATH` に `claude` がない）と、nod は `record` と同じに動き、1 日 1 回それを記録します。`nod explain --judge '<command>'` なら、その場でエラーが分かります。
-- `settings.json` に足した hook は、その後に始めたセッションにしか効きません。
+- `settings.json` や `hooks.json` に足した hook は、その後に始めたセッションにしか効きません。Codex では、`/hooks` で信頼するまで動きません。
+- Codex のときは、どのコマンドにも `--agent codex` が要ります。付けないと、Claude Code のデータを表示します。
 
 ### 「nod の外で変わった」という警告
 
 `nod review` と `nod stats` は、カードや `config.yaml` が、nod が最後に書いた中身と違うと警告します。消えたファイルも警告し、端末で実行したときに 1 回出したら、以後は出しません。モードを変えるなどで `config.yaml` を自分で編集したのなら、端末で `nod init` を実行してください。ファイルはそのまま残り、今の中身を自分のものとして記録するので、警告は消えます。カードを自分で編集したのなら、nod が次にそのカードを書けば警告は消えます。心当たりがなければ、何が変わったかを確かめてください。エージェントが書き換えたのかもしれません。
 
-### Claude Code が何を送ってくるかを確かめる
+### エージェントが何を送ってくるかを確かめる
 
-Claude Code が hook を動かす環境で `NOD_DEBUG_DUMP=1` にすると、`nod hook` は受け取ったものを `~/.claude/nod/debug/` に書き出します。API キーの変数は、設定されているかどうかだけを記録し、値は残しません。書き出しにはコマンドがそのまま入るので、確かめ終わったら元に戻してください。
+エージェントが hook を動かす環境で `NOD_DEBUG_DUMP=1` にすると、`nod hook` は受け取ったものを、そのエージェントのデータのディレクトリの `debug/`（`~/.claude/nod/debug/` など）に書き出します。API キーの変数は、設定されているかどうかだけを記録し、値は残しません。書き出しにはコマンドがそのまま入るので、確かめ終わったら元に戻してください。

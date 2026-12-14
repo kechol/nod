@@ -71,7 +71,7 @@ func runHook(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	home, _ := os.UserHomeDir()
 	app := &hookio.App{
-		Dir: dir, Config: cfg, Now: now,
+		Agent: agent, Dir: dir, Config: cfg, Now: now,
 		Home: home, TmpDir: os.Getenv("TMPDIR"), Path: os.Getenv("PATH"), CDPATHSet: os.Getenv("CDPATH") != "",
 		NewCaller: newJudgeCaller,
 		LogError:  logErr,
