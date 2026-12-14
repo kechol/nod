@@ -4,6 +4,7 @@ package hard
 
 import (
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -424,7 +425,26 @@ func sensitiveText(clean string) bool {
 	// Codex's data directory is named like .claude's, by its components, so
 	// that a path whose base nod cannot resolve still matches. Only the pair
 	// is sensitive: a project may have a directory of its own named .agents.
-	return strings.Contains(clean, ".config/gcloud") || strings.Contains(clean, ".agents/nod")
+	// The pairs are looked for both as written and after path.Clean, so that
+	// neither "a//b", "a/./b" nor "a/x/../b" hides them.
+	for _, p := range sensitivePairs {
+		if strings.Contains(clean, p[0]+"/"+p[1]) || hasPair(strings.Split(path.Clean(clean), "/"), p[0], p[1]) {
+			return true
+		}
+	}
+	return false
+}
+
+// sensitivePairs are sensitive locations named by two path components.
+var sensitivePairs = [][2]string{{".config", "gcloud"}, {".agents", "nod"}}
+
+func hasPair(comps []string, a, b string) bool {
+	for i := 0; i+1 < len(comps); i++ {
+		if comps[i] == a && comps[i+1] == b {
+			return true
+		}
+	}
+	return false
 }
 
 // dynamicSensitive reports a dynamic word that may expand into a sensitive
