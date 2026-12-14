@@ -183,6 +183,16 @@ func TestPrintable(t *testing.T) {
 	}
 }
 
+func TestPrintableLinesIndentsLaterLines(t *testing.T) {
+	cases := map[string]string{"one line": "one line", "errors:\n  line 1: bad": "errors:\n    line 1: bad",
+		"x\nnod: forged": "x\n  nod: forged", "a\tb\x1b[2J\r\nc\u202e": "a\\tb\\x1b[2J\\r\n  c\\u202e"}
+	for in, want := range cases {
+		if got := printableLines(in); got != want {
+			t.Errorf("printableLines(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestLogRejectsDenyDecision(t *testing.T) {
 	isolateHome(t)
 	_, errOut, code := runCLI(t, "", "log", "--decision", "deny")

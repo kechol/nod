@@ -22,14 +22,14 @@ func runGC(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	}
 	dir, err := openDataDir()
 	if err != nil {
-		fmt.Fprintf(stderr, "nod: %s\n", printable(err.Error()))
+		fmt.Fprintf(stderr, "nod: %s\n", printableLines(err.Error()))
 		return 1
 	}
 	// Removing data on a default the user did not choose is not undoable, so
 	// a config.yaml that does not load stops gc.
 	cfg, err := config.Load(dir.Path("config.yaml"))
 	if err != nil {
-		fmt.Fprintf(stderr, "nod: %s\n", printable(err.Error()))
+		fmt.Fprintf(stderr, "nod: %s\n", printableLines(err.Error()))
 		return 1
 	}
 	if cfg.RetentionDays == 0 {
@@ -41,7 +41,7 @@ func runGC(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "Removed %s\n", p)
 	}
 	if err != nil {
-		fmt.Fprintf(stderr, "nod: %s\n", printable(err.Error()))
+		fmt.Fprintf(stderr, "nod: %s\n", printableLines(err.Error()))
 		return 1
 	}
 	if len(removed) == 0 {

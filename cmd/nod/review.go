@@ -43,7 +43,7 @@ func learnOnce(dir *store.Dir, cfg *config.Config, stdout, stderr io.Writer) err
 		return err
 	}
 	for _, e := range res.Errors {
-		fmt.Fprintf(stderr, "nod: learn: %s\n", printable(e.Error()))
+		fmt.Fprintf(stderr, "nod: learn: %s\n", printableLines(e.Error()))
 	}
 	if !progress.began {
 		fmt.Fprintln(stdout, "Nothing new to learn.")
@@ -111,13 +111,13 @@ func runReview(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	dir, err := openDataDir()
 	if err != nil {
-		fmt.Fprintf(stderr, "nod: %s\n", printable(err.Error()))
+		fmt.Fprintf(stderr, "nod: %s\n", printableLines(err.Error()))
 		return 1
 	}
 	warnChanges(dir, stderr)
 	cfg, err := config.Load(dir.Path("config.yaml"))
 	if err != nil {
-		fmt.Fprintf(stderr, "nod: %s\n", printable(err.Error()))
+		fmt.Fprintf(stderr, "nod: %s\n", printableLines(err.Error()))
 	}
 	s := &review.Session{
 		Dir:    dir,
@@ -131,21 +131,21 @@ func runReview(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	evs, err := dir.LoadEvents()
 	if err != nil {
-		fmt.Fprintf(stderr, "nod: %s\n", printable(err.Error()))
+		fmt.Fprintf(stderr, "nod: %s\n", printableLines(err.Error()))
 		return 1
 	}
 	if err := s.ReviewAllows(evs); err != nil {
-		fmt.Fprintf(stderr, "nod: %s\n", printable(err.Error()))
+		fmt.Fprintf(stderr, "nod: %s\n", printableLines(err.Error()))
 		return 1
 	}
 	if !*noLearn {
 		if err := learnOnce(dir, cfg, stdout, stderr); err != nil {
-			fmt.Fprintf(stderr, "nod: learning skipped: %s\n", printable(err.Error()))
+			fmt.Fprintf(stderr, "nod: learning skipped: %s\n", printableLines(err.Error()))
 		}
 	}
 	props, errs := learn.ListProposals(dir.Root)
 	for _, e := range errs {
-		fmt.Fprintf(stderr, "nod: %s\n", printable(e.Error()))
+		fmt.Fprintf(stderr, "nod: %s\n", printableLines(e.Error()))
 	}
 	if len(props) == 0 {
 		fmt.Fprintln(stdout, "No proposals to review.")
@@ -153,7 +153,7 @@ func runReview(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	sum, err := s.Run(props)
 	if err != nil {
-		fmt.Fprintf(stderr, "nod: %s\n", printable(err.Error()))
+		fmt.Fprintf(stderr, "nod: %s\n", printableLines(err.Error()))
 		return 1
 	}
 	fmt.Fprintf(stdout, "Approved %d, edited %d, kept %d, rejected %d.\n", sum.Approved, sum.Edited, sum.Skipped, sum.Rejected)

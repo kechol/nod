@@ -37,14 +37,14 @@ func cardTemplate(key string) []byte {
 func cardEdit(key string, stdin io.Reader, stdout, stderr io.Writer) int {
 	dir, err := openDataDir()
 	if err != nil {
-		fmt.Fprintf(stderr, "nod: %s\n", printable(err.Error()))
+		fmt.Fprintf(stderr, "nod: %s\n", printableLines(err.Error()))
 		return 1
 	}
 	store := &card.Store{Root: dir.Root, Now: time.Now}
 	path := card.Path(dir.Root, key)
 	original, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		fmt.Fprintf(stderr, "nod: %s\n", printable(err.Error()))
+		fmt.Fprintf(stderr, "nod: %s\n", printableLines(err.Error()))
 		return 1
 	}
 	if original != nil {
@@ -60,12 +60,12 @@ func cardEdit(key string, stdin io.Reader, stdout, stderr io.Writer) int {
 	initial := content
 
 	if _, err := dir.EnsureDir("cards"); err != nil {
-		fmt.Fprintf(stderr, "nod: %s\n", printable(err.Error()))
+		fmt.Fprintf(stderr, "nod: %s\n", printableLines(err.Error()))
 		return 1
 	}
 	tmp, err := os.CreateTemp(dir.Path("cards"), ".edit-"+card.Slug(key)+"-*.yaml")
 	if err != nil {
-		fmt.Fprintf(stderr, "nod: %s\n", printable(err.Error()))
+		fmt.Fprintf(stderr, "nod: %s\n", printableLines(err.Error()))
 		return 1
 	}
 	tmpPath := tmp.Name()
@@ -75,16 +75,16 @@ func cardEdit(key string, stdin io.Reader, stdout, stderr io.Writer) int {
 	in := bufio.NewReader(stdin)
 	for {
 		if err := os.WriteFile(tmpPath, content, 0o600); err != nil {
-			fmt.Fprintf(stderr, "nod: %s\n", printable(err.Error()))
+			fmt.Fprintf(stderr, "nod: %s\n", printableLines(err.Error()))
 			return 1
 		}
 		if err := runEditor(tmpPath, stderr); err != nil {
-			fmt.Fprintf(stderr, "nod: %s\n", printable(err.Error()))
+			fmt.Fprintf(stderr, "nod: %s\n", printableLines(err.Error()))
 			return 1
 		}
 		edited, err := os.ReadFile(tmpPath)
 		if err != nil {
-			fmt.Fprintf(stderr, "nod: %s\n", printable(err.Error()))
+			fmt.Fprintf(stderr, "nod: %s\n", printableLines(err.Error()))
 			return 1
 		}
 		if bytes.Equal(edited, initial) {
@@ -101,13 +101,13 @@ func cardEdit(key string, stdin io.Reader, stdout, stderr io.Writer) int {
 				if errors.Is(err, card.ErrChanged) {
 					err = errors.New("the card changed while you were editing it; run nod card edit again")
 				}
-				fmt.Fprintf(stderr, "nod: %s\n", printable(err.Error()))
+				fmt.Fprintf(stderr, "nod: %s\n", printableLines(err.Error()))
 				return 1
 			}
 			fmt.Fprintf(stdout, "Saved %s\n", path)
 			return 0
 		}
-		fmt.Fprintf(stderr, "nod: the card is not valid: %s\n", printable(perr.Error()))
+		fmt.Fprintf(stderr, "nod: the card is not valid: %s\n", printableLines(perr.Error()))
 		fmt.Fprint(stderr, "Edit again? [Y/n] ")
 		answer, rerr := in.ReadString('\n')
 		if a := strings.ToLower(strings.TrimSpace(answer)); a == "n" || a == "no" || rerr != nil && a == "" {

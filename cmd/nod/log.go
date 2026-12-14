@@ -37,12 +37,12 @@ func runLog(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	}
 	dir, err := openDataDir()
 	if err != nil {
-		fmt.Fprintf(stderr, "nod: %s\n", printable(err.Error()))
+		fmt.Fprintf(stderr, "nod: %s\n", printableLines(err.Error()))
 		return 1
 	}
 	evs, err := dir.LoadEvents()
 	if err != nil {
-		fmt.Fprintf(stderr, "nod: %s\n", printable(err.Error()))
+		fmt.Fprintf(stderr, "nod: %s\n", printableLines(err.Error()))
 		return 1
 	}
 

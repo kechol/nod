@@ -30,6 +30,17 @@ func printable(s string) string {
 	return b.String()
 }
 
+// printableLines is printable for an error message: it keeps line breaks,
+// which errors such as YAML's use to list problems, and indents each line after
+// the first so that none can pass for a line nod wrote.
+func printableLines(s string) string {
+	lines := strings.Split(s, "\n")
+	for i, l := range lines {
+		lines[i] = printable(l)
+	}
+	return strings.Join(lines, "\n  ")
+}
+
 func unprintable(r rune) bool {
 	return unicode.IsControl(r) || unicode.Is(unicode.Cf, r)
 }
@@ -39,7 +50,7 @@ func unprintable(r rune) bool {
 func warnChanges(dir *store.Dir, stderr io.Writer) {
 	changes, err := dir.Changes()
 	if err != nil {
-		fmt.Fprintf(stderr, "nod: cannot check for changes made outside nod: %s\n", printable(err.Error()))
+		fmt.Fprintf(stderr, "nod: cannot check for changes made outside nod: %s\n", printableLines(err.Error()))
 		return
 	}
 	var removed []string
@@ -64,7 +75,7 @@ func warnChanges(dir *store.Dir, stderr io.Writer) {
 	// agent reads does not use the warning up.
 	if isTerminal(stderr) {
 		if err := dir.ForgetRemoved(removed); err != nil {
-			fmt.Fprintf(stderr, "nod: %s\n", printable(err.Error()))
+			fmt.Fprintf(stderr, "nod: %s\n", printableLines(err.Error()))
 		}
 	}
 }

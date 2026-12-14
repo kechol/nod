@@ -131,3 +131,17 @@ func TestStatsEscapesConfigErrors(t *testing.T) {
 		t.Fatalf("code = %d, stderr = %q", code, errOut)
 	}
 }
+
+func TestStatsPrintsAMultiLineConfigErrorOnIndentedLines(t *testing.T) {
+	dataDir := isolateHome(t)
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dataDir, "config.yaml"), []byte("mode: {a: 1}\njudge: [1]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, errOut, code := runCLI(t, "", "stats")
+	if code != 0 || !strings.Contains(errOut, "unmarshal errors:\n    line 1: ") || !strings.Contains(errOut, "\n    line 2: ") {
+		t.Fatalf("code = %d, stderr = %q", code, errOut)
+	}
+}

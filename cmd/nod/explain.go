@@ -37,19 +37,19 @@ func runExplain(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	if *cwd == "" {
 		wd, err := os.Getwd()
 		if err != nil {
-			fmt.Fprintf(stderr, "nod: %s\n", printable(err.Error()))
+			fmt.Fprintf(stderr, "nod: %s\n", printableLines(err.Error()))
 			return 1
 		}
 		*cwd = wd
 	}
 	dir, err := openDataDir()
 	if err != nil {
-		fmt.Fprintf(stderr, "nod: %s\n", printable(err.Error()))
+		fmt.Fprintf(stderr, "nod: %s\n", printableLines(err.Error()))
 		return 1
 	}
 	cfg, err := config.Load(dir.Path("config.yaml"))
 	if err != nil {
-		fmt.Fprintf(stderr, "nod: %s\n", printable(err.Error()))
+		fmt.Fprintf(stderr, "nod: %s\n", printableLines(err.Error()))
 	}
 	home, _ := os.UserHomeDir()
 	app := &hookio.App{Dir: dir, Config: cfg, Now: time.Now, Home: home, TmpDir: os.Getenv("TMPDIR"), Path: os.Getenv("PATH"), CDPATHSet: os.Getenv("CDPATH") != "", NewCaller: newJudgeCaller}
@@ -110,7 +110,7 @@ func runExplain(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 		printJudge(p, ev.Judge, cfg.Mode)
 	}
 	for _, err := range ev.Errs {
-		p("Error: %v", err)
+		fmt.Fprintln(stdout, "Error: "+printableLines(err.Error()))
 	}
 	fmt.Fprintln(stdout)
 	p("Result: %s (%s)", ev.Decision, ev.Reason)
