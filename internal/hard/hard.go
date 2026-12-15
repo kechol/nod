@@ -440,19 +440,31 @@ func sensitiveText(clean string) bool {
 var sensitivePairs = [][2]string{{".config", "gcloud"}, {".agents", "nod"}}
 
 // dynamicSensitive reports a dynamic word that may expand into a sensitive
-// location nod cannot see: one that refers to the home directory, or whose
-// path has a dot-component built from a glob or an expansion (~/.ss?, .$x).
+// location nod cannot see: one that refers to the home directory, whose path
+// has a dot-component built from a glob or an expansion (~/.ss?, .$x), or
+// whose component after the first of a sensitive pair is built so
+// (/home/u/.agents/n?d).
 func dynamicSensitive(a string) bool {
 	if strings.Contains(a, "~") || strings.Contains(a, "$HOME") || strings.Contains(a, "${HOME") {
 		return true
 	}
-	for _, comp := range strings.Split(a, "/") {
+	comps := strings.Split(strings.ToLower(a), "/")
+	for i, comp := range comps {
 		comp = strings.Trim(comp, `"'`)
-		if strings.HasPrefix(comp, ".") && strings.ContainsAny(comp, "*?[{^$`") {
+		if strings.HasPrefix(comp, ".") && isDynamicComp(comp) {
 			return true
+		}
+		for _, p := range sensitivePairs {
+			if comp == p[0] && i+1 < len(comps) && isDynamicComp(comps[i+1]) {
+				return true
+			}
 		}
 	}
 	return false
+}
+
+func isDynamicComp(comp string) bool {
+	return strings.ContainsAny(comp, "*?[{^$`")
 }
 
 func sensitivePath(u shell.Unit, e Env) (string, bool) {

@@ -196,6 +196,10 @@ func TestEveryAgentsDataDirectoryAndConfigurationIsSensitive(t *testing.T) {
 		"cat /home/u/.claude/nod/config.yaml",
 		"cat ~/.codex/hooks.json",
 		"echo x >> /home/u/.codex/config.toml",
+		"cat /home/u/.agents/n?d/config.yaml",
+		"cp x /home/u/.agents/n*/cards/git-push.yaml",
+		"cat /home/u/.agents/$D/config.yaml",
+		"cat /home/u/.config/gclou?/credentials.db",
 	} {
 		if got := rulesFor(t, cmd, projCwd, testEnv); !got[RuleSensitivePath] {
 			t.Errorf("%q: sensitive-path did not match", cmd)
