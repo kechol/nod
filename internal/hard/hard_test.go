@@ -200,6 +200,10 @@ func TestEveryAgentsDataDirectoryAndConfigurationIsSensitive(t *testing.T) {
 		"cp x /home/u/.agents/n*/cards/git-push.yaml",
 		"cat /home/u/.agents/$D/config.yaml",
 		"cat /home/u/.config/gclou?/credentials.db",
+		"cat /home/u/.agents//n?d/config.yaml",
+		"cat /home/u/.agents/x/../n?d/config.yaml",
+		"cd /home/u/.agents && cat n?d/config.yaml",
+		"cat /home/u/$X/nod/config.yaml",
 	} {
 		if got := rulesFor(t, cmd, projCwd, testEnv); !got[RuleSensitivePath] {
 			t.Errorf("%q: sensitive-path did not match", cmd)
@@ -213,13 +217,20 @@ func TestEveryAgentsDataDirectoryAndConfigurationIsSensitive(t *testing.T) {
 		"cat ../../.agents/./nod/config.yaml",
 		"cat ../../.agents/x/../nod/config.yaml",
 		"cat ../../.config/./gcloud/credentials.db",
+		"cat ../../.agents/n?d/config.yaml",
+		"cat ../../$X/nod/config.yaml",
 	} {
 		if got := rulesFor(t, cmd, projCwd, e); !got[RuleSensitivePath] {
 			t.Errorf("%q with an unknown home: sensitive-path did not match", cmd)
 		}
 	}
-	if got := rulesFor(t, "cat /home/u/.agents/skills/x/SKILL.md", projCwd, testEnv); got[RuleSensitivePath] {
-		t.Error("~/.agents outside nod's data directory matched sensitive-path")
+	for _, cmd := range []string{
+		"cat /home/u/.agents/skills/x/SKILL.md",
+		"cat /home/u/.agents/skills/*/SKILL.md",
+	} {
+		if got := rulesFor(t, cmd, projCwd, testEnv); got[RuleSensitivePath] {
+			t.Errorf("%q: ~/.agents outside nod's data directory matched sensitive-path", cmd)
+		}
 	}
 }
 

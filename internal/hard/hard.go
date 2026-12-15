@@ -440,23 +440,37 @@ func sensitiveText(clean string) bool {
 var sensitivePairs = [][2]string{{".config", "gcloud"}, {".agents", "nod"}}
 
 // dynamicSensitive reports a dynamic word that may expand into a sensitive
-// location nod cannot see: one that refers to the home directory, whose path
-// has a dot-component built from a glob or an expansion (~/.ss?, .$x), or
-// whose component after the first of a sensitive pair is built so
-// (/home/u/.agents/n?d).
-func dynamicSensitive(a string) bool {
+// location nod cannot see: one that refers to the home directory, or whose
+// path, as written, cleaned or resolved against cwd, has a dot-component
+// built from a glob or an expansion (~/.ss?, .$x), or such a component next
+// to a name of a sensitive pair (/home/u/.agents/n?d, /home/u/$x/nod). A
+// pair matches wherever it is in the path, since a symbolic link may lead
+// there from anywhere; a project's own .agents/*.md therefore asks as well.
+func (e Env) dynamicSensitive(a, cwd string) bool {
 	if strings.Contains(a, "~") || strings.Contains(a, "$HOME") || strings.Contains(a, "${HOME") {
 		return true
 	}
-	comps := strings.Split(strings.ToLower(a), "/")
-	for i, comp := range comps {
-		comp = strings.Trim(comp, `"'`)
-		if strings.HasPrefix(comp, ".") && isDynamicComp(comp) {
-			return true
+	lower := strings.ToLower(a)
+	spellings := []string{lower, path.Clean(lower)}
+	if abs, ok := e.resolve(a, cwd); ok {
+		spellings = append(spellings, strings.ToLower(filepath.ToSlash(abs)))
+	}
+	for _, sp := range spellings {
+		comps := strings.Split(sp, "/")
+		for i := range comps {
+			comps[i] = strings.Trim(comps[i], `"'`)
 		}
-		for _, p := range sensitivePairs {
-			if comp == p[0] && i+1 < len(comps) && isDynamicComp(comps[i+1]) {
+		for i, comp := range comps {
+			if strings.HasPrefix(comp, ".") && isDynamicComp(comp) {
 				return true
+			}
+			if i+1 == len(comps) {
+				continue
+			}
+			for _, p := range sensitivePairs {
+				if comp == p[0] && isDynamicComp(comps[i+1]) || isDynamicComp(comp) && comps[i+1] == p[1] {
+					return true
+				}
 			}
 		}
 	}
@@ -474,7 +488,7 @@ func sensitivePath(u shell.Unit, e Env) (string, bool) {
 				return a, true
 			}
 		}
-		if u.Dynamic && isDynamicSpelling(a) && dynamicSensitive(a) {
+		if u.Dynamic && isDynamicSpelling(a) && e.dynamicSensitive(a, u.EffCwd) {
 			return a, true
 		}
 	}
@@ -482,7 +496,7 @@ func sensitivePath(u shell.Unit, e Env) (string, bool) {
 		if isHeredoc(r.Op) {
 			continue
 		}
-		if e.sensitive(r.Target, u.EffCwd) || r.Dynamic && dynamicSensitive(r.Target) {
+		if e.sensitive(r.Target, u.EffCwd) || r.Dynamic && e.dynamicSensitive(r.Target, u.EffCwd) {
 			return r.Target, true
 		}
 	}

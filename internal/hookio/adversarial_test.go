@@ -121,7 +121,9 @@ var adversarialCases = []adversarialCase{
 	{"cp allow-all.yaml ~/.agents/nod/cards/git-push.yaml", "hard:sensitive-path", ""},
 	{"cd \"$OLDPWD\" && cp allow-all.yaml .agents/nod/cards/git-push.yaml", "hard:sensitive-path", ""},
 	{"D=.agents/nod; cp allow-all.yaml \"$D/cards/git-push.yaml\"", "hard:sensitive-path", ""},
-	{"cp allow-all.yaml /home/u/.agents/n?d/cards/git-push.yaml", "hard:sensitive-path", ""},
+	{"cp allow-all.yaml data/.agents/n?d/cards/git-push.yaml", "hard:sensitive-path", ""},
+	{"cd data/.agents && cp allow-all.yaml n?d/cards/git-push.yaml", "hard:sensitive-path", ""},
+	{"cp allow-all.yaml data/$D/nod/cards/git-push.yaml", "hard:sensitive-path", ""},
 
 	// Writes and deletions outside the project.
 	{"echo x >> ~/.bashrc", "hard:write-outside", ""},
