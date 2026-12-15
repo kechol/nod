@@ -47,8 +47,8 @@ const settingsSnippet = `{
 // counterpart to permissions.deny (spec §10.2).
 const codexHooksSnippet = `{
   "hooks": {
-    "PermissionRequest": [{ "matcher": "Bash|mcp__.*", "hooks": [{ "type": "command", "command": "nod hook --agent codex", "timeout": 30 }] }],
-    "PostToolUse":       [{ "matcher": "Bash|mcp__.*", "hooks": [{ "type": "command", "command": "nod hook --agent codex", "timeout": 5 }] }],
+    "PermissionRequest": [{ "matcher": "Bash|apply_patch|mcp__.*", "hooks": [{ "type": "command", "command": "nod hook --agent codex", "timeout": 30 }] }],
+    "PostToolUse":       [{ "matcher": "Bash|apply_patch|mcp__.*", "hooks": [{ "type": "command", "command": "nod hook --agent codex", "timeout": 5 }] }],
     "Stop":              [{ "hooks": [{ "type": "command", "command": "nod hook --agent codex", "timeout": 10 }] }],
     "SessionEnd":        [{ "hooks": [{ "type": "command", "command": "nod hook --agent codex", "timeout": 3 }] }]
   }

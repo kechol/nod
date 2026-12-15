@@ -25,7 +25,7 @@ func TestInitForCodexSetsUpItsOwnDataDirectory(t *testing.T) {
 	if _, err := os.Stat(claudeDir); !os.IsNotExist(err) {
 		t.Fatalf("nod init --agent codex touched Claude Code's data directory: %v", err)
 	}
-	for _, want := range []string{"Merge this into ~/.codex/hooks.json", `"command": "nod hook --agent codex"`, `"PermissionRequest"`, "trust them in /hooks"} {
+	for _, want := range []string{"Merge this into ~/.codex/hooks.json", `"command": "nod hook --agent codex"`, `"PermissionRequest"`, `"matcher": "Bash|apply_patch|mcp__.*"`, "trust them in /hooks"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("stdout lacks %q:\n%s", want, out)
 		}
