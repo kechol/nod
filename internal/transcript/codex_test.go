@@ -39,6 +39,7 @@ func TestCodexFindReadsTheFirstRunAfterTheRequest(t *testing.T) {
 		want    Answer
 	}{
 		{"ran", "make test", "10:00:14.000", Allowed},
+		{"ran and exited non-zero", "make check", "10:00:14.000", Allowed},
 		{"the earlier of two runs", "git push", "10:00:03.000", Allowed},
 		{"declined", "git push", "10:00:15.500", NotFound},
 		{"only runs before the request", "git push", "10:00:17.000", NotFound},

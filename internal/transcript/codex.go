@@ -21,9 +21,10 @@ const (
 	itemCompleted   = "item_completed"
 	itemUserMessage = "UserMessage"
 	itemCommand     = "CommandExecution"
-	// statusCompleted is a command that ran, which the user allowed when
-	// Codex asked.
+	// A command that ran has status completed, or failed when it exited
+	// non-zero; either way it was allowed when Codex asked (spec §12.2 C3).
 	statusCompleted = "completed"
+	statusFailed    = "failed"
 	// A turn_context line opens each turn and names who answers its
 	// prompts: the user, or Codex's automatic review (spec §12.2 C7).
 	rolloutTurnContext = "turn_context"
@@ -101,7 +102,7 @@ func CodexUserMessages(path string, n, maxChars int) ([]string, error) {
 // That run is the first CommandExecution of command written at or after
 // asked: a run before it was another call, and a later one may be the model
 // running the command again inside the sandbox after the user refused. Its
-// status completed is Allowed when the user answers its turn's prompts
+// status completed or failed is Allowed when the user answers its turn's prompts
 // (CodexUserAnswers). Anything else is NotFound: a run without a readable
 // timestamp, no run, a run Codex's automatic review let through, and
 // declined, which Codex writes when the user refuses but which is not yet
@@ -131,7 +132,7 @@ func CodexFind(path, command string, asked time.Time) (Answer, error) {
 		}
 		// Reading backwards, the run met last is the first after asked.
 		answer, turn = NotFound, l.Payload.TurnID
-		if l.Payload.Item.Status == statusCompleted {
+		if s := l.Payload.Item.Status; s == statusCompleted || s == statusFailed {
 			answer = Allowed
 		}
 		return false
