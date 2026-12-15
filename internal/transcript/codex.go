@@ -25,6 +25,10 @@ const (
 	// non-zero; either way it was allowed when Codex asked (spec §12.2 C3).
 	statusCompleted = "completed"
 	statusFailed    = "failed"
+	// A command the user refused has status declined. Codex's own rules
+	// write no CommandExecution, and its automatic review answers only
+	// turns another reviewer answers (spec §12.2 C3, C7).
+	statusDeclined = "declined"
 	// A turn_context line opens each turn and names who answers its
 	// prompts: the user, or Codex's automatic review (spec §12.2 C7).
 	rolloutTurnContext = "turn_context"
@@ -101,12 +105,11 @@ func CodexUserMessages(path string, n, maxChars int) ([]string, error) {
 // tool_input.command, that Codex asked about at asked ended in the rollout.
 // That run is the first CommandExecution of command written at or after
 // asked: a run before it was another call, and a later one may be the model
-// running the command again inside the sandbox after the user refused. Its
-// status completed or failed is Allowed when the user answers its turn's prompts
-// (CodexUserAnswers). Anything else is NotFound: a run without a readable
-// timestamp, no run, a run Codex's automatic review let through, and
-// declined, which Codex writes when the user refuses but which is not yet
-// known to come from nothing else (spec §7.2; P7).
+// running the command again inside the sandbox after the user refused. When
+// the user answers its turn's prompts (CodexUserAnswers), its status
+// completed or failed is Allowed and declined is Denied. Anything else is
+// NotFound: a run without a readable timestamp, no run, and a run in a turn
+// Codex's automatic review answers (spec §7.2; P7).
 func CodexFind(path, command string, asked time.Time) (Answer, error) {
 	if path == "" || command == "" {
 		return NotFound, nil
@@ -132,22 +135,25 @@ func CodexFind(path, command string, asked time.Time) (Answer, error) {
 		}
 		// Reading backwards, the run met last is the first after asked.
 		answer, turn = NotFound, l.Payload.TurnID
-		if s := l.Payload.Item.Status; s == statusCompleted || s == statusFailed {
+		switch l.Payload.Item.Status {
+		case statusCompleted, statusFailed:
 			answer = Allowed
+		case statusDeclined:
+			answer = Denied
 		}
 		return false
 	})
 	if errors.Is(err, os.ErrNotExist) {
 		return NotFound, nil
 	}
-	if err != nil || answer != Allowed {
+	if err != nil || answer == NotFound {
 		return NotFound, err
 	}
 	user, err := CodexUserAnswers(path, turn)
 	if err != nil || !user {
 		return NotFound, err
 	}
-	return Allowed, nil
+	return answer, nil
 }
 
 // CodexUserAnswers reports whether the rollout shows that the user answers

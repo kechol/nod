@@ -153,7 +153,7 @@ func TestCodexStopSettlesFromTheRollout(t *testing.T) {
 		source  string
 	}{
 		{"make test", store.OutcomeUserAllowed, store.SourceTranscript},
-		{"git push --force", store.OutcomeUnknown, store.SourceStop},
+		{"git push --force", store.OutcomeUserDenied, store.SourceTranscript},
 		{"make release", store.OutcomeUnknown, store.SourceStop},
 	}
 	for _, c := range cases {

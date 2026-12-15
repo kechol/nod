@@ -21,7 +21,7 @@ import (
 // App is nod's Handler over one data directory.
 type App struct {
 	// Agent is the agent the hook input comes from, store.AgentClaude (also
-	// for "") or store.AgentCodex (D-098).
+	// for "") or store.AgentCodex (D-099).
 	Agent  string
 	Dir    *store.Dir
 	Config *config.Config
@@ -174,7 +174,7 @@ func (a *App) PostToolUse(ctx context.Context, in *PostToolUse) error {
 		return err
 	}
 	// A Codex call ran on the user's answer only if the rollout shows that
-	// the user, not Codex's automatic review, answers the turn (D-098).
+	// the user, not Codex's automatic review, answers the turn (D-099).
 	if a.Agent == store.AgentCodex {
 		user, err := transcript.CodexUserAnswers(in.TranscriptPath, in.TurnID)
 		if err != nil {

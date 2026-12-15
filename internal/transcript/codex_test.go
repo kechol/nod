@@ -41,15 +41,16 @@ func TestCodexFindReadsTheFirstRunAfterTheRequest(t *testing.T) {
 		{"ran", "make test", "10:00:14.000", Allowed},
 		{"ran and exited non-zero", "make check", "10:00:14.000", Allowed},
 		{"the earlier of two runs", "git push", "10:00:03.000", Allowed},
-		{"declined", "git push", "10:00:15.500", NotFound},
+		{"declined", "git push", "10:00:15.500", Denied},
 		{"only runs before the request", "git push", "10:00:17.000", NotFound},
 		{"only an earlier run that completed", "make test", "10:00:16.000", NotFound},
 		// The model ran it again in the sandbox after the user refused.
-		{"declined, then run again", "git push --force", "10:00:11.000", NotFound},
+		{"declined, then run again", "git push --force", "10:00:11.000", Denied},
 		{"payload is a string", "make deploy", "10:00:00.000", NotFound},
 		{"no timestamp", "make lint", "10:00:00.000", NotFound},
 		{"only a prefix", "make", "10:00:00.000", NotFound},
 		{"answered by the automatic review", "make release", "10:00:20.500", NotFound},
+		{"declined by the automatic review", "make publish", "10:00:20.500", NotFound},
 		{"no turn_context", "make docs", "10:00:21.500", NotFound},
 		{"never run", "rm -rf build", "10:00:00.000", NotFound},
 	}

@@ -89,8 +89,9 @@ can then write only inside the workspace and temporary directories, not `~/.agen
 
 nod settles a Codex call you allowed from Codex's PostToolUse, or at the end of the turn from Codex's session log
 (the rollout), where it also reads your recent messages for the judge. A call that Codex's automatic review answered
-(`--approve-for-me`) is recorded with an unknown outcome, since you did not answer it. A call you refuse is recorded with an unknown outcome,
-since nod cannot yet tell your refusal from one by Codex itself. With `shadow`, `enforce` and `nod review`, commands
+(`--approve-for-me`) is recorded with an unknown outcome, since you did not answer it. A command you refuse is
+recorded as a denial without a reason at the end of a later turn in the same session, since Codex runs nothing at the
+end of the turn you refused in; a refused patch or MCP call is recorded with an unknown outcome. With `shadow`, `enforce` and `nod review`, commands
 and messages from Codex sessions go to Anthropic through the backend, in addition to OpenAI.
 
 ## Hand prompts over step by step

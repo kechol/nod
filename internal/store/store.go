@@ -26,7 +26,7 @@ const (
 	errorsLog = "errors.log"
 )
 
-// The agents whose calls nod judges, as --agent names them (D-098).
+// The agents whose calls nod judges, as --agent names them (D-099).
 const (
 	AgentClaude = "claude"
 	AgentCodex  = "codex"
@@ -39,7 +39,7 @@ var Agents = []string{AgentClaude, AgentCodex}
 var ErrUnknownAgent = errors.New("unknown agent")
 
 // agentRoots are the data directories under the home directory. Each agent
-// has its own, and nothing is shared between them (spec §8.1, D-098).
+// has its own, and nothing is shared between them (spec §8.1, D-099).
 var agentRoots = map[string][]string{
 	AgentClaude: {".claude", "nod"},
 	AgentCodex:  {".agents", "nod"},

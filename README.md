@@ -112,7 +112,7 @@ Limits:
 - A card whose allow text is too broad leads to allows that are too broad. Read proposals before approving them.
 - nod's shell parser (mvdan/sh) may read some commands differently from your shell. Syntax nod does not support, such as `if` and `for`, always prompts.
 - Only Bash, WebFetch and MCP tools are judged. File tools such as Edit and Write, and Codex's `apply_patch`, are left to the agent's own prompts.
-- Esc and a plain "No" look the same in Claude Code's transcript, so both are recorded as a denial without a reason. A call you refuse in Codex is recorded with an unknown outcome.
+- Esc and a plain "No" look the same in Claude Code's transcript, so both are recorded as a denial without a reason. A command you refuse in Codex is recorded as a denial without a reason once a later turn of the session ends; a refused patch or MCP call is recorded with an unknown outcome.
 
 ## Data and privacy
 
