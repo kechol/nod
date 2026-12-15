@@ -84,8 +84,9 @@ and give `--agent codex` to every command, such as `nod review --agent codex`.
 3. Start a new Codex session.
 
 Codex has no `permissions.deny` for its file tools, so keep its sandbox on: without an approval from you, the agent
-can then write only inside the workspace and temporary directories, not `~/.agents/nod/`. Commands that touch
-`~/.codex` or either agent's data always prompt.
+can then write only inside the workspace and temporary directories, not `~/.agents/nod/`. Commands that name
+`~/.codex` or either agent's data prompt, as far as nod can read the path: a path built from variables or expansions
+can hide it.
 
 nod settles a Codex call you allowed from Codex's PostToolUse, or at the end of the turn from Codex's session log
 (the rollout), where it also reads your recent messages for the judge. A call that Codex's automatic review answered

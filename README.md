@@ -104,7 +104,7 @@ outside the project, force pushes to `main` and arguments that touch `~/.ssh` or
 - **Widening needs you.** Learning only proposes; allow rules change when you approve them. Denials with a reason and allows you mark as wrong in `nod review` tighten a card at once.
 - **The model sees only the command, where it runs (directory, project root and branch), what nod observed about its paths, programs, options and environment variable names, your own recent messages and the cards.** Tool output, file contents and assistant messages are never sent, which limits prompt injection through them. Instructions hidden in text you pasted yourself can still reach it.
 - **Failures fall through.** Errors, timeouts, unparsable commands and a model nod cannot reach all leave the normal prompt in place.
-- **Self-modification.** Commands that touch `~/.claude`, `~/.codex` or nod's data of either agent always prompt, the `permissions.deny` entries from the quick start keep Claude Code's file tools out of nod's data, and `nod stats` and `nod review` warn when cards or `config.yaml` changed outside nod.
+- **Self-modification.** Commands that name `~/.claude`, `~/.codex` or nod's data of either agent prompt, as far as nod can read the path (a path built from variables or expansions can hide it), the `permissions.deny` entries from the quick start keep Claude Code's file tools out of nod's data, and `nod stats` and `nod review` warn when cards or `config.yaml` changed outside nod.
 
 Limits:
 

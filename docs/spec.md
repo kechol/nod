@@ -456,13 +456,14 @@ with their options and output, in [commands.md](commands.md). None of them chang
 | Injection through tool output or files | P5 (never given to the LLM) | Instructions hidden in text the user pasted |
 | Instructions embedded in command strings | Given as delimited data, judging rule 4, allow is possible only within a card's range | Crafted wording that poses as matching an allow rule |
 | Gaps between the parser and the real shell | Allowlist walking, dynamic elements flagged explicitly, ask when unknown, a differential test against bash and zsh | Differences between mvdan/sh and the real shell; zsh (Claude Code's shell on macOS) reads some words differently, and the aliases, functions and options in the user's shell snapshot change what a command runs |
+| A path built by expansions hides a sensitive location | `sensitive-path` (§6.1) asks on a dynamic word that refers to the home directory, has a glob, an expansion or a brace directly under it, or may build a dot-component or a sensitive pair, and scans the whole command text, assignments included, for sensitive names | A path whose value nod cannot see: one held whole in a variable or produced by a command substitution (`cat "$F"`, `$(…)`), or joined from several expansions whose values hold `/` or `..` or are split across assignments, can name a sensitive location without matching. Shell expansion can build any string, so matching words cannot close this; `permissions.deny` and the sandbox are the boundary (§10.2) |
 | The agent rewrites nod's configuration or cards | §10.2 | Claude Code without `permissions.deny`, Codex without its sandbox |
 
 ### 10.2 Protection against self-modification
 
 If the agent being judged can rewrite its data directory, it can grant itself more allows. Three layers prevent this.
 
-1. The hard rule `sensitive-path` always asks on Bash commands that touch either data directory, `~/.claude` or `~/.codex`.
+1. The hard rule `sensitive-path` asks on Bash commands that name either data directory, `~/.claude` or `~/.codex`, as far as it can read the path (§10.1).
 2. For Claude Code, `nod init` prints the following `permissions.deny` and strongly recommends adding it, which keeps Claude Code's file tools out of both data directories:
    `Edit(~/.claude/nod/**)`, `Write(~/.claude/nod/**)`, `Read(~/.claude/nod/**)`, `Edit(~/.agents/nod/**)`, `Write(~/.agents/nod/**)`, `Read(~/.agents/nod/**)`.
    Codex has no such rule for file tools; its sandbox lets the agent write only the workspace and temporary directories without an approval, so `~/.agents/nod/` is protected only while the sandbox is on and the workspace does not contain it (C6 in §12.2).
