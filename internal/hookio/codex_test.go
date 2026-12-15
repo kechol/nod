@@ -57,7 +57,7 @@ func TestCodexDescriptionIsDroppedSoThatPostToolUseSettles(t *testing.T) {
 	if strings.Contains(string(r.ToolInput), "description") || strings.Contains(string(r.ToolInput), "sandbox") {
 		t.Errorf("recorded tool_input = %s, want no description", r.ToolInput)
 	}
-	post := &PostToolUse{Common: Common{SessionID: "s1", HookEventName: EventPostToolUse}, ToolName: "Bash", ToolInput: json.RawMessage(`{"command":"git push"}`)}
+	post := &PostToolUse{Common: Common{SessionID: "s1", TranscriptPath: writeRollout(t), TurnID: "u1", HookEventName: EventPostToolUse}, ToolName: "Bash", ToolInput: json.RawMessage(`{"command":"git push"}`)}
 	if err := a.PostToolUse(ctx, post); err != nil {
 		t.Fatal(err)
 	}
@@ -123,14 +123,28 @@ func TestCodexDoesNotReadAClaudeTranscriptAsItsRollout(t *testing.T) {
 	}
 }
 
-// codexRollout is a Codex rollout in which the user asked for two commands:
-// make test ran, and git push --force was refused. Both come after denyNow,
-// when the test's requests are made.
-const codexRollout = `{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","content":[{"type":"text","text":"Test, then force-push"}]}}}
+// codexRollout is a Codex rollout in which the user asked for two commands
+// in turn u1, which the user answers: make test ran, and git push --force
+// was refused. In turn r1 Codex's automatic review answers and let make
+// release run. The runs come after denyNow, when the test's requests are
+// made.
+const codexRollout = `{"type":"turn_context","payload":{"turn_id":"u1","approvals_reviewer":"user"}}
+{"type":"event_msg","payload":{"type":"item_completed","turn_id":"u1","item":{"type":"UserMessage","content":[{"type":"text","text":"Test, then force-push"}]}}}
 {"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"<environment_context>cwd /w</environment_context>"}]}}
-{"timestamp":"2026-12-01T00:00:01.000Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","command":["/bin/zsh","-lc","make test"],"status":"completed","exit_code":0}}}
-{"timestamp":"2026-12-01T00:00:02.000Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","command":["/bin/zsh","-lc","git push --force"],"status":"declined"}}}
+{"timestamp":"2026-12-01T00:00:01.000Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"u1","item":{"type":"CommandExecution","command":["/bin/zsh","-lc","make test"],"status":"completed","exit_code":0}}}
+{"timestamp":"2026-12-01T00:00:02.000Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"u1","item":{"type":"CommandExecution","command":["/bin/zsh","-lc","git push --force"],"status":"declined"}}}
+{"type":"turn_context","payload":{"turn_id":"r1","approvals_reviewer":"auto_review"}}
+{"timestamp":"2026-12-01T00:00:03.000Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"r1","item":{"type":"CommandExecution","command":["/bin/zsh","-lc","make release"],"status":"completed","exit_code":0}}}
 `
+
+func writeRollout(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "rollout.jsonl")
+	if err := os.WriteFile(path, []byte(codexRollout), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
 
 func TestCodexStopSettlesFromTheRollout(t *testing.T) {
 	cases := []struct {
@@ -140,16 +154,14 @@ func TestCodexStopSettlesFromTheRollout(t *testing.T) {
 	}{
 		{"make test", store.OutcomeUserAllowed, store.SourceTranscript},
 		{"git push --force", store.OutcomeUnknown, store.SourceStop},
+		{"make release", store.OutcomeUnknown, store.SourceStop},
 	}
 	for _, c := range cases {
 		t.Run(c.command, func(t *testing.T) {
 			a := newApp(t)
 			a.Agent = store.AgentCodex
 			ctx := context.Background()
-			path := filepath.Join(t.TempDir(), "rollout.jsonl")
-			if err := os.WriteFile(path, []byte(codexRollout), 0o600); err != nil {
-				t.Fatal(err)
-			}
+			path := writeRollout(t)
 			ti, _ := json.Marshal(map[string]string{"command": c.command, "description": "Allow it?"})
 			req := &PermissionRequest{Common: Common{SessionID: "s1", TranscriptPath: path, Cwd: t.TempDir(), PermissionMode: "default", HookEventName: EventPermissionRequest}, ToolName: "Bash", ToolInput: ti}
 			if _, err := a.PermissionRequest(ctx, req); err != nil {
@@ -164,6 +176,37 @@ func TestCodexStopSettlesFromTheRollout(t *testing.T) {
 			}
 			if o == nil || o.Outcome != c.outcome || o.Source != c.source {
 				t.Errorf("outcome = %+v, want %s from %s", o, c.outcome, c.source)
+			}
+		})
+	}
+}
+
+func TestCodexPostToolUseSettlesOnlyTheUsersAnswer(t *testing.T) {
+	cases := []struct {
+		name    string
+		turn    string
+		outcome string
+	}{
+		{"the user answers", "u1", store.OutcomeUserAllowed},
+		{"the automatic review answers", "r1", store.OutcomeUnknown},
+		{"no turn_context", "x1", store.OutcomeUnknown},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			a := newApp(t)
+			a.Agent = store.AgentCodex
+			ctx := context.Background()
+			path := writeRollout(t)
+			req := &PermissionRequest{Common: Common{SessionID: "s1", TranscriptPath: path, TurnID: c.turn, Cwd: t.TempDir(), PermissionMode: "default", HookEventName: EventPermissionRequest}, ToolName: "Bash", ToolInput: json.RawMessage(`{"command":"make release"}`)}
+			if _, err := a.PermissionRequest(ctx, req); err != nil {
+				t.Fatal(err)
+			}
+			post := &PostToolUse{Common: Common{SessionID: "s1", TranscriptPath: path, TurnID: c.turn, HookEventName: EventPostToolUse}, ToolName: "Bash", ToolInput: json.RawMessage(`{"command":"make release"}`)}
+			if err := a.PostToolUse(ctx, post); err != nil {
+				t.Fatal(err)
+			}
+			if _, o := onlyRequest(t, a); o == nil || o.Outcome != c.outcome || o.Source != store.SourcePostToolUse {
+				t.Errorf("outcome = %+v, want %s from post_tool_use", o, c.outcome)
 			}
 		})
 	}

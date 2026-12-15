@@ -32,6 +32,8 @@ type Common struct {
 	PermissionMode string `json:"permission_mode"`
 	HookEventName  string `json:"hook_event_name"`
 	AgentID        string `json:"agent_id,omitempty"`
+	// TurnID names the turn in Codex's rollout; Claude Code sends none.
+	TurnID string `json:"turn_id,omitempty"`
 }
 
 // PermissionRequest is the input of the PermissionRequest event. It carries no

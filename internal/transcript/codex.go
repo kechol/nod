@@ -24,14 +24,20 @@ const (
 	// statusCompleted is a command that ran, which the user allowed when
 	// Codex asked.
 	statusCompleted = "completed"
+	// A turn_context line opens each turn and names who answers its
+	// prompts: the user, or Codex's automatic review (spec §12.2 C7).
+	rolloutTurnContext = "turn_context"
+	reviewerUser       = "user"
 )
 
 type rolloutLine struct {
 	Timestamp string `json:"timestamp"`
 	Type      string `json:"type"`
 	Payload   struct {
-		Type string `json:"type"`
-		Item struct {
+		Type              string `json:"type"`
+		TurnID            string `json:"turn_id"`
+		ApprovalsReviewer string `json:"approvals_reviewer"`
+		Item              struct {
 			Type    string          `json:"type"`
 			Command json.RawMessage `json:"command"`
 			Status  string          `json:"status"`
@@ -95,15 +101,16 @@ func CodexUserMessages(path string, n, maxChars int) ([]string, error) {
 // That run is the first CommandExecution of command written at or after
 // asked: a run before it was another call, and a later one may be the model
 // running the command again inside the sandbox after the user refused. Its
-// status completed is Allowed. Anything else is NotFound: a run without a
-// readable timestamp, no run, and declined, which Codex writes when the user
-// refuses but which is not yet known to come from nothing else (spec §7.2;
-// P7).
+// status completed is Allowed when the user answers its turn's prompts
+// (CodexUserAnswers). Anything else is NotFound: a run without a readable
+// timestamp, no run, a run Codex's automatic review let through, and
+// declined, which Codex writes when the user refuses but which is not yet
+// known to come from nothing else (spec §7.2; P7).
 func CodexFind(path, command string, asked time.Time) (Answer, error) {
 	if path == "" || command == "" {
 		return NotFound, nil
 	}
-	answer := NotFound
+	answer, turn := NotFound, ""
 	err := eachLineBackward(path, func(raw []byte) bool {
 		l, ok := rolloutItem(raw, itemCommand)
 		if !ok {
@@ -123,7 +130,7 @@ func CodexFind(path, command string, asked time.Time) (Answer, error) {
 			return false
 		}
 		// Reading backwards, the run met last is the first after asked.
-		answer = NotFound
+		answer, turn = NotFound, l.Payload.TurnID
 		if l.Payload.Item.Status == statusCompleted {
 			answer = Allowed
 		}
@@ -132,8 +139,40 @@ func CodexFind(path, command string, asked time.Time) (Answer, error) {
 	if errors.Is(err, os.ErrNotExist) {
 		return NotFound, nil
 	}
-	if err != nil {
+	if err != nil || answer != Allowed {
 		return NotFound, err
 	}
-	return answer, nil
+	user, err := CodexUserAnswers(path, turn)
+	if err != nil || !user {
+		return NotFound, err
+	}
+	return Allowed, nil
+}
+
+// CodexUserAnswers reports whether the rollout shows that the user answers
+// the prompts of the turn turnID: its turn_context names the user as
+// approvals_reviewer. With --approve-for-me Codex's automatic review answers
+// instead, and neither hook input tells the two apart, so a turn whose
+// turn_context is missing or names anyone else gives false (spec §12.2 C7;
+// P7).
+func CodexUserAnswers(path, turnID string) (bool, error) {
+	if path == "" || turnID == "" {
+		return false, nil
+	}
+	user := false
+	err := eachLineBackward(path, func(raw []byte) bool {
+		var l rolloutLine
+		if !bytes.Contains(raw, []byte(`"`+rolloutTurnContext+`"`)) || json.Unmarshal(raw, &l) != nil {
+			return false
+		}
+		if l.Type != rolloutTurnContext || l.Payload.TurnID != turnID {
+			return false
+		}
+		user = l.Payload.ApprovalsReviewer == reviewerUser
+		return true
+	})
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	return user, err
 }

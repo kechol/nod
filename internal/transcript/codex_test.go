@@ -48,6 +48,8 @@ func TestCodexFindReadsTheFirstRunAfterTheRequest(t *testing.T) {
 		{"payload is a string", "make deploy", "10:00:00.000", NotFound},
 		{"no timestamp", "make lint", "10:00:00.000", NotFound},
 		{"only a prefix", "make", "10:00:00.000", NotFound},
+		{"answered by the automatic review", "make release", "10:00:20.500", NotFound},
+		{"no turn_context", "make docs", "10:00:21.500", NotFound},
 		{"never run", "rm -rf build", "10:00:00.000", NotFound},
 	}
 	for _, c := range cases {
@@ -63,10 +65,35 @@ func TestCodexFindReadsTheFirstRunAfterTheRequest(t *testing.T) {
 	}
 }
 
+func TestCodexUserAnswersReadsTheTurnContext(t *testing.T) {
+	cases := []struct {
+		turn string
+		want bool
+	}{
+		{"t1", true},
+		{"t3", true},
+		{"t4", false}, // approvals_reviewer: auto_review
+		{"t5", false}, // no turn_context
+		{"", false},
+	}
+	for _, c := range cases {
+		got, err := CodexUserAnswers(rollout, c.turn)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != c.want {
+			t.Errorf("CodexUserAnswers(%q) = %v, want %v", c.turn, got, c.want)
+		}
+	}
+}
+
 func TestCodexMissingRolloutIsNotFound(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "none.jsonl")
 	if got, err := CodexFind(missing, "git push", time.Time{}); err != nil || got != NotFound {
 		t.Fatalf("CodexFind = %v, %v", got, err)
+	}
+	if got, err := CodexUserAnswers(missing, "t1"); err != nil || got {
+		t.Fatalf("CodexUserAnswers = %v, %v", got, err)
 	}
 	if got, err := CodexUserMessages(missing, 3, 500); err != nil || got != nil {
 		t.Fatalf("CodexUserMessages = %q, %v", got, err)

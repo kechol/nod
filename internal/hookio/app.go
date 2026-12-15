@@ -161,7 +161,8 @@ func (a *App) SettleOutcome(now time.Time, p *store.Pending, outcome, source, de
 }
 
 // PostToolUse settles the pending with the same hash in the session as
-// user_allowed. A failed tool run still means the user allowed it.
+// user_allowed. A failed tool run still means the user allowed it. A Codex
+// pending whose turn the user is not shown to answer closes as unknown.
 func (a *App) PostToolUse(ctx context.Context, in *PostToolUse) error {
 	a.expire(a.Now())
 	hash, err := store.InputHash(in.ToolName, a.toolInput(in.ToolName, in.ToolInput))
@@ -171,6 +172,17 @@ func (a *App) PostToolUse(ctx context.Context, in *PostToolUse) error {
 	p, err := a.Dir.TakePending(in.SessionID, hash)
 	if err != nil || p == nil {
 		return err
+	}
+	// A Codex call ran on the user's answer only if the rollout shows that
+	// the user, not Codex's automatic review, answers the turn (D-098).
+	if a.Agent == store.AgentCodex {
+		user, err := transcript.CodexUserAnswers(in.TranscriptPath, in.TurnID)
+		if err != nil {
+			a.logError(fmt.Errorf("read rollout: %w", err))
+		}
+		if !user {
+			return a.SettleOutcome(a.Now(), p, store.OutcomeUnknown, store.SourcePostToolUse, "")
+		}
 	}
 	return a.SettleOutcome(a.Now(), p, store.OutcomeUserAllowed, store.SourcePostToolUse, "")
 }
