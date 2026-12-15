@@ -95,7 +95,7 @@ Codex (`~/.codex/hooks.json`):
 
 ### 4.2 Input (fields used)
 
-- Common: `session_id`, `transcript_path`, `cwd`, `permission_mode`, `hook_event_name`, `agent_id` (Claude Code, if present)
+- Common: `session_id`, `transcript_path`, `cwd`, `permission_mode`, `hook_event_name`, `agent_id` (Claude Code, if present), `turn_id` (Codex, for who answers the turn; §7.2)
 - PermissionRequest: `tool_name`, `tool_input`, `permission_suggestions` (Claude Code, recorded only). **`tool_use_id` is not provided.**
 - PostToolUse / PostToolUseFailure: `tool_name`, `tool_input`
 - Codex's `tool_input.description` on PermissionRequest is the model's own text explaining the request, and PostToolUse does not carry it (§12.2). nod removes it from `tool_input` as soon as the input is read, so it is never hashed, recorded or given to a model.
