@@ -38,6 +38,14 @@ var Agents = []string{AgentClaude, AgentCodex}
 // ErrUnknownAgent means an agent name other than those in Agents.
 var ErrUnknownAgent = errors.New("unknown agent")
 
+// CheckAgent reports a name that is not one of Agents with ErrUnknownAgent.
+func CheckAgent(agent string) error {
+	if _, ok := agentRoots[agent]; ok {
+		return nil
+	}
+	return fmt.Errorf("%w %q (want claude or codex)", ErrUnknownAgent, agent)
+}
+
 // agentRoots are the data directories under the home directory. Each agent
 // has its own, and nothing is shared between them (spec §8.1, D-099).
 var agentRoots = map[string][]string{
@@ -49,15 +57,18 @@ var agentRoots = map[string][]string{
 // Code and ~/.agents/nod for Codex. The home directory comes from
 // os.UserHomeDir, so tests isolate the directory through HOME.
 func DefaultRoot(agent string) (string, error) {
-	rel, ok := agentRoots[agent]
-	if !ok {
-		return "", fmt.Errorf("%w %q", ErrUnknownAgent, agent)
+	if err := CheckAgent(agent); err != nil {
+		return "", err
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", fmt.Errorf("resolve home directory: %w", err)
 	}
-	return filepath.Join(append([]string{home}, rel...)...), nil
+	return agentRoot(home, agent), nil
+}
+
+func agentRoot(home, agent string) string {
+	return filepath.Join(append([]string{home}, agentRoots[agent]...)...)
 }
 
 // DataRoots returns the data directories of every agent under home, which
@@ -69,9 +80,16 @@ func DataRoots(home string) []string {
 	}
 	roots := make([]string, 0, len(Agents))
 	for _, a := range Agents {
-		roots = append(roots, filepath.Join(append([]string{home}, agentRoots[a]...)...))
+		roots = append(roots, agentRoot(home, a))
 	}
 	return roots
+}
+
+// HardDataDirs returns the data directories the hard rules keep every agent
+// away from: d's own, which a test or an unknown home may place elsewhere,
+// and every agent's under home (spec §6.1, §10.2).
+func (d *Dir) HardDataDirs(home string) []string {
+	return append([]string{d.Root}, DataRoots(home)...)
 }
 
 // Dir is an opened data directory.

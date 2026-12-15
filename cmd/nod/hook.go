@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"slices"
 	"time"
 
 	"github.com/kechol/nod/internal/backend"
@@ -31,8 +30,8 @@ func runHook(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if err == nil && fs.NArg() != 0 {
 		err = fmt.Errorf("nod hook takes no arguments but --agent, got %q", fs.Args())
 	}
-	if err == nil && !slices.Contains(store.Agents, *agentFlag) {
-		err = fmt.Errorf("unknown agent %q (want claude or codex)", *agentFlag)
+	if err == nil {
+		err = store.CheckAgent(*agentFlag)
 	}
 	if err != nil {
 		// The arguments choose the data directory, so with wrong ones there

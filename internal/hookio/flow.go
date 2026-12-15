@@ -313,7 +313,7 @@ func (a *App) hardEnv(in *PermissionRequest, proj Project) hard.Env {
 	if root != "" && !filepath.IsAbs(root) {
 		root = ""
 	}
-	return hard.Env{Home: a.Home, ProjectRoot: root, DataDirs: append([]string{a.Dir.Root}, store.DataRoots(a.Home)...), TmpDir: a.TmpDir, Path: a.Path}
+	return hard.Env{Home: a.Home, ProjectRoot: root, DataDirs: a.Dir.HardDataDirs(a.Home), TmpDir: a.TmpDir, Path: a.Path}
 }
 
 func decisionName(d *Decision) string {

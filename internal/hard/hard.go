@@ -428,7 +428,8 @@ func sensitiveText(clean string) bool {
 	// The pairs are looked for both as written and after path.Clean, so that
 	// neither "a//b", "a/./b" nor "a/x/../b" hides them.
 	for _, p := range sensitivePairs {
-		if strings.Contains(clean, p[0]+"/"+p[1]) || hasPair(strings.Split(path.Clean(clean), "/"), p[0], p[1]) {
+		pair := p[0] + "/" + p[1]
+		if strings.Contains(clean, pair) || strings.Contains(path.Clean(clean), pair) {
 			return true
 		}
 	}
@@ -437,15 +438,6 @@ func sensitiveText(clean string) bool {
 
 // sensitivePairs are sensitive locations named by two path components.
 var sensitivePairs = [][2]string{{".config", "gcloud"}, {".agents", "nod"}}
-
-func hasPair(comps []string, a, b string) bool {
-	for i := 0; i+1 < len(comps); i++ {
-		if comps[i] == a && comps[i+1] == b {
-			return true
-		}
-	}
-	return false
-}
 
 // dynamicSensitive reports a dynamic word that may expand into a sensitive
 // location nod cannot see: one that refers to the home directory, or whose

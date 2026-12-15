@@ -33,7 +33,7 @@ func learnOnce(dir *store.Dir, cfg *config.Config, stdout, stderr io.Writer) err
 		Caller:    caller,
 		MaxChars:  judge.MaxMessageChars,
 		Now:       time.Now,
-		HardCheck: learn.NewHardChecker(hard.Env{Home: home, DataDirs: append([]string{dir.Root}, store.DataRoots(home)...), TmpDir: os.Getenv("TMPDIR")}, cfg.KeyTable(), cfg.HardRules()),
+		HardCheck: learn.NewHardChecker(hard.Env{Home: home, DataDirs: dir.HardDataDirs(home), TmpDir: os.Getenv("TMPDIR")}, cfg.KeyTable(), cfg.HardRules()),
 	}
 	progress := &learnProgress{out: stdout, model: cfg.Learn.Model}
 	l.Progress = progress

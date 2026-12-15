@@ -5,7 +5,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"slices"
 	"strings"
 	"text/tabwriter"
 
@@ -45,10 +44,10 @@ func addAgentFlag(fs *flag.FlagSet) *string {
 // checkAgent reports an --agent value other than an agent's name as wrong
 // arguments of the command name.
 func checkAgent(stderr io.Writer, name, agent string) (int, bool) {
-	if slices.Contains(store.Agents, agent) {
-		return 0, true
+	if err := store.CheckAgent(agent); err != nil {
+		return usageError(stderr, name, err.Error()), false
 	}
-	return usageError(stderr, name, fmt.Sprintf("unknown agent %q (want claude or codex)", agent)), false
+	return 0, true
 }
 
 // usageError prints problem, when there is one, the usage line of the command
