@@ -444,7 +444,7 @@ var sensitivePairs = [][2]string{{".config", "gcloud"}, {".agents", "nod"}}
 // resolved against cwd has a glob or an expansion directly under the home
 // directory (/home/u/${x}sh), or whose path, as written, cleaned or resolved,
 // has a dot-component built from a glob, an expansion or a brace alternative
-// (~/.ss?, .$x, {.ssh,x}), or such a component next to a name of a sensitive
+// (~/.ss?, .$x, {a,}.env, $x.env), or such a component next to a name of a sensitive
 // pair (/home/u/.agents/n?d, /home/u/$x/nod). A
 // pair matches wherever it is in the path, since a symbolic link may lead
 // there from anywhere; a project's own .agents/*.md therefore asks as well.
@@ -470,7 +470,7 @@ func (e Env) dynamicSensitive(a, cwd string) bool {
 			comps[i] = strings.Trim(comps[i], `"'`)
 		}
 		for i, comp := range comps {
-			if strings.HasPrefix(comp, ".") && isDynamicComp(comp) || braceDot(comp) {
+			if strings.HasPrefix(comp, ".") && isDynamicComp(comp) || mayStartWithDot(comp) {
 				return true
 			}
 			if i+1 == len(comps) {
@@ -490,10 +490,12 @@ func isDynamicComp(comp string) bool {
 	return strings.ContainsAny(comp, "*?[{^$`")
 }
 
-// braceDot reports a component with a brace alternative that starts with a
-// dot, such as {.ssh,x} or x{,.ssh}, which expands into a dot-component.
-func braceDot(comp string) bool {
-	return strings.Contains(comp, "{") && (strings.Contains(comp, "{.") || strings.Contains(comp, ",."))
+// mayStartWithDot reports a component that begins with an expansion or a
+// brace and holds a dot: an empty expansion or alternative may leave the dot
+// first, as {a,}.env and $x.env do.
+func mayStartWithDot(comp string) bool {
+	c := strings.NewReplacer(`\`, "", `'`, "", `"`, "").Replace(comp)
+	return c != "" && strings.ContainsRune("{$`", rune(c[0])) && strings.Contains(c, ".")
 }
 
 func sensitivePath(u shell.Unit, e Env) (string, bool) {
