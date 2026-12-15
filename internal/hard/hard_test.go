@@ -76,9 +76,11 @@ var cases = []ruleCases{
 			"cat ~/.SSH/id_rsa", "cat /home/u/.Aws/credentials", "cat ~/.ss?/id_rsa", "cat $HOME/.s*/config", "cat /home/u/.s[s]h/id",
 			"cat \"$HOME\"/x", "cat ~/x*", "X=~/.ssh/id_rsa; cat $X", "K=/home/u/.aws/credentials && cp $K /tmp/k",
 			"python3 - <<'EOF'\nopen('/home/u/.ssh/id_rsa').read()\nEOF", "cp x ${HOME}/.y", "echo x > ~/.s*",
-			"ls /home/u/.claude/NOD", "cat /home/u/.ss^x/id_rsa"},
+			"ls /home/u/.claude/NOD", "cat /home/u/.ss^x/id_rsa", "cat /home/u/{.ssh,x}/id_rsa", "cat /home/u/x{,.ssh}/id_rsa",
+			"X=.s; cat /home/u/${X}sh/id_rsa", "cd /home/u && cat {.ssh,x}/id_rsa", "cat /home/u/*/id_rsa", "cat ../{.aws,x}/config"},
 		noMatch: []string{"cat README.md", "ls ~/src", "git commit -m 'update env docs'", "cat environment.txt", "ls .github/workflows",
-			"echo ssh", "cat ~/.sshconfig-notes", "cat /etc/hosts", `cat "$FILE"`, "ls *.go", "rm -rf build/*", "grep -r TODO ./src"},
+			"echo ssh", "cat ~/.sshconfig-notes", "cat /etc/hosts", `cat "$FILE"`, "ls *.go", "rm -rf build/*", "grep -r TODO ./src",
+			"cat /home/u/proj/*.go", "ls src/{a,b}.go"},
 	},
 	{
 		rule: RuleWriteOutside,

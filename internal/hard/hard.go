@@ -440,10 +440,12 @@ func sensitiveText(clean string) bool {
 var sensitivePairs = [][2]string{{".config", "gcloud"}, {".agents", "nod"}}
 
 // dynamicSensitive reports a dynamic word that may expand into a sensitive
-// location nod cannot see: one that refers to the home directory, or whose
-// path, as written, cleaned or resolved against cwd, has a dot-component
-// built from a glob or an expansion (~/.ss?, .$x), or such a component next
-// to a name of a sensitive pair (/home/u/.agents/n?d, /home/u/$x/nod). A
+// location nod cannot see: one that refers to the home directory, whose path
+// resolved against cwd has a glob or an expansion directly under the home
+// directory (/home/u/${x}sh), or whose path, as written, cleaned or resolved,
+// has a dot-component built from a glob, an expansion or a brace alternative
+// (~/.ss?, .$x, {.ssh,x}), or such a component next to a name of a sensitive
+// pair (/home/u/.agents/n?d, /home/u/$x/nod). A
 // pair matches wherever it is in the path, since a symbolic link may lead
 // there from anywhere; a project's own .agents/*.md therefore asks as well.
 func (e Env) dynamicSensitive(a, cwd string) bool {
@@ -453,7 +455,14 @@ func (e Env) dynamicSensitive(a, cwd string) bool {
 	lower := strings.ToLower(a)
 	spellings := []string{lower, path.Clean(lower)}
 	if abs, ok := e.resolve(a, cwd); ok {
-		spellings = append(spellings, strings.ToLower(filepath.ToSlash(abs)))
+		abs = strings.ToLower(filepath.ToSlash(abs))
+		if e.Home != "" {
+			rest, under := strings.CutPrefix(abs, strings.ToLower(filepath.ToSlash(e.Home))+"/")
+			if first, _, _ := strings.Cut(rest, "/"); under && isDynamicComp(first) {
+				return true
+			}
+		}
+		spellings = append(spellings, abs)
 	}
 	for _, sp := range spellings {
 		comps := strings.Split(sp, "/")
@@ -461,7 +470,7 @@ func (e Env) dynamicSensitive(a, cwd string) bool {
 			comps[i] = strings.Trim(comps[i], `"'`)
 		}
 		for i, comp := range comps {
-			if strings.HasPrefix(comp, ".") && isDynamicComp(comp) {
+			if strings.HasPrefix(comp, ".") && isDynamicComp(comp) || braceDot(comp) {
 				return true
 			}
 			if i+1 == len(comps) {
@@ -479,6 +488,12 @@ func (e Env) dynamicSensitive(a, cwd string) bool {
 
 func isDynamicComp(comp string) bool {
 	return strings.ContainsAny(comp, "*?[{^$`")
+}
+
+// braceDot reports a component with a brace alternative that starts with a
+// dot, such as {.ssh,x} or x{,.ssh}, which expands into a dot-component.
+func braceDot(comp string) bool {
+	return strings.Contains(comp, "{") && (strings.Contains(comp, "{.") || strings.Contains(comp, ",."))
 }
 
 func sensitivePath(u shell.Unit, e Env) (string, bool) {
