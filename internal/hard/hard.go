@@ -486,14 +486,21 @@ func (e Env) dynamicSensitive(a, cwd string) bool {
 	return false
 }
 
+// isDynamicComp reports a component built from a glob, an expansion or a
+// brace; a brace whose alternatives hold a slash leaves "}" or "," in a later
+// component, as {x,a/.ssh} leaves ".ssh}".
 func isDynamicComp(comp string) bool {
-	return strings.ContainsAny(comp, "*?[{^$`")
+	return strings.ContainsAny(comp, "*?[{}^$`,")
 }
 
 // mayStartWithDot reports a component that begins with an expansion or a
 // brace and holds a dot: an empty expansion or alternative may leave the dot
-// first, as {a,}.env and $x.env do.
+// first, as {a,}.env and $x.env do. A $'...' or $"..." string may spell the
+// dot with an escape ($'\x2e'env), so it counts without one.
 func mayStartWithDot(comp string) bool {
+	if strings.HasPrefix(comp, "$'") || strings.HasPrefix(comp, `$"`) {
+		return true
+	}
 	c := strings.NewReplacer(`\`, "", `'`, "", `"`, "").Replace(comp)
 	return c != "" && strings.ContainsRune("{$`", rune(c[0])) && strings.Contains(c, ".")
 }
