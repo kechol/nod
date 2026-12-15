@@ -48,7 +48,7 @@ nod が実際に許可するのは、モードが `enforce` のときだけで�
 1. `nod init` を実行します。`~/.claude/nod/` を作り、`record` モードの `config.yaml` を置いて、設定の断片を表示します。
 2. 表示された断片を、自分で `~/.claude/settings.json` に足します。nod がこのファイルを書き換えることはありません。
    - `hooks`：PermissionRequest・PostToolUse・PostToolUseFailure・Stop・SessionEnd の 5 つに、`nod hook` を動かす設定。
-   - `permissions.deny`：`Edit(~/.claude/nod/**)`、`Write(~/.claude/nod/**)`、`Read(~/.claude/nod/**)`。必ず足してください。ないと、nod の判定を受けるエージェントが、自分を判定するカードを書き換えられてしまいます。
+   - `permissions.deny`：`~/.claude/nod/**` と Codex の `~/.agents/nod/**` に対する `Edit`、`Write`、`Read`。必ず足してください。ないと、nod の判定を受けるエージェントが、自分を判定するカードを書き換えられてしまいます。
 3. Claude Code のセッションを新しく始めます。hook は、設定を変えた後に始めたセッションからしか効きません。
 
 確認画面が出るたびに、`nod log` に 1 行ずつ記録が増えていきます。あるコマンドを nod がどう扱うかは、`nod explain 'コマンド'` で確かめられます。

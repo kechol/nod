@@ -56,8 +56,8 @@ Installation is in the [quick start of the README](../README.md#quick-start).
 2. Merge the snippet into `~/.claude/settings.json` yourself; nod never edits it:
    - the `hooks` entries for PermissionRequest, PostToolUse, PostToolUseFailure, Stop and SessionEnd, all running
      `nod hook`;
-   - the `permissions.deny` entries `Edit(~/.claude/nod/**)`, `Write(~/.claude/nod/**)` and
-     `Read(~/.claude/nod/**)`. Add them: without them, the agent nod judges could rewrite the cards that judge it.
+   - the `permissions.deny` entries `Edit`, `Write` and `Read` for `~/.claude/nod/**` and for Codex's
+     `~/.agents/nod/**`. Add them: without them, the agent nod judges could rewrite the cards that judge it.
 3. Start a new Claude Code session. Hooks take effect only in sessions started after the change.
 
 Every prompt then adds a line to `nod log`. To see how nod would handle a command, run `nod explain 'the command'`.

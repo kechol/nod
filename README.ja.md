@@ -38,7 +38,7 @@ nod はエージェントの hook（決まったタイミングで Claude Code �
 
 3. 表示された内容を、自分で `~/.claude/settings.json` に足します。nod が Claude Code の設定を書き換えることはありません。
    - `hooks`：PermissionRequest・PostToolUse・PostToolUseFailure・Stop・SessionEnd の 5 つのタイミングで、`nod hook` を呼ぶ設定。
-   - `permissions.deny`：`Edit(~/.claude/nod/**)`、`Write(~/.claude/nod/**)`、`Read(~/.claude/nod/**)`。**必ず足してください。** nod のデータには、許可するかどうかの判断に使う規則が入っています。この設定がないと、nod が判断する相手である Claude Code のエージェント自身が、その規則を書き換えられてしまいます。
+   - `permissions.deny`：`~/.claude/nod/**` と Codex の `~/.agents/nod/**` に対する `Edit`、`Write`、`Read`。**必ず足してください。** nod のデータには、許可するかどうかの判断に使う規則が入っています。この設定がないと、nod が判断する相手である Claude Code のエージェント自身が、その規則を書き換えられてしまいます。
 
 4. Claude Code のセッションを新しく始めます。hook は、設定を変えた後に始めたセッションから有効になります。この段階の nod は、確認画面とあなたの答えを記録するだけです。
 

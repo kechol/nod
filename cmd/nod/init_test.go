@@ -72,7 +72,10 @@ func TestInitPrintsParsableSnippet(t *testing.T) {
 			t.Errorf("%s matcher = %q", event, entries[0].Matcher)
 		}
 	}
-	want := []string{"Edit(~/.claude/nod/**)", "Write(~/.claude/nod/**)", "Read(~/.claude/nod/**)"}
+	want := []string{
+		"Edit(~/.claude/nod/**)", "Write(~/.claude/nod/**)", "Read(~/.claude/nod/**)",
+		"Edit(~/.agents/nod/**)", "Write(~/.agents/nod/**)", "Read(~/.agents/nod/**)",
+	}
 	if strings.Join(snippet.Permissions.Deny, ",") != strings.Join(want, ",") {
 		t.Fatalf("deny = %v", snippet.Permissions.Deny)
 	}

@@ -38,7 +38,10 @@ const settingsSnippet = `{
     "SessionEnd":         [{ "hooks": [{ "type": "command", "command": "nod hook", "timeout": 5 }] }]
   },
   "permissions": {
-    "deny": ["Edit(~/.claude/nod/**)", "Write(~/.claude/nod/**)", "Read(~/.claude/nod/**)"]
+    "deny": [
+      "Edit(~/.claude/nod/**)", "Write(~/.claude/nod/**)", "Read(~/.claude/nod/**)",
+      "Edit(~/.agents/nod/**)", "Write(~/.agents/nod/**)", "Read(~/.agents/nod/**)"
+    ]
   }
 }`
 

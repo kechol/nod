@@ -463,8 +463,8 @@ with their options and output, in [commands.md](commands.md). None of them chang
 If the agent being judged can rewrite its data directory, it can grant itself more allows. Three layers prevent this.
 
 1. The hard rule `sensitive-path` always asks on Bash commands that touch either data directory, `~/.claude` or `~/.codex`.
-2. For Claude Code, `nod init` prints the following `permissions.deny` and strongly recommends adding it:
-   `Edit(~/.claude/nod/**)`, `Write(~/.claude/nod/**)`, `Read(~/.claude/nod/**)`.
+2. For Claude Code, `nod init` prints the following `permissions.deny` and strongly recommends adding it, which keeps Claude Code's file tools out of both data directories:
+   `Edit(~/.claude/nod/**)`, `Write(~/.claude/nod/**)`, `Read(~/.claude/nod/**)`, `Edit(~/.agents/nod/**)`, `Write(~/.agents/nod/**)`, `Read(~/.agents/nod/**)`.
    Codex has no such rule for file tools; its sandbox lets the agent write only the workspace and temporary directories without an approval, so `~/.agents/nod/` is protected only while the sandbox is on and the workspace does not contain it (C6 in §12.2).
 3. `nod stats` and `nod review` check whether anything other than nod changed the cards or `config.yaml` (by comparing with hashes nod saves to state.json on each of its own writes) and warn on a difference or a removed file. Only a person at a terminal settles a warning: `nod init` run at a terminal on an existing `config.yaml` records its contents as the user's, and a removed file reported on a terminal is not reported again. Output an agent reads settles nothing. This only helps notice changes; it cannot detect a rewrite that replaces state.json too. Layers 1 and 2 are the actual defense.
 

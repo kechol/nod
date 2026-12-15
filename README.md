@@ -43,9 +43,9 @@ nod runs as a hook of the agent (a command Claude Code or Codex calls at set poi
 3. Add what it printed to `~/.claude/settings.json` yourself; nod never edits your Claude Code settings:
    - the `hooks` entries that call `nod hook` at five points: PermissionRequest, PostToolUse, PostToolUseFailure, Stop
      and SessionEnd;
-   - the `permissions.deny` entries `Edit(~/.claude/nod/**)`, `Write(~/.claude/nod/**)` and `Read(~/.claude/nod/**)`.
-     **Add them.** nod's data holds the rules it decides with; without these entries, the Claude Code agent that nod
-     judges could rewrite those rules itself.
+   - the `permissions.deny` entries `Edit`, `Write` and `Read` for `~/.claude/nod/**` and for Codex's
+     `~/.agents/nod/**`. **Add them.** nod's data holds the rules it decides with; without these entries, the Claude
+     Code agent that nod judges could rewrite those rules itself.
 
 4. Start a new Claude Code session. The hooks take effect in sessions started after the change. At this stage nod only records the prompts and your answers.
 
