@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/kechol/nod/internal/config"
+	"github.com/kechol/nod/internal/store"
 )
 
 // snippetJSON extracts the JSON block that starts at a line "{" and ends at the
@@ -35,8 +36,17 @@ func snippetJSON(t *testing.T, out string) string {
 func TestInitPrintsParsableSnippet(t *testing.T) {
 	isolateHome(t)
 	out, errOut, code := runCLI(t, "", "init")
-	if code != 0 || errOut != "" {
+	if code != 0 || !strings.Contains(errOut, "Created") || !strings.Contains(errOut, "Give the prompt below to Claude Code") {
 		t.Fatalf("code = %d, stderr = %q", code, errOut)
+	}
+	// stdout is the setup prompt alone, so that piping it copies it whole.
+	if out != setupPrompt(store.AgentClaude)+"\n" {
+		t.Fatalf("stdout is not the setup prompt alone:\n%s", out)
+	}
+	for _, want := range []string{"~/.claude/settings.json", "keeping every existing setting", "show me the diff"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("setup prompt lacks %q", want)
+		}
 	}
 	var snippet struct {
 		Hooks map[string][]struct {
@@ -128,9 +138,9 @@ func TestInitKeepsExistingConfig(t *testing.T) {
 	if err := os.WriteFile(cfg, []byte("mode: shadow\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	out, _, code := runCLI(t, "", "init")
-	if code != 0 || !strings.Contains(out, "Kept the existing") {
-		t.Fatalf("code = %d, stdout = %q", code, out)
+	_, errOut, code := runCLI(t, "", "init")
+	if code != 0 || !strings.Contains(errOut, "Kept the existing") {
+		t.Fatalf("code = %d, stderr = %q", code, errOut)
 	}
 	if b, _ := os.ReadFile(cfg); string(b) != "mode: shadow\n" {
 		t.Fatalf("config.yaml overwritten: %q", b)

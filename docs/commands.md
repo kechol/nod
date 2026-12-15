@@ -42,12 +42,17 @@ nod init [--agent AGENT]
 
 Creates the data directory and a `config.yaml` in `record` mode, unless one already exists. An existing file is
 kept as it is; run at a terminal, `nod init` also records its contents as yours, which stops the "changed outside
-nod" warning about it. Then prints the snippet to merge yourself; nod never edits it:
+nod" warning about it.
+
+It then prints the setup prompt alone on stdout, and on stderr what it did with `config.yaml` and how to use the
+prompt. Give the prompt to the agent, or pipe it to your clipboard (`nod init | pbcopy` on macOS): it asks the agent to
+merge the snippet into its settings file, keeping every existing setting, changing nothing else and showing you the
+diff before saving. nod itself never edits that file.
 
 - Claude Code: into `~/.claude/settings.json`, the five hook entries that run `nod hook`, and the `permissions.deny`
-  entries that keep the agent from reading or editing `~/.claude/nod/`.
-- Codex: into `~/.codex/hooks.json`, the four hook entries that run `nod hook --agent codex`. Codex runs them only
-  after you trust them in `/hooks`.
+  entries that keep Claude Code's file tools out of `~/.claude/nod/` and `~/.agents/nod/`.
+- Codex: into `~/.codex/hooks.json`, the four hook entries that run `nod hook --agent codex`. The prompt asks Codex
+  to tell you to trust them in `/hooks`, since Codex runs them only after that.
 
 ### `nod log`
 

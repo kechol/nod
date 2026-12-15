@@ -45,8 +45,8 @@ nod が実際に許可するのは、モードが `enforce` のときだけで�
 
 インストールは [README のクイックスタート](../README.ja.md#クイックスタート)のとおりです。
 
-1. `nod init` を実行します。`~/.claude/nod/` を作り、`record` モードの `config.yaml` を置いて、設定の断片を表示します。
-2. 表示された断片を、自分で `~/.claude/settings.json` に足します。nod がこのファイルを書き換えることはありません。
+1. `nod init` を実行します。`~/.claude/nod/` を作り、`record` モードの `config.yaml` を置いて、Claude Code に渡すセットアッププロンプトを表示します。標準出力にはプロンプトだけが出るので、macOS では `nod init | pbcopy` でそのままコピーできます。
+2. プロンプトを Claude Code に渡し、示された差分を確かめてから `~/.claude/settings.json` を保存させます。nod 自身がこのファイルを書き換えることはありません。プロンプトが足すのは次の 2 つです。
    - `hooks`：PermissionRequest・PostToolUse・PostToolUseFailure・Stop・SessionEnd の 5 つに、`nod hook` を動かす設定。
    - `permissions.deny`：`~/.claude/nod/**` と Codex の `~/.agents/nod/**` に対する `Edit`、`Write`、`Read`。必ず足してください。ないと、nod の判定を受けるエージェントが、自分を判定するカードを書き換えられてしまいます。
 3. Claude Code のセッションを新しく始めます。hook は、設定を変えた後に始めたセッションからしか効きません。
@@ -64,8 +64,8 @@ nod が実際に許可するのは、モードが `enforce` のときだけで�
 
 Codex には専用のデータのディレクトリ `~/.agents/nod/` があり、カードも記録も別々です。エージェントの間で引き継がれるものはありません。この手引きのパスはすべて Claude Code のものです。Codex では `~/.claude/nod/` を `~/.agents/nod/` と読み替え、`nod review --agent codex` のように、どのコマンドにも `--agent codex` を付けてください。
 
-1. `nod init --agent codex` を実行します。`~/.agents/nod/` を作り、`record` モードの `config.yaml` を置いて、設定の断片を表示します。
-2. 表示された断片を、自分で `~/.codex/hooks.json` に足します。中身は、PermissionRequest・PostToolUse・Stop・SessionEnd の 4 つに `nod hook --agent codex` を動かす `hooks` の設定です。そのあと、Codex の `/hooks` で信頼します。Codex は、新しい hook や変わった hook を、信頼されるまで動かしません。
+1. `nod init --agent codex` を実行します。`~/.agents/nod/` を作り、`record` モードの `config.yaml` を置いて、Codex に渡すセットアッププロンプトを表示します。
+2. プロンプトを Codex に渡し、示された差分を確かめてから `~/.codex/hooks.json` を保存させます。プロンプトが足すのは、PermissionRequest・PostToolUse・Stop・SessionEnd の 4 つに `nod hook --agent codex` を動かす `hooks` の設定です。そのあと、Codex の `/hooks` で信頼します。Codex は、新しい hook や変わった hook を、信頼されるまで動かしません。
 3. Codex のセッションを新しく始めます。
 
 Codex には、ファイル操作のツールに対する `permissions.deny` がありません。sandbox を有効にしたままにしてください。そうすれば、あなたが承認しない限り、エージェントが書き込めるのはワークスペースと一時ディレクトリの中だけになり、`~/.agents/nod/` には書き込めません。`~/.codex` や、どちらのエージェントのものも含む nod のデータを指すコマンドは、nod がパスを読める範囲で確認画面を出します。変数や展開で組み立てたパスは見えません。

@@ -77,8 +77,8 @@ func TestTamperWarnings(t *testing.T) {
 
 	// Without a terminal (an agent's Bash tool) nothing is used up and
 	// nod init does not record config.yaml.
-	if out, _, code := runCLI(t, "", "init"); code != 0 || strings.Contains(out, "recorded") {
-		t.Fatalf("init without a terminal: code %d, stdout %q", code, out)
+	if _, errOut, code := runCLI(t, "", "init"); code != 0 || strings.Contains(errOut, "recorded") {
+		t.Fatalf("init without a terminal: code %d, stderr %q", code, errOut)
 	}
 	if w := warnings(t, "stats"); !strings.Contains(w, "git-push.yaml was removed") || !strings.Contains(w, "config.yaml was changed") {
 		t.Fatalf("stderr without a terminal:\n%s", w)
@@ -89,9 +89,9 @@ func TestTamperWarnings(t *testing.T) {
 	isTerminal = func(any) bool { return true }
 	t.Cleanup(func() { isTerminal = terminal })
 	warnings(t, "stats")
-	out, _, code := runCLI(t, "", "init")
-	if code != 0 || !strings.Contains(out, "recorded its contents as yours") {
-		t.Fatalf("init: code %d, stdout %q", code, out)
+	_, errOut, code := runCLI(t, "", "init")
+	if code != 0 || !strings.Contains(errOut, "recorded its contents as yours") {
+		t.Fatalf("init: code %d, stderr %q", code, errOut)
 	}
 	w = warnings(t, "stats")
 	if strings.Contains(w, "git-push.yaml") || strings.Contains(w, "config.yaml") || !strings.Contains(w, "cards/rm.yaml was not written by nod") {

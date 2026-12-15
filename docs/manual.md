@@ -52,8 +52,10 @@ nod actually allows a call only when the mode is `enforce`. In `record` and `sha
 
 Installation is in the [quick start of the README](../README.md#quick-start).
 
-1. Run `nod init`. It creates `~/.claude/nod/` with a `config.yaml` in `record` mode and prints a snippet.
-2. Merge the snippet into `~/.claude/settings.json` yourself; nod never edits it:
+1. Run `nod init`. It creates `~/.claude/nod/` with a `config.yaml` in `record` mode and prints a setup prompt for
+   Claude Code. Only the prompt is on stdout, so `nod init | pbcopy` copies it on macOS.
+2. Give the prompt to Claude Code, check the diff it shows you, and let it save `~/.claude/settings.json`; nod itself
+   never edits that file. The prompt adds:
    - the `hooks` entries for PermissionRequest, PostToolUse, PostToolUseFailure, Stop and SessionEnd, all running
      `nod hook`;
    - the `permissions.deny` entries `Edit`, `Write` and `Read` for `~/.claude/nod/**` and for Codex's
@@ -77,10 +79,11 @@ Codex has its own data directory, `~/.agents/nod/`, with its own cards and recor
 agents. Every path in this manual is the one for Claude Code: for Codex, read `~/.agents/nod/` for `~/.claude/nod/`,
 and give `--agent codex` to every command, such as `nod review --agent codex`.
 
-1. Run `nod init --agent codex`. It creates `~/.agents/nod/` with a `config.yaml` in `record` mode and prints a snippet.
-2. Merge the snippet into `~/.codex/hooks.json` yourself: the `hooks` entries for PermissionRequest, PostToolUse, Stop
-   and SessionEnd, all running `nod hook --agent codex`. Then trust them in Codex's `/hooks`; Codex runs a new or
-   changed hook only after you do.
+1. Run `nod init --agent codex`. It creates `~/.agents/nod/` with a `config.yaml` in `record` mode and prints a setup
+   prompt for Codex.
+2. Give the prompt to Codex, check the diff it shows you, and let it save `~/.codex/hooks.json`: the prompt adds the
+   `hooks` entries for PermissionRequest, PostToolUse, Stop and SessionEnd, all running `nod hook --agent codex`.
+   Then trust them in Codex's `/hooks`; Codex runs a new or changed hook only after you do.
 3. Start a new Codex session.
 
 Codex has no `permissions.deny` for its file tools, so keep its sandbox on: without an approval from you, the agent

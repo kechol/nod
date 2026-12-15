@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/kechol/nod/internal/store"
 )
 
 // codexDataDir is where Codex's data directory is under the test's HOME.
@@ -16,8 +18,11 @@ func codexDataDir(t *testing.T) string {
 func TestInitForCodexSetsUpItsOwnDataDirectory(t *testing.T) {
 	claudeDir := isolateHome(t)
 	out, errOut, code := runCLI(t, "", "init", "--agent", "codex")
-	if code != 0 || errOut != "" {
+	if code != 0 || !strings.Contains(errOut, "Give the prompt below to Codex") {
 		t.Fatalf("code = %d, stderr = %q", code, errOut)
+	}
+	if out != setupPrompt(store.AgentCodex)+"\n" {
+		t.Fatalf("stdout is not the setup prompt alone:\n%s", out)
 	}
 	if _, err := os.Stat(filepath.Join(codexDataDir(t), "config.yaml")); err != nil {
 		t.Fatalf("config.yaml for Codex: %v", err)
@@ -25,7 +30,7 @@ func TestInitForCodexSetsUpItsOwnDataDirectory(t *testing.T) {
 	if _, err := os.Stat(claudeDir); !os.IsNotExist(err) {
 		t.Fatalf("nod init --agent codex touched Claude Code's data directory: %v", err)
 	}
-	for _, want := range []string{"Merge this into ~/.codex/hooks.json", `"command": "nod hook --agent codex"`, `"PermissionRequest"`, `"matcher": "Bash|apply_patch|mcp__.*"`, "trust them in /hooks"} {
+	for _, want := range []string{"~/.codex/hooks.json", `"command": "nod hook --agent codex"`, `"PermissionRequest"`, `"matcher": "Bash|apply_patch|mcp__.*"`, "trust the new hooks in /hooks"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("stdout lacks %q:\n%s", want, out)
 		}

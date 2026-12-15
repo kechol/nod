@@ -28,7 +28,7 @@ hard:
 `
 
 // settingsSnippet is the settings.json fragment of spec §4.1 with the
-// permissions.deny entries of spec §10.2.
+// permissions.deny entries of spec §10.2, which the setup prompt carries.
 const settingsSnippet = `{
   "hooks": {
     "PermissionRequest":  [{ "matcher": "Bash|WebFetch|mcp__.*", "hooks": [{ "type": "command", "command": "nod hook", "timeout": 30 }] }],
@@ -56,6 +56,46 @@ const codexHooksSnippet = `{
     "SessionEnd":        [{ "hooks": [{ "type": "command", "command": "nod hook --agent codex", "timeout": 3 }] }]
   }
 }`
+
+// setupPrompt returns the setup prompt for agent: the text nod init prints
+// on stdout for the user to give the agent, which merges the snippet into its
+// settings file. nod itself never writes that file (D-013, D-100).
+func setupPrompt(agent string) string {
+	if agent == store.AgentCodex {
+		return `Set up nod, a PermissionRequest hook, in my Codex hooks file,
+~/.codex/hooks.json. nod never edits this file itself.
+
+1. Read ~/.codex/hooks.json; if it does not exist, start from {}.
+2. Merge in the JSON below, keeping every existing hook: under "hooks",
+   append each event's entry to that event's array, unless an entry running
+   "nod hook --agent codex" is already there.
+3. Change nothing else, keep the file valid JSON, and show me the diff
+   before saving.
+
+` + codexHooksSnippet + `
+
+When you are done, tell me to trust the new hooks in /hooks, since Codex
+runs a new or changed hook only after that, and that they take effect in
+Codex sessions started afterwards.`
+	}
+	return `Set up nod, a PermissionRequest hook, in my Claude Code user settings,
+~/.claude/settings.json. nod never edits this file itself.
+
+1. Read ~/.claude/settings.json; if it does not exist, start from {}.
+2. Merge in the JSON below, keeping every existing setting:
+   - under "hooks", append each event's entry to that event's array, unless
+     an entry running "nod hook" is already there;
+   - under "permissions.deny", add each entry that is not already present.
+     They keep Claude Code's file tools out of nod's data directories, so
+     the agent nod judges cannot rewrite nod's rules.
+3. Change nothing else, keep the file valid JSON, and show me the diff
+   before saving.
+
+` + settingsSnippet + `
+
+When you are done, tell me that the hooks take effect in Claude Code
+sessions started afterwards.`
+}
 
 func runInit(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := newFlagSet("init")
@@ -90,7 +130,7 @@ func runInit(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stderr, "nod: %s\n", printableLines(err.Error()))
 			return 1
 		}
-		fmt.Fprintf(stdout, "Created %s (mode: record).\n", cfgPath)
+		fmt.Fprintf(stderr, "Created %s (mode: record).\n", cfgPath)
 	} else if isTerminal(stdin) {
 		// Running init at a terminal on an existing config.yaml is how the
 		// user says its contents are theirs, which stops the "changed outside
@@ -104,25 +144,21 @@ func runInit(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stderr, "nod: %s\n", printableLines(err.Error()))
 			return 1
 		}
-		fmt.Fprintf(stdout, "Kept the existing %s and recorded its contents as yours.\n", cfgPath)
+		fmt.Fprintf(stderr, "Kept the existing %s and recorded its contents as yours.\n", cfgPath)
 	} else {
-		fmt.Fprintf(stdout, "Kept the existing %s.\n", cfgPath)
+		fmt.Fprintf(stderr, "Kept the existing %s.\n", cfgPath)
 	}
-	fmt.Fprintln(stdout)
+	// Only the prompt goes to stdout, so that piping nod init copies it whole.
 	if *agent == store.AgentCodex {
-		fmt.Fprintln(stdout, "Merge this into ~/.codex/hooks.json yourself; nod never edits that file:")
-		fmt.Fprintln(stdout)
-		fmt.Fprintln(stdout, codexHooksSnippet)
-		fmt.Fprintln(stdout)
-		fmt.Fprintln(stdout, "Codex runs the hooks only after you trust them in /hooks.")
-		return 0
+		fmt.Fprintln(stderr, "Give the prompt below to Codex: it adds nod's hooks to ~/.codex/hooks.json.")
+		fmt.Fprintln(stderr, "Only the prompt is on stdout, so `nod init --agent codex | pbcopy` copies it on macOS.")
+	} else {
+		fmt.Fprintln(stderr, "Give the prompt below to Claude Code: it adds nod's hooks and permissions.deny")
+		fmt.Fprintln(stderr, "entries to ~/.claude/settings.json. Only the prompt is on stdout, so")
+		fmt.Fprintln(stderr, "`nod init | pbcopy` copies it on macOS.")
 	}
-	fmt.Fprintln(stdout, "Merge this into ~/.claude/settings.json yourself; nod never edits that file:")
-	fmt.Fprintln(stdout)
-	fmt.Fprintln(stdout, settingsSnippet)
-	fmt.Fprintln(stdout)
-	fmt.Fprintln(stdout, "The permissions.deny entries stop the agent from editing nod's cards and")
-	fmt.Fprintln(stdout, "configuration through file tools. Adding them is strongly recommended.")
+	fmt.Fprintln(stderr)
+	fmt.Fprintln(stdout, setupPrompt(*agent))
 	return 0
 }
 

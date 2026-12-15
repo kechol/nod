@@ -34,9 +34,9 @@ nod はエージェントの hook（決まったタイミングで Claude Code �
    nod init
    ```
 
-   nod のデータを置くディレクトリ `~/.claude/nod/` と、設定ファイル `config.yaml` を作ります。最初は、記録するだけのモード（`record`）になっています。最後に、Claude Code の設定ファイル `~/.claude/settings.json` に足す内容を表示します。
+   nod のデータを置くディレクトリ `~/.claude/nod/` と、設定ファイル `config.yaml` を作ります。最初は、記録するだけのモード（`record`）になっています。最後に、Claude Code の設定ファイル `~/.claude/settings.json` に nod の設定を足してもらうための、Claude Code に渡すプロンプトを表示します。標準出力にはプロンプトだけが出るので、macOS では `nod init | pbcopy` でそのままコピーできます。
 
-3. 表示された内容を、自分で `~/.claude/settings.json` に足します。nod が Claude Code の設定を書き換えることはありません。
+3. プロンプトを Claude Code に渡し、示された差分を確かめてから保存させます。nod 自身が Claude Code の設定を書き換えることはありません。プロンプトが足すのは次の 2 つです。
    - `hooks`：PermissionRequest・PostToolUse・PostToolUseFailure・Stop・SessionEnd の 5 つのタイミングで、`nod hook` を呼ぶ設定。
    - `permissions.deny`：`~/.claude/nod/**` と Codex の `~/.agents/nod/**` に対する `Edit`、`Write`、`Read`。**必ず足してください。** nod のデータには、許可するかどうかの判断に使う規則が入っています。この設定がないと、nod が判断する相手である Claude Code のエージェント自身が、その規則を書き換えられてしまいます。
 
@@ -51,8 +51,8 @@ nod は、許可するかを判断するときと、案を作るときに、AI �
 
 ### Codex CLI で使う
 
-1. `nod init --agent codex` を実行します。Codex 用のデータのディレクトリ `~/.agents/nod/` を作り、`~/.codex/hooks.json` に足す内容を表示します。中身は、PermissionRequest・PostToolUse・Stop・SessionEnd の 4 つのタイミングで `nod hook --agent codex` を呼ぶ `hooks` の設定です。
-2. 表示された内容を自分で `~/.codex/hooks.json` に足し、Codex の `/hooks` で信頼します。Codex は、信頼された hook しか動かしません。
+1. `nod init --agent codex` を実行します。Codex 用のデータのディレクトリ `~/.agents/nod/` を作り、`~/.codex/hooks.json` に設定を足してもらうための、Codex に渡すプロンプトを表示します。足すのは、PermissionRequest・PostToolUse・Stop・SessionEnd の 4 つのタイミングで `nod hook --agent codex` を呼ぶ `hooks` の設定です。
+2. プロンプトを Codex に渡し、示された差分を確かめてから保存させます。そのあと、Codex の `/hooks` で hook を信頼します。Codex は、信頼された hook しか動かしません。
 3. Codex のセッションを新しく始めます。Codex 用に nod のコマンドを使うときは、`nod review --agent codex` のように、毎回 `--agent codex` を付けます。
 
 Codex には、ファイル操作のツールに対する `permissions.deny` にあたる設定がありません。sandbox を有効にしたままにして、エージェントがあなたに確認せずに `~/.agents/nod/` へ書き込めないようにしてください。また、nod は Codex のときも同じ backend を呼びます。`shadow` や `enforce` のときと `nod review` では、Codex のセッションのコマンドやメッセージも Anthropic に送られます。

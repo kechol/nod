@@ -38,9 +38,11 @@ nod runs as a hook of the agent (a command Claude Code or Codex calls at set poi
    ```
 
    This creates nod's data directory `~/.claude/nod/` and its configuration file `config.yaml`, starting in the mode
-   that only records (`record`). It then prints what to add to Claude Code's settings file `~/.claude/settings.json`.
+   that only records (`record`). It then prints a prompt for Claude Code that adds nod's settings to
+   `~/.claude/settings.json`; only the prompt is on stdout, so `nod init | pbcopy` copies it on macOS.
 
-3. Add what it printed to `~/.claude/settings.json` yourself; nod never edits your Claude Code settings:
+3. Give the prompt to Claude Code, check the diff it shows you, and let it save the file; nod never edits your
+   Claude Code settings itself. The prompt adds:
    - the `hooks` entries that call `nod hook` at five points: PermissionRequest, PostToolUse, PostToolUseFailure, Stop
      and SessionEnd;
    - the `permissions.deny` entries `Edit`, `Write` and `Read` for `~/.claude/nod/**` and for Codex's
@@ -61,11 +63,11 @@ with `backend` in `config.yaml`. While nod only records, you need neither.
 
 ### With Codex CLI
 
-1. Run `nod init --agent codex`. It creates Codex's own data directory `~/.agents/nod/` and prints what to add to
-   `~/.codex/hooks.json`: the `hooks` entries that call `nod hook --agent codex` at four points: PermissionRequest,
-   PostToolUse, Stop and SessionEnd.
-2. Add them to `~/.codex/hooks.json` yourself, then trust them in Codex's `/hooks`; Codex runs a new hook only
-   after you do.
+1. Run `nod init --agent codex`. It creates Codex's own data directory `~/.agents/nod/` and prints a prompt for Codex
+   that adds to `~/.codex/hooks.json` the `hooks` entries that call `nod hook --agent codex` at four points:
+   PermissionRequest, PostToolUse, Stop and SessionEnd.
+2. Give the prompt to Codex, check the diff it shows you, and let it save the file. Then trust the hooks in Codex's
+   `/hooks`; Codex runs a new hook only after you do.
 3. Start a new Codex session, and give `--agent codex` to every nod command for it, such as
    `nod review --agent codex`.
 
