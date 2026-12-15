@@ -1,7 +1,7 @@
 # nod design specification
 
 > `nod` is a working name. It is a PermissionRequest hook that automatically allows needless asks of a coding agent, **only within the range a human has already judged**.
-> Scope: Claude Code and Codex CLI / macOS and Linux / a single Go binary (D-097).
+> Scope: Claude Code and Codex CLI / macOS and Linux / a single Go binary (D-098).
 
 ## 1. Goals and non-goals
 
@@ -338,7 +338,7 @@ Requests that fell through because of a hard rule count in statistics, but are n
 
 ### 8.1 Layout (files 0600, directories 0700)
 
-Each agent has its own data directory with the same layout: `~/.claude/nod/` for Claude Code and `~/.agents/nod/` for Codex, both under `os.UserHomeDir()` (D-016, D-097). Nothing is shared between them: a key has a card in each, and each is judged, learned and reviewed on its own.
+Each agent has its own data directory with the same layout: `~/.claude/nod/` for Claude Code and `~/.agents/nod/` for Codex, both under `os.UserHomeDir()` (D-016, D-098). Nothing is shared between them: a key has a card in each, and each is judged, learned and reviewed on its own.
 
 ```
 config.yaml

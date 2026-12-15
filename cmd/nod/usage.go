@@ -37,7 +37,7 @@ func parseArgs(fs *flag.FlagSet, args []string, stdout, stderr io.Writer) (int, 
 }
 
 // addAgentFlag registers --agent, which chooses the agent and so the data
-// directory a command works on (D-097).
+// directory a command works on (D-098).
 func addAgentFlag(fs *flag.FlagSet) *string {
 	return fs.String("agent", store.AgentClaude, "work on the data directory of `AGENT`: claude or codex")
 }

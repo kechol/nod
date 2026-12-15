@@ -21,7 +21,7 @@ import (
 // App is nod's Handler over one data directory.
 type App struct {
 	// Agent is the agent the hook input comes from, store.AgentClaude (also
-	// for "") or store.AgentCodex (D-097).
+	// for "") or store.AgentCodex (D-098).
 	Agent  string
 	Dir    *store.Dir
 	Config *config.Config

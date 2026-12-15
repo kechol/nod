@@ -92,7 +92,7 @@ canonical input (spec §7.1). It is settled by the first of:
 - Stop: `transcript.Find` looks for the call in the transcript, or in the subagent's own transcript for a pending
   with `agent_id`. The line's `toolDenialKind` tells a user's rejection from one by Claude Code itself (D-074). For
   Codex, `transcript.CodexFind` reads the rollout's `CommandExecution` items, where only a command that ran settles
-  anything (D-097).
+  anything (D-098).
 - Being discarded as `unknown` after 24 hours, by any later hook run.
 
 A settled pending becomes an outcome event; a denial with a reason also becomes an ask example on the card of
